@@ -72,7 +72,7 @@
 #define LUAJ_MAXDEPTH	4
 #endif
 
-/* values, 100 to 32000 (they are numbers of 15 bits; LUA_JIT_MAXVALUES).  The compiler's
+/* values, 400 to 32000 (they are numbers of 15 bits; LUA_JIT_MAXVALUES).  The compiler's
    other tables have room in proportion */
 #if !defined(LUAJ_MAXVALUES)
 #define LUAJ_MAXVALUES	8000

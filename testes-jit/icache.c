@@ -22,7 +22,7 @@
 #include "ljit_limits.h"
 
 #define CODE	((size_t)LUAJ_MAXCODE << 20)
-#define ARENA	(CODE + ((CODE / 3 + 0x1fffff) & ~(size_t)0x1fffff))  /* ARENA_SIZE of ljit.c */
+#define ARENA	((CODE + CODE / 3 + 0xffffff) & ~(size_t)0xffffff)  /* ARENA_SIZE of ljit.c */
 
 void *__real_mmap64 (void *a, size_t n, int prot, int flags, int fd, off_t o);
 int __real_mprotect (void *a, size_t n, int prot);

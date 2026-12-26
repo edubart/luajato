@@ -138,12 +138,12 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
   | machine code of a state | 64 MB | `LUA_JIT_MAXCODE` | regions get no code from 7/8 on, so that new functions still get tier 1; then these run in the interpreter, and are tried again now and then, as collected functions give their code back | calls in the code reach 2 GB (arm64: 128 MB), so at most 512 MB (32) |
   | bytecodes of a region | 2,500 | `LUA_JIT_MAXREGION` | tier 1, and the loops inside get regions of their own | compile time |
   | bytecodes inlined into it | 900 | `LUA_JIT_MAXINLINE` | that call is a call | compile time |
-  | its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so at most 32,000 |
+  | its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so 400 to 32,000 |
   | inlined functions in each other | 4 | | that call is a call | there are templates for up to 4 |
   | registers of a function | 120 | | tier 1 | sets of 128 bits, one for each instruction |
   | loops of a region, tables not made | 32, 60 | | tier 1; the table is made | sizes of the compiler's tables; at most 200, 64 |
 
-- Each state reserves 4/3 of its code size, 86 MB, of addresses near the executable; where some states have taken that, further ones get 16 MB for code. There is room for about 160 states (80 without PIE); others run in the interpreter until one is closed.
+- Each state reserves 96 MB (4/3 of its code size) of addresses near the executable; where some states have taken that, further ones get 12 MB for code. There is room for about 230 states (115 without PIE); others run in the interpreter until one is closed.
 - A function with thousands of loops gets tier 2 only for the first ones that get hot (`LUAJ_MAXWORK`).
 - If a process gives up the right to make memory executable after the first compilation (`PR_SET_MDWE`, a seccomp filter on `mprotect`), what is compiled stays in use and nothing more is compiled. Given up earlier, the JIT stays off.
 - The JIT needs 64-bit integers and doubles; `LUA_32BITS` needs `JIT=0`.
