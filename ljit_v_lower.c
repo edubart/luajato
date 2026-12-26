@@ -393,10 +393,11 @@ static int vcmpany (VC *V, int pc, VR x) {
   Instruction i = VF->code[pc];
   OpCode op = GET_OPCODE(i);
   int k;
+  VR y;
   if (op == OP_TEST || op == OP_TESTSET)
     return VI(x)->ty == TY_WAYS ? vtest(V, pc, x, 0, VC_EQ) : -1;
+  y = vright(V, i, 1);
   if (op == OP_EQK || op == OP_EQI) {
-    VR y = vright(V, i, 1);
     if (VI(x)->ty == TY_WAYS) {
       if (VI(y)->ty >= TY_BOOL) return vtest(V, pc, x, y, VC_EQ);
       if (VI(y)->ty == TY_STR ? vshort(V, y) : op == OP_EQI)
@@ -405,14 +406,10 @@ static int vcmpany (VC *V, int pc, VR x) {
     else if (VI(y)->ty == TY_STR && (k = vtypename(V, x, (const TString *)V->example[y])) >= 0)
       return vtest(V, pc, VI(x)->b, vconstint(V, k), VC_EQ);
   }
-  if (vfactat(V, siteof(VF->code + pc, AT_OPERAND))) {  /* one had several types */
-    VR y = vright(V, i, 1);
-    if (VI(x)->ty == TY_WAYS || VI(y)->ty == TY_WAYS) {
-      x = vways(V, x); y = vways(V, y);
-      return vtest(V, pc, WORLD(VO_SAME, TY_BOOL, x, y, 0), vkbool(V, 1), VC_EQ);
-    }
-  }
-  return -1;
+  if (VI(x)->ty != TY_WAYS && VI(y)->ty != TY_WAYS) return -1;
+  /* (no type is taken for granted: that costs little, and a new version much) */
+  x = vways(V, x); y = vways(V, y);
+  return vtest(V, pc, WORLD(VO_SAME, TY_BOOL, x, y, 0), vkbool(V, 1), VC_EQ);
 }
 
 /* 'x == y', where 'x' may be nil and 'y' is none, or may be nil, too: the way where 'x'
