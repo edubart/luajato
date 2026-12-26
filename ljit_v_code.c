@@ -8,6 +8,8 @@
 #define VT1PC(k)	((k) & 0x1ffffff)
 #define VT1FR(k)	((k) >> 25)
 
+#define VABOUT	4096.0		/* an index, a length or a byte, for 'vabout' */
+
 /* load what lives in memory, or store it there: pointers as integers, for the
    slots above the frame are no part of it */
 int vget (VC *V, VR v, int d) {
@@ -345,6 +347,40 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   return vpop(V, F);
 }
 
+/* About how large the integer 'r' is, or infinite where nothing tells.  Only a guess, to
+   choose between templates that are right for all values: an index counts as small
+   wherever its loop starts, for (x + dx) % w with dx from -1 on is common */
+static double vabout (VC *V, VR r, int depth) {
+  const VIns *i = VI(r);
+  double a, b;
+  int l;
+  if (depth == 0) return HUGE_VAL;
+  switch (i->op) {
+    case VO_K: return KINT(r) < 0 ? HUGE_VAL : cast_num(KINT(r));
+    case VO_BYTE: case VO_LEN: return VABOUT;
+    case VO_MOD: return vabout(V, i->b, depth - 1);
+    case VO_PHI:
+      for (l = 1; l <= V->nloops; l++) if (V->loops[l].index == r) return VABOUT;
+      if (VI(i->a)->op == VO_SLOT) return vabout(V, i->b, depth - 1);  /* (mostly a loop that had begun) */
+      break;
+    case VO_ADD:
+      if (ISK(i->b) && KINT(i->b) < 0) return vabout(V, i->a, depth - 1);  /* (mostly as i - 1) */
+      break;
+    case VO_MUL: case VO_BAND: case VO_BOR: case VO_BXOR: break;
+    default: return HUGE_VAL;
+  }
+  a = vabout(V, i->a, depth - 1); b = vabout(V, i->b, depth - 1);
+  if (i->op == VO_MUL) return a * b;
+  if (i->op == VO_BAND) return a < b ? a : b;
+  if (i->op == VO_PHI) return a < b ? b : a;
+  return a + b;
+}
+
+/* the remainder by a constant 'i' in register 'd' */
+static int vmodk (VC *V, const VIns *i, int d) {
+  return idivk(V->R, vabout(V, i->a, 6) < 4294967296.0 ? 2 : 1, d, KINT(i->b));
+}
+
 /* the integer operation 'i' in register 'd' */
 static int vintbinop (VC *V, const VIns *i, int d) {
   static const char *const names[] = {"add", "sub", "mul", "", "mod", "idiv", "band",
@@ -366,7 +402,8 @@ static int vintbinop (VC *V, const VIns *i, int d) {
     if (i->op == VO_NEG) return newitem(R, stencilnamed("t2_ineg_%d", d)) >= 0;
     if (i->op == VO_SHL) return shiftk(R, "shl", d, i->k);
     if (i->op == VO_SHR) return shiftk(R, "shr", d, i->k);
-    if (i->op == VO_MOD || i->op == VO_IDIV) return idivk(R, i->op == VO_MOD, d, KINT(i->b));
+    if (i->op == VO_MOD) return vmodk(V, i, d);
+    if (i->op == VO_IDIV) return idivk(R, 0, d, KINT(i->b));
     return kitem(R, stencilnamed("t2_iop_%s_%d_k", op, d), pooli(R, KINT(i->b)));
   }
   b = VHASREG(i->b) ? V->loc[i->b] : -1;

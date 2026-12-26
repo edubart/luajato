@@ -19,7 +19,7 @@
 **   t2_iop_<op>_<d>_<s|k|m>  Id = Id op Is   op: add sub mul band bor bxor shl
 **     shr mod idiv (t2_idivchk_<s>: X0 for divisors 0, -1)
 **   t2_ishl, t2_ishr, t2_isar _<d>  Id << A, Id >> A (sar: with the sign)
-**   t2_idivk, t2_imodk _<d>  Id // k, Id % k
+**   t2_idivk, t2_imodk, t2_imods _<d>  Id // k, Id % k (s: which is probably small)
 **   t2_fmov, t2_imov _<d>_<s|k>, t2_fneg, t2_ineg _<d>, t2_fcvt_<d>_<i>
 **   t2_ftoi_<d>_7  Id = F7, which has an integer value (else X0)
 **   t2_ffloor, t2_fceil _<d>_7  Id = the integer below or above F7
@@ -156,8 +156,8 @@ T2_ID(IMOV_D)
 T2_ID(IOP_D, mod) T2_ID(IOP_D, idiv)
 
 /* by a constant greater than 0 ('idivk' in ljit_v_link.c): a power of 2, or the
-   multiplier, shift and divisor at KC.  A negative n is floored through its
-   complement: floor(n / c) == ~floor(~n / c) */
+   multiplier, shift and divisor (for imods a second multiplier, too) at KC.  A
+   negative n is floored through its complement: floor(n / c) == ~floor(~n / c) */
 static inline __attribute__((always_inline))
 lua_Unsigned t2_idivk (lua_Integer i, const lua_Unsigned *k) {
   lua_Unsigned neg = (lua_Unsigned)(i >> 63);
@@ -176,7 +176,13 @@ T2_STENCIL(idivk_##d) {  \
   I(d) = l_castU2S(t2_idivk(I(d), T2_KP)); T2_NEXT(); }  \
 T2_STENCIL(imodk_##d) {  \
   const lua_Unsigned *k = T2_KP;  \
-  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[2]); T2_NEXT(); }
+  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[2]); T2_NEXT(); }  \
+T2_STENCIL(imods_##d) {  /* (short for 0 <= Id < 2^32) */  \
+  const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
+  if (jit_likely(n >> 32 == 0) || JIT_MUTATED("t2.imods.large"))  \
+    n = (lua_Unsigned)(((unsigned __int128)(n * k[3]) * k[2]) >> 64);  \
+  else n -= t2_idivk(I(d), k) * k[2];  \
+  I(d) = l_castU2S(n); T2_NEXT(); }
 T2_ID(IDIVK)
 
 /* slot RA, an integer without a tag, += an int32 */
