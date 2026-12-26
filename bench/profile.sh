@@ -1,67 +1,73 @@
 #!/usr/bin/env bash
-# bench/profile.sh [--lua BIN] [--repeat N] [--label L] [program ...] -- where the
-# cycles of the JIT go, for the programs of bench/programs (default all):
-#  1. perf record with LUA_JIT_DUMP, --repeat times (default 5: the kernel
-#     limits the sampling rate); each sample is put in a category
-#     (bench/lib/profile.lua): interpreter, tier-1 code by kind of opcode, tier-2
+# bench/profile.sh BUILD TARGET... [--split S] [--calls N] [--label L] -- where
+# the time of a QLua build goes, for benchmark cases (as 'experiment.sh quick'):
+#  1. perf record with LUA_JIT_DUMP over N checked calls of each case (default:
+#     enough for about a second); each sample is put in a category
+#     (tools/profile.lua): interpreter, tier-1 code by kind of opcode, tier-2
 #     regions, helpers, the compiler, garbage collector, tables, strings, ...
 #  2. a LUA_JIT_STATS=1 run: which loops got no region, and why.
-# BIN: default the release build of testes-jit/gate.sh.  Results:
-# bench/.build/profile/L.{tsv,md} (default latest).  Needs perf.
+# Results: bench/.build/profile/L.{tsv,md} (default latest). Needs perf; without
+# hardware counters it samples by time.
 set -euo pipefail
-BENCH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$BENCH/.."
-OUT="$BENCH/.build/profile"
-CPUS=(2 4 6 12 14 0)
-die() { echo "profile.sh: $*" >&2; exit 1; }
-
-bin= REPEAT=5 label=latest
-while [[ "${1:-}" == --* ]]; do
-  case "$1" in
-    --lua) bin="$(realpath "$2")" ;;
-    --repeat) REPEAT="$2" ;;
-    --label) label="$2" ;;
-    *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+export LC_ALL=C
+suite=$(cd "$(dirname "$0")" && pwd)
+die() { echo "profile.sh: $*" >&2; exit 2; }
+split=train calls= label=latest bin= targets=()
+while (($#)); do
+  case $1 in
+    --split) split=$2; shift 2 ;;
+    --calls) calls=$2; shift 2 ;;
+    --label) label=$2; shift 2 ;;
+    --*) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    *) if [[ $bin ]]; then targets+=("$1"); else bin=$(realpath "$1"); fi; shift ;;
   esac
-  shift 2
 done
-"$BENCH/build-engines.sh" >/dev/null 2>&1 || die "build-engines.sh failed"
-if [[ -z "$bin" ]]; then
-  "$ROOT/testes-jit/gate.sh" --build --config release || die "build failed"
-  bin="$(realpath "$ROOT/testes-jit/.build/release/lua")"
-fi
-EVENT=cycles:u
-[[ -d /sys/bus/event_source/devices/cpu_core ]] && EVENT=cpu_core/cycles/u
-perf record -q -e "$EVENT" -o /dev/null true 2>/dev/null ||
-  die "perf record does not work here (perf_event_paranoid must be <= 2)"
+[[ $bin && ${#targets[@]} -gt 0 ]] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+source "$suite/tools/env.sh"
+source "$suite/tools/cores.sh"
+perf=   # (Ubuntu's /usr/bin/perf only looks for one made for the running kernel)
+for p in perf /usr/lib/linux-tools/*/perf; do
+  if "$p" --version >/dev/null 2>&1; then perf=$p; break; fi
+done
+[[ $perf ]] || die 'no perf'
+cd "$suite"
+ids=$("$LUA55" tools/experiment.lua select "$split" "${targets[@]}")
+out=.build/profile; mkdir -p "$out"
+tmp=$(mktemp -d "$suite/.build/prof.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
+event=cycles:u
+[[ ! -d /sys/bus/event_source/devices/cpu_core ]] || event=cpu_core/cycles/u
+works() { "$perf" record -q -e "$event" -o "$tmp/try" true >/dev/null 2>&1; }
+works || { event=cpu-clock:u; works; } || die 'perf record does not work here (perf_event_paranoid must be <= 2)'
 
-profile1() {   # NAME: --repeat perf runs of a program, their samples added up
-  local f="$BENCH/programs/$1.lua" D="$TMP/$1" r R
-  taskset -pc "$(cut -d' ' -f$((SLOT + 1)) <<<"$CPULIST")" $BASHPID >/dev/null
-  mkdir -p "$D"; echo "$1" >"$D/name"
-  for ((r = 1; r <= REPEAT; r++)); do
-    R="$D/r$r"; mkdir -p "$R/dump"; echo "$bin" >"$R/bin"
-    LUA_JIT_DUMP="$R/dump" timeout 60 perf record -q -e "$EVENT" -F max -m 16 \
-      -o "$R/perf.data" "$bin" "$f" >"$R/out" 2>"$R/err" &&
-    perf script -i "$R/perf.data" --show-mmap-events -F ip,sym,dso >"$R/script.txt" 2>/dev/null &&
-    "$BENCH/.build/lua-stock" "$BENCH/lib/profile.lua" attr "$ROOT" "$R" ||
-      { echo "FAIL: $1: $(head -c 300 "$R/err")" >&2; return 255; }
-    rm -f "$R/perf.data" "$R/script.txt"
-  done
-  LUA_JIT_STATS=1 timeout 60 "$bin" "$f" >"$D/out" 2>"$D/stats.txt" &&
-    cmp "$D/r1/out" "$D/out" || return 255
-  awk -F'\t' '{ n[$1] += $2; if (!($1 in o)) { o[$1] = ++k; key[k] = $1 } }
-    END { for (i = 1; i <= k; i++) print key[i] "\t" n[key[i]] }' "$D"/r*/attr.tsv >"$D/attr.tsv"
-}
-export -f profile1
-
-[[ $# -gt 0 ]] || set -- $(cd "$BENCH/programs" && ls -- *.lua | sed 's/\.lua$//')
-. "$BENCH/lib/cpulock.sh"; cpulock bench
-unset ${!LUA_JIT*}
-mkdir -p "$OUT"
-TMP="$(mktemp -d "$BENCH/.build/prof.XXXXXX")"; trap 'rm -rf "$TMP"' EXIT
-export BENCH ROOT TMP EVENT REPEAT bin CPULIST="${CPUS[*]}"
-printf '%s\n' "$@" | xargs -P ${#CPUS[@]} -n 1 --process-slot-var=SLOT bash -c 'profile1 "$1"' _ ||
-  die "failed"
-"$BENCH/.build/lua-stock" "$BENCH/lib/profile.lua" report "$OUT/$label.tsv" "$OUT/$label.md" "${@/#/$TMP/}"
-cat "$OUT/$label.md"
+cores -x 1
+clean=(env -i PATH="$PATH" LC_ALL=C)
+dirs=()
+"$LUA55" - $ids >"$tmp/list" <<'LUA'
+local want, expected = {}, dofile("expected.lua")
+for _, id in ipairs(arg) do want[id] = true end
+for _, c in ipairs(dofile("catalog.lua")) do
+  if want[c.id] then io.write(table.concat({ c.id, c.file, c.name, c.kind, c.size, expected[c.id] }, "\0"), "\0") end
+end
+LUA
+while IFS= read -r -d '' id && IFS= read -r -d '' file && IFS= read -r -d '' name &&
+      IFS= read -r -d '' kind && IFS= read -r -d '' size && IFS= read -r -d '' answer; do
+  d=$tmp/${id//\//_}; mkdir -p "$d/dump"; dirs+=("$d")
+  echo "$id" >"$d/name"; echo "$bin" >"$d/bin"
+  args=(worker.lua "$file" "$name" "$kind" "$size" check 1 "$answer")
+  n=$calls
+  if [[ ! $n ]]; then
+    t=$("${clean[@]}" taskset -c "$cpus" "$bin" "${args[@]:0:5}" time 20 "$answer" 1 3 |
+      awk '{split($4, b, ","); print int(1e6 * $3 / b[3]) + 1}')
+    n=$((t < 2 ? 2 : t))
+  fi
+  "${clean[@]}" LUA_JIT_DUMP="$d/dump" taskset -c "$cpus" "$perf" record -q -e "$event" -F max -m 16 \
+    -o "$d/perf.data" "$bin" "${args[@]}" "$n" >"$d/out" 2>"$d/err" &&
+  "$perf" script -i "$d/perf.data" --show-mmap-events -F ip,sym,dso >"$d/script.txt" 2>/dev/null &&
+  "$LUA55" tools/profile.lua attr "$suite/.." "$d" || die "$id: $(head -c 300 "$d/err")"
+  rm -f "$d/perf.data" "$d/script.txt"
+  "${clean[@]}" LUA_JIT_STATS=1 "$bin" "${args[@]}" "$n" >"$d/out" 2>"$d/stats.txt" || die "$id failed"
+done <"$tmp/list"
+"$LUA55" tools/profile.lua report "$out/$label.tsv" "$out/$label.md" "${dirs[@]}"
+echo "event $event" >>"$out/$label.md"
+cat "$out/$label.md"
+echo "== $suite/$out/$label.md" >&2

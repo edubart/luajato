@@ -47,7 +47,7 @@ if [ $SELF = 1 ]; then
   STOCK=$LUA; MODES=" $MODES "; MODES=${MODES/ off / }
   FILES=($(grep -L '^-- release only' "${FILES[@]}"))
   [ ${#FILES[@]} -gt 0 ] || { echo "run: FAILED, no test for --self"; exit 2; }
-elif [ ! -x "$STOCK" ]; then echo "run: no stock binary $STOCK (bench/build-engines.sh)"; exit 2; fi
+elif [ ! -x "$STOCK" ]; then echo "run: no stock binary $STOCK (bench/build-stock.sh)"; exit 2; fi
 [ -z "$STRIP" ] || FILES=($(grep -L '^-- needs names' "${FILES[@]}"))
 for b in "$LUA" "$STOCK"; do  # (else the next 'lua' in PATH would run)
   r=$(ASAN_OPTIONS=detect_leaks=0 "$b" -e 'print(1)' 2>&1 < /dev/null); [ "${r%$'\r'}" = 1 ] || { echo "run: FAILED, $b does not run: $r"; exit 2; }

@@ -368,8 +368,16 @@ pgo:
 	@echo "Built pgo/lua and pgo/liblua.a (-march=$(MARCH), profiled)$(if \
 	  $(filter native,$(MARCH)),: for this machine only)."
 
+# The release with -DLUAJ_STATS (ljit_t2.h), which prints what compiling costs:
+# for 'bench/run.sh diagnose --stats'.
+.PHONY: stats
+stats:
+	mkdir -p $@
+	cp *.c *.h *.lua makefile $@
+	$(MAKE) -C $@ CWARNS=-DLUAJ_STATS
+
 clean:
-	$(RM) -r pgo
+	$(RM) -r pgo stats
 	$(RM) $(ALL_T) lua.exe $(ALL_O) lrpalloc.o lua_boot ljit_stencils.h compiler.stamp \
 	  ljit*.o *.d
 

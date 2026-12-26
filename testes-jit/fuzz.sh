@@ -59,7 +59,7 @@ while [ $# -gt 0 ]; do
 done
 RECHECK=${FUZZ_RECHECK:-4000}
 [ -x "$LUA" ] || { echo "fuzz: no binary $LUA (run testes-jit/check.sh first, or --lua BIN)"; exit 2; }
-[ -z "$REF" ] || [ -x "$REF" ] || { echo "fuzz: no stock binary $REF (run bench/build-engines.sh)"; exit 2; }
+[ -z "$REF" ] || [ -x "$REF" ] || { echo "fuzz: no stock binary $REF (run bench/build-stock.sh)"; exit 2; }
 [ -n "$MODES" ] || { [ -n "$REF" ] && MODES="off def thr0 exit" || MODES="thr0 exit"; }
 MODES=$(forceseeds $MODES)
 A=${SEEDS%..*}; B=${SEEDS#*..}

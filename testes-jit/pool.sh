@@ -1,8 +1,8 @@
 # testes-jit/pool.sh -- sourced by the test scripts: how they run their jobs.
 CPUS=${GATE_CPUS:-16-31}
 NCPU=$(taskset -c "$CPUS" nproc) || exit 2
-. "$HERE/../bench/lib/cpulock.sh"
-cpulock tests "$CPUS"
+. "$HERE/../bench/tools/cores.sh"   # (no timing runs on them meanwhile)
+CORES_WAIT=${CORES_WAIT:-1800} cores -s all "$CPUS"
 
 # alltests: the files of the Lua tests (run.sh), one per line
 alltests() { ls "$HERE"/cases/[!_]*.lua "$HERE"/suite/[!_]*/[!_]*.lua; }

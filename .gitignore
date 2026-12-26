@@ -18,8 +18,7 @@ lua_boot
 luac.out
 compiler.stamp
 pgo/
+stats/
 testes-jit/.build
 bench/.build/
 *.d
-bench/results/*
-!bench/results/current*.md

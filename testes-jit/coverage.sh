@@ -9,7 +9,7 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); SRC=$(cd "$HERE/.." && pwd)
 D=$HERE/.build/gcov
 if [ ! -x "$D/lua" ]; then
   mkdir -p "$D"
-  git -C "$SRC" archive "$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-engines.sh")" | tar -x -C "$D"
+  git -C "$SRC" archive "$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-stock.sh")" | tar -x -C "$D"
   (cd "$D" && rm -f onelua.c ltests.c && ls *.c | sed 's/\.c$//' | taskset -c "$CPUS" xargs -P "$NCPU" -I{} \
      gcc -std=gnu99 -O0 --coverage -DLUA_USE_LINUX -c {}.c &&
    gcc --coverage -Wl,-E -o lua *.o -lm -ldl) || exit 1
