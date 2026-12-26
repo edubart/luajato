@@ -534,10 +534,12 @@ do
   for r = 1, HOT do f(100); fb(100); fj(100) end   -- compiled without hooks
   local n = 2000
   local t0
+  -- (too many registers for a region: 'cf' is not inlined here)
+  local run = load("local f, n" .. (", _"):rep(130) .. " = ... return (f(n))")
   for _, c in ipairs{{"t2-inline-frame", f}, {"t2-builtin-frame", fb}} do
     cf, frames, bad, checks, t0 = c[2], {}, 0, 0, os.clock()
     tick(200, "", 1)
-    while #frames < WANT and os.clock() - t0 < 20 do cf(n) end
+    while #frames < WANT and os.clock() - t0 < 20 do run(cf, n) end
     tick(0)
     debug.sethook()
     for _, fr in ipairs(frames) do
@@ -553,7 +555,7 @@ do
   tick(200, "crl", 1)
   while joins < WANT and os.clock() - t0 < 20 do
     JI = nil
-    local s = fj(n)
+    local s = run(fj, n)
     if JI then
       joins = joins + 1
       local ok = false
