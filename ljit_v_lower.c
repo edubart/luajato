@@ -809,17 +809,22 @@ static int vcallat (VC *V, int pc) {
   return vlast(V, pc) ? pc + 1 : -1;
 }
 
-/* The GETFIELD, SELF or SETFIELD at 'pc' where '__index' or '__newindex' is a function:
-   its call.  -1: it is none */
+/* The read or store of a field at 'pc' (in GETTABLE: with a key that is known) where
+   '__index' or '__newindex' is a function: its call.  -1: it is none */
 static int vfieldcall (VC *V, int pc) {
   Instruction i = VF->code[pc];
-  int set = (GET_OPCODE(i) == OP_SETFIELD), a = GETARG_A(i);
-  const TString *key = tsvalue(&VF->scan->p->k[set ? GETARG_B(i) : GETARG_C(i)]);
-  VR t = RD(set ? a : GETARG_B(i)), v = set ? voperandc(V, i) : 0, fn;
+  OpCode op = GET_OPCODE(i);
+  int set = (op == OP_SETFIELD || op == OP_SETTABUP), a = GETARG_A(i);
+  int at = set ? a : GETARG_B(i), k = set ? GETARG_B(i) : GETARG_C(i);
+  VR key = op == OP_GETTABLE ? RDW(k) : vkname(V, tsvalue(&VF->scan->p->k[k]));
+  VR t, h, v, fn;
+  if (!ISK(key) || VI(key)->ty != TY_STR || !vshort(V, key)) return -1;
+  t = h = (op == OP_GETTABUP || op == OP_SETTABUP) ? vupval(V, at, 0) : RD(at);
+  v = set ? voperandc(V, i) : 0;
   if (V->R->why) return 0;
-  if ((fn = vindexer(V, t, key, v)) == 0) return -1;
-  if (GET_OPCODE(i) == OP_SELF) V->st.s[VF->off + a + 1] = t;
-  return vevcall(V, pc, fn, t, vkname(V, key), v, a);
+  if ((fn = vindexer(V, &h, (const TString *)V->example[key], v)) == 0) return -1;
+  if (op == OP_SELF) V->st.s[VF->off + a + 1] = t;
+  return vevcall(V, pc, fn, h, key, v, a);
 }
 
 /* may 'r' have a metamethod?  A table without a metatable may be a wrong guess, too */
@@ -835,7 +840,8 @@ static int vmetacall (VC *V, int pc) {
   VR x, y;
   TMS e;
   switch (GET_OPCODE(i)) {
-    case OP_GETFIELD: case OP_SELF: case OP_SETFIELD: return vfieldcall(V, pc);
+    case OP_GETFIELD: case OP_SELF: case OP_SETFIELD: case OP_GETTABUP: case OP_SETTABUP:
+    case OP_GETTABLE: return vfieldcall(V, pc);
     case OP_UNM: case OP_BNOT: case OP_LEN:
       e = GET_OPCODE(i) == OP_LEN ? TM_LEN : GET_OPCODE(i) == OP_UNM ? TM_UNM : TM_BNOT;
       x = RD(GETARG_B(i));
