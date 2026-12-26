@@ -328,7 +328,7 @@ VR vread (VC *V, VState *q, int s) {
 /* the same in the state now, but for one of any type: that has the type that it had when a
    check failed here, or that a test of 'type' asked for */
 VR vnotany (VC *V, int s) {
-  VR r = RDS(s), any = r, sn;
+  VR r = RDSLOT(s), any = r, sn;
   const TRFact *f;
   int ty = V->itemty[r], j;
   if (VI(r)->ty != TY_WAYS || V->R->why) return r;

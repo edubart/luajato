@@ -55,7 +55,7 @@ void vgoto (VC *V, int pc, int cold) {
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
     VR r = V->st.s[s];
     if (r == VDEAD || !(r & VLAZY) || !vleaves(V, r & 0xff, pc)) continue;
-    V->st.s[s] = h.on[s] ? RDS(s) : VDEAD;
+    V->st.s[s] = h.on[s] ? RDSLOT(s) : VDEAD;
   }
   vpend(V, V->frame, pc, cold);
 }
@@ -370,7 +370,7 @@ static int vtypename (VC *V, VR x, const TString *name) {
 static VR vright (VC *V, Instruction i, int any) {
   int b = GETARG_B(i);
   switch (GET_OPCODE(i)) {
-    case OP_EQ: case OP_LT: case OP_LE: return any ? RDW(b) : RDO(b);
+    case OP_EQ: case OP_LT: case OP_LE: return any ? RDANY(b) : RDOPT(b);
     case OP_EQK: return vconstval(V, &VF->scan->p->k[b]);
     default: return vconstint(V, GETARG_sB(i));
   }
@@ -500,9 +500,9 @@ static int vcompare (VC *V, int pc) {
   int reg = op == OP_TESTSET ? GETARG_B(i) : GETARG_A(i), done, cond;
   int eq = (op == OP_EQ || op == OP_EQK || op == OP_EQI);
   int test = (op == OP_TEST || op == OP_TESTSET);
-  VR x = RDW(reg), y;
+  VR x = RDANY(reg), y;
   if ((eq || test) && (done = vcmpany(V, pc, x)) >= 0) return done;
-  x = RDO(reg);
+  x = RDOPT(reg);
   if (test) return vtest(V, pc, x, vkbool(V, 1), VC_EQ);
   y = vright(V, i, 0);
   if (eq) {  /* one may be nil */
@@ -546,13 +546,13 @@ static int vcompare (VC *V, int pc) {
 /* operand C of a store */
 VR voperandc (VC *V, Instruction i) {
   int c = GETARG_C(i);
-  VR v = GETARG_k(i) ? vconstval(V, &VF->scan->p->k[c]) : RDW(c);
+  VR v = GETARG_k(i) ? vconstval(V, &VF->scan->p->k[c]) : RDANY(c);
   return VI(v)->ty == TY_WAYS ? v : vsome(V, v);  /* (any type: 'vsetany') */
 }
 
 /* register 'a' as a key */
 static VR vkeyof (VC *V, int a) {
-  VR r = RDW(a);
+  VR r = RDANY(a);
   return VI(r)->ty == TY_WAYS && vseveral(V) ? r : RD(a);
 }
 
@@ -603,7 +603,7 @@ static int vlower (VC *V, int pc) {
     if (x >= 0) return x;
   }
   switch (GET_OPCODE(i)) {
-    case OP_MOVE: r = RDW(b); break;
+    case OP_MOVE: r = RDANY(b); break;
     case OP_LOADI: r = vconstint(V, GETARG_sBx(i)); break;
     case OP_LOADF: r = vconstflt(V, cast_num(GETARG_sBx(i))); break;
     case OP_LOADK: r = vconstval(V, &k[GETARG_Bx(i)]); break;
@@ -618,7 +618,7 @@ static int vlower (VC *V, int pc) {
       while (b-- > 0) ra[a + b + 1] = r;
       break;
     case OP_NOT:
-      r = RDO(b); VDECIDED(r);
+      r = RDOPT(b); VDECIDED(r);
       r = VI(r)->ty == TY_OPT ? PURE(VO_BXOR, TY_BOOL, VI(r)->b, vconstint(V, 1), 0) :
           VI(r)->ty != TY_BOOL ? vkbool(V, VI(r)->ty == TY_NIL) :
           ISK(r) ? vkbool(V, !KINT(r)) : PURE(VO_BXOR, TY_BOOL, r, vconstint(V, 1), 0);
@@ -866,10 +866,10 @@ static int vnilop (VC *V, int pc) {
   VR x, y;
   if (V->frame == 0) return 0;
   if (VISMMBIN(m)) {
-    x = RDW(GETARG_A(mm)); y = m == OP_MMBIN ? RDW(GETARG_B(mm)) : x;
+    x = RDANY(GETARG_A(mm)); y = m == OP_MMBIN ? RDANY(GETARG_B(mm)) : x;
   }
   else if (op == OP_GETTABLE || op == OP_GETI || op == OP_GETFIELD || op == OP_SELF ||
-           op == OP_UNM || op == OP_LEN) x = y = RDW(GETARG_B(i));
+           op == OP_UNM || op == OP_LEN) x = y = RDANY(GETARG_B(i));
   else return 0;
   if (VI(x)->ty == TY_TAB || VI(y)->ty == TY_TAB) return 0;  /* (it may have a metamethod) */
   return (VI(x)->ty == TY_NIL && !(VGUESSED(x) && VI(x)->guess == 0)) ||

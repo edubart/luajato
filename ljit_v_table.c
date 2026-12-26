@@ -984,14 +984,14 @@ static VR vupval (VC *V, int n, VR v) {
   VPlace P;
   if (V->frame == 0 || VF->self) a = UPAT(VO_UPV, TY_TAB, 0, n);
   else {
-    a = UPAT(VO_PTR, TY_TAB, RDS(VFUNC(VF)), (int)UPVOFF(n));
+    a = UPAT(VO_PTR, TY_TAB, RDSLOT(VFUNC(VF)), (int)UPVOFF(n));
     a = UPAT(VO_PTR, TY_TAB, a, (int)offsetof(UpVal, v.p));
   }
   if (V->alias) {
     int s = vupslot(V, n, o);
     if (s >= 0) {
       UPAT(VO_UPS, 0, a, s);
-      if (v == 0) return RDS(s);
+      if (v == 0) return RDSLOT(s);
       vchanges(V, 1, VSBIT(s));
       V->written |= VSBIT(s);
       V->st.s[s] = v; V->st.snap = 0;

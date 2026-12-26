@@ -607,10 +607,13 @@ static const char vmt = 0;
 ** Slots, and their values in the current state
 */
 #define VNEXT(s)	((s) + 1 == V->top ? VFLD : (s) + 1)  /* the name after 's' that is used */
-#define RDS(s)	vread(V, &V->st, s)
-#define RDW(a)	RDS(VF->off + (a))	/* register 'a' of the frame */
-#define RDO(a)	vnotany(V, VF->off + (a))	/* the same, but no TY_WAYS */
-#define RD(a)	vsome(V, RDO(a))	/* the same, and no nil if it is a VO_OPT */
+/* reading them, RDSLOT and RDANY as they are: maybe of any type (TY_WAYS).  RDOPT gives that one
+   type, and RD also asks that it is no nil; both may make a check for it.  RDSLOT takes a slot,
+   the others a register of the frame */
+#define RDSLOT(s)	vread(V, &V->st, s)
+#define RDANY(a)	RDSLOT(VF->off + (a))
+#define RDOPT(a)	vnotany(V, VF->off + (a))
+#define RD(a)	vsome(V, RDOPT(a))
 
 /* what a slot gets, instead of a value: */
 #define VTAGOF	0x1000	/* | slot: the tag of the number stored there before as a float */

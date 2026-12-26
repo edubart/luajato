@@ -447,8 +447,8 @@ static int vfieldcopies (VC *V, const VLoop *L) {
 static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
   int i, s, again = 0;
   for (i = 0; i < L->nphi; i++) {
-    VR p = L->phiof[s = L->slots[i]], v = V->st.s[s] == VDEAD ? p : RDS(s);
-    if (VISOBJ(v)) { vreal(V, v); v = RDS(s); }
+    VR p = L->phiof[s = L->slots[i]], v = V->st.s[s] == VDEAD ? p : RDSLOT(s);
+    if (VISOBJ(v)) { vreal(V, v); v = RDSLOT(s); }
     VDECIDED(v);
     if (vjoin(vrange(V, p), vrange(V, v)) != vrange(V, p)) {
       vwiden(V, L, s, p, v); again = 1;
@@ -459,7 +459,7 @@ static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
   vcopies(V, L);
   for (i = 0; i < L->nphi; i++) {
     VR p = L->phiof[s = L->slots[i]];
-    vtonext(V, p, V->st.s[s] == VDEAD ? p : RDS(s), pc, poll);
+    vtonext(V, p, V->st.s[s] == VDEAD ? p : RDSLOT(s), pc, poll);
   }
   return V->R->why == NULL;
 }
@@ -512,7 +512,7 @@ static int vclose (VC *V, int pc) {
     vheld(V, &V->st, to, &h);
     for (s = 0; s < V->nobnames; s++)
       if (V->st.s[s] != VDEAD && (V->st.s[s] & 0x80ff) == (VLAZY | V->loop))
-        V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDS(s) : VDEAD;
+        V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDSLOT(s) : VDEAD;
   }
   if (L->a >= 0 && L->index == 0) {  /* its step is no constant */
     s = L->a + 2;
@@ -907,7 +907,7 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   }
   else if (hash && seen->world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
     WORLD(VO_IS, TY_INT, VNODES(t), seen->nodes, 0);
-  q = whole ? vways(V, RDW(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
+  q = whole ? vways(V, RDANY(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
   if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT)) {
     R->why = "v:pairs"; return -1;
   }

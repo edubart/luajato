@@ -11,8 +11,8 @@
 ** V_RAND   it changes memory, and has a value
 ** V_EXIT   it is no check, but has an exit too
 ** V_DO     anything else
-** The template of a usual operation; 'vinscode' has the code of the others.  In its name
-** (see 'vtemplate'):
+** The template of a usual operation; 'vvaluecode' and 'veffectcode' (ljit_v_code.c) have the
+** code of the others.  In its name (see 'vtemplate'):
 ** %r       the register of the result
 ** %a..%d   that of the operand; one that is in memory, or a constant, comes into the first
 **          free one of the scratch registers 5, 7 and 6, or into the one that follows

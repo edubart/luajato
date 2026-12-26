@@ -569,7 +569,7 @@ static VR vtointeger (VC *V, const VLibCall *c) {
 /* the MOVEs from 'pc' to 'end' */
 static void vmoved (VC *V, int pc, int end) {
   for (; pc < end; pc++)  /* (a value that is still in its slot is read) */
-    V->st.s[VF->off + GETARG_A(VF->code[pc])] = RDS(VF->off + GETARG_B(VF->code[pc]));
+    V->st.s[VF->off + GETARG_A(VF->code[pc])] = RDSLOT(VF->off + GETARG_B(VF->code[pc]));
 }
 
 /* is 'p' a pattern with which string.match has one result? */
@@ -920,7 +920,7 @@ static int vlibcall (VC *V, int pc, int n) {
   if ((k = vrow(V, lib, name, NULL, -1)) == 0) return fail(R, "v:library function");
   for (j = 0; j < n; j++) {
     char t = vlib[k].args[0];
-    if (t == 'w' && VI(c.arg[j] = RDW(a + 1 + j))->ty == TY_WAYS) continue;
+    if (t == 'w' && VI(c.arg[j] = RDANY(a + 1 + j))->ty == TY_WAYS) continue;
     c.arg[j] = RD(a + 1 + j); VDECIDED(c.arg[j]);
     if (VISOBJ(c.arg[j]) && t != 'w' && t != 'o') c.arg[j] = vreal(V, c.arg[j]);
   }
