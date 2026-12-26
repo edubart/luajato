@@ -83,11 +83,19 @@ static int vclash (VC *V, VState *x, VState *y, int pc) {
   return 0;
 }
 
+/* the current way goes on at 'pc' of 'frame', when 'vbuild' arrives there; or NULL */
+VPend *vpend (VC *V, int frame, int pc, int cold) {
+  VPend *p = &V->pend[V->npend];
+  if (V->npend >= VMAXPEND) { vfull(V, "v:ways"); return NULL; }
+  V->npend++; V->ways |= VBIT(pc & 63);
+  p->frame = frame; p->pc = pc; p->cold = cold; p->st = V->st;
+  return p;
+}
+
 /* all ways to 'pc' */
 int varrive (VC *V, int pc) {
   int i, pass;
-  for (i = 0; i < V->npend && (V->pend[i].pc != pc || V->pend[i].frame != V->frame); i++) ;
-  if (i == V->npend) return 1;  /* (most have none) */
+  if (!(V->ways >> (pc & 63) & 1)) return 1;  /* (most have none) */
   for (pass = 0; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
       VPend *p = &V->pend[i];
@@ -109,6 +117,7 @@ int varrive (VC *V, int pc) {
       else if (!vmeet(V, &V->st, &p->st, pc)) return 0;
     }
   while (V->npend > 0 && V->pend[V->npend - 1].pc < 0) V->npend--;
+  if (V->npend == 0) V->ways = 0;
   return V->R->why == NULL;
 }
 
@@ -267,7 +276,8 @@ void vcut (VC *V, int l) {
   VLoop *L = &V->loops[l];
   int i, b;
   for (i = V->nir - 1; i >= L->nir; i--) {
-    V->chain[VI(i)->op] = VI(i)->prev;
+    *vchain(V, (VR)i) = VI(i)->prev;
+    V->same[V->hash[i]] = V->sib[i];
     V->blocks[VI(i)->block].cut = 1;
   }
   V->nir = L->nir;

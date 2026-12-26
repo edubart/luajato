@@ -413,14 +413,14 @@ static int vslotin (VC *V, const VIns *i) {
 Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes) {
   TR *R = V->R;
   char buf[48], *s = buf;
-  uint32_t h = 0;  /* of the name, as in 'stencilnamed' */
+  uint64_t h = 0;  /* of the name, as in 'stencilnamed' */
   int fixed = holes & (H_A5 | H_B5 | H_C5);
   int used = (fixed || (holes & H_IN5)) ? 1 << ISCR : 0;  /* scratch registers */
   int tag = holes & H_KTAG ? i->k : i->ty;
   Item *t;
   if (fixed && !vinreg(V, fixed == H_A5 ? i->a : fixed == H_B5 ? i->b : i->c, ISCR))
     return NULL;
-#define ADDC(c)	(*s = (char)(c), h = h * 31 + (unsigned char)*s, s++)
+#define ADDC(c)	(*s = (char)(c), h = JIT_ADDHASH(h, *s), s++)
   for (; *name; name++) {
     int c, r;
     VR v;
@@ -546,7 +546,7 @@ static int vanycode (VC *V, const VIns *i) {
   if (!i->c) t->a = (uint32_t)(i->k - 1);
   else if (ty == TY_WAYS) t->rb = SLOTS(-1 - V->loc[i->c]);
   else if (k) t->pc0 = l_castS2U(KINT(i->c));
-  t->ra = SLOTS(V->top);
+  t->ra = SLOTS(V->top + (int)i->d);
   if (get && i->c) {  /* (a function gives the field: in the next version tier 1 does it) */
     TRCheck c = vcheckof(V, i);
     c.expected = FAILED_STUCK;
@@ -578,7 +578,7 @@ static int vcopycode (VC *V, const VIns *i) {
     t->a = i->d ? (uint32_t)offsetof(Node, u.key_val) : 0;
     t->ko = i->d ? (uint32_t)offsetof(Node, u.key_tt) : (uint32_t)offsetof(TValue, tt_);
   }
-  else t->rb = SLOTS(i->d == VSPARE ? V->top : i->d);
+  else t->rb = SLOTS(i->d);
   return 1;
 }
 

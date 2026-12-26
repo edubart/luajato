@@ -448,6 +448,7 @@ typedef struct VC {
   VSnap *snaps; int nsnaps;
   VSlot *snapslots; int nsnapslots;
   VPend *pend; int npend;
+  uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
   VScan scans[VMAXFR]; int nscans;
   VFrame frames[VMAXFR]; int nframes, frame, pc;  /* where 'vbuild' is */
   VOb *objs; int nobjs, nobnames;  /* objects; names */
@@ -462,7 +463,9 @@ typedef struct VC {
   unsigned char *tier1;  /* [pc - head] of the region's function: is a VO_T1 */
   int refused;         /* the last instruction needs one */
   int full;            /* no more room in one of the tables: nothing else helps */
-  VR chain[VO_MAX];
+  VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */
+  VR same[256];        /* the last one with these bits of its operation and operands; */
+  unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
   VState st; int dead;
   int loop;            /* the loop */
   uint64_t written;    /* slots */
@@ -479,6 +482,7 @@ typedef struct VC {
   VR *hint;            /* a value that would like the same register */
   short *loc;          /* its register, or the slot in memory -1 - loc, or none */
   int tmp;             /* spare slots after the frames: one of VO_GET, and of VO_ANY */
+  int usesflt;         /* a float is in a register */
   int nspill, fewregs;  /* fewregs: register 7 (2: and 6) is for values in memory */
 } VC;
 
@@ -684,6 +688,7 @@ V_FUNC int vdom (const VC *V, int a, int b);
 V_FUNC int newblock (VC *V, int idom);
 V_FUNC void vfall (VC *V, int b, int to);
 V_FUNC void vwant (VC *V, VR r, int ty);
+V_FUNC VR *vchain (VC *V, VR r);
 V_FUNC VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block);
 V_FUNC VR vconstbits (VC *V, int ty, uint64_t b);
 V_FUNC VR vkname (VC *V, const TString *key);
@@ -828,6 +833,7 @@ V_FUNC int vroom (VC *V, int depth, int sn);
 
 
 /* ljit_v_loop.c */
+V_FUNC VPend *vpend (VC *V, int frame, int pc, int cold);
 V_FUNC int varrive (VC *V, int pc);
 V_FUNC void vremember (VC *V, VLoop *L);
 V_FUNC int vopen (VC *V, int head, int a, int run);

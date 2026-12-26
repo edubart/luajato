@@ -19,9 +19,9 @@
 
 int stencilnamed (const char *fmt, ...) {
   char buf[64], *b = buf;
-  uint32_t h = 0;  /* (its hash) */
+  uint64_t h = 0;  /* (its hash) */
   va_list ap;
-#define ADDC(c)	(*b = (char)(c), h = h * 31 + (unsigned char)*b, b++)
+#define ADDC(c)	(*b = (char)(c), h = JIT_ADDHASH(h, *b), b++)
   va_start(ap, fmt);
   for (; *fmt; fmt++) {
     lua_assert(b < buf + sizeof(buf) - 32);
@@ -224,6 +224,7 @@ unsigned char *finish (TR *R) {
   for (it = 0; it < R->nitems; it++) {
     Item *item = &R->items[it];
     const JitStencil *st = luaJ_stencil(item->st);
+    __builtin_prefetch(jit_stcode(st)); __builtin_prefetch(jit_strel(st));
     item->off = (uint32_t)codesize;
     item->size = st->size;
     if (st->tail_hole >= 0) {

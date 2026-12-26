@@ -60,15 +60,30 @@ void vwant (VC *V, VR r, int ty) {
   }
 }
 
+#define VKHASH(b)	(((b) ^ (b) >> 32) * 0x9e3779b97f4a7c15u >> 59)
+
+#define VHASH(op,a,b,k)  \
+	((unsigned char)(((unsigned)(op) * 31 + (unsigned)(a) * 7 + (unsigned)(b) * 13 +  \
+	                  (unsigned)(k)) * 2654435761u >> 24))
+
+/* the chain of value 'r' */
+VR *vchain (VC *V, VR r) {
+  uint64_t b = VI(r)->op == VO_K ? V->consts[VI(r)->k] : 0;
+  return &V->chain[VI(r)->op == VO_K ? VO_MAX + VKHASH(b) : VI(r)->op];
+}
+
 VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) {
   VIns *i = &V->ir[V->nir];
+  VR *ch;
   if (V->nir >= VMAXIR - 1) return (VR)!vfull(V, "v:values");
   memset(i, 0, sizeof(*i));
   i->op = (unsigned char)op; i->ty = (unsigned char)ty;
   i->a = (VR)a; i->b = (VR)b; i->c = (VR)c; i->k = k; i->block = (VR)block;
   i->from = V->frame << 24 | V->pc;
   if (op > VO_SLOT && op != VO_PUT) { VDECIDED(a); VDECIDED(b); VDECIDED(c); }
-  i->prev = V->chain[op]; V->chain[op] = (VR)V->nir;
+  ch = vchain(V, (VR)V->nir); i->prev = *ch; *ch = (VR)V->nir;
+  ch = &V->same[V->hash[V->nir] = VHASH(op, a, b, k)];
+  V->sib[V->nir] = *ch; *ch = (VR)V->nir;
   V->example[V->nir] = NULL; V->itemty[V->nir] = 0;
   if (op == VO_PHI) { i->next = V->blocks[block].phi; V->blocks[block].phi = (VR)V->nir; }
   else if (op != VO_K && op != VO_OBJ) {
@@ -86,7 +101,7 @@ VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) {
 
 VR vconstbits (VC *V, int ty, uint64_t b) {
   VR r;
-  for (r = V->chain[VO_K]; r; r = VI(r)->prev)
+  for (r = V->chain[VO_MAX + VKHASH(b)]; r; r = VI(r)->prev)
     if (V->consts[VI(r)->k] == b && VI(r)->ty == ty) return r;
   V->consts[V->nconsts] = b;
   return append(V, VO_K, ty, 0, 0, 0, V->nconsts++, 0);
@@ -418,12 +433,16 @@ static int vmayleave (const VC *V, const VLoop *L, int blk) {
 
 /* the block for a new value or check: before the outermost loop that changes nothing of it */
 static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
-  int blk = V->st.block, l;
+  int blk = V->st.block, l, from = 0, k;
+  VR o[5];
+  /* the blocks of all these and 'pre' come before here on each way: so of two of them the
+     one with the lower number comes before the other */
+  o[0] = (VR)a; o[1] = (VR)b; o[2] = (VR)c; o[3] = guard; o[4] = VF->guard;
+  for (k = 0; k < 5; k++) if (VI(o[k])->block > from) from = VI(o[k])->block;
+  lua_assert(from > blk || vdom(V, from, blk));
   for (l = V->loop; l; l = V->loops[l].outer) {
     int pre = V->loops[l].pre;
-    if (!vdom(V, VI(a)->block, pre) || !vdom(V, VI(b)->block, pre) ||
-        !vdom(V, VI(c)->block, pre) || !vdom(V, VI(guard)->block, pre) ||
-        !vdom(V, VI(VF->guard)->block, pre) ||
+    if (from > pre ||
         (op == VO_LEN && vmayleave(V, &V->loops[l], blk) &&  /* (it writes the table's hint) */
          !luaJ_mutated("t2.val.len")) ||
         (mem >= 0 && (V->loops[l].kill >> mem & 1)) || V->loops[l].mem) break;
@@ -443,12 +462,12 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   if (V->R->why) return 1;
   if (mem >= 0) m = V->st.v[mem];
   for (;;) {
-    for (r = V->chain[op]; r >= from; r = VI(r)->prev) {
+    for (r = V->same[VHASH(op, a, b, k)]; r >= from; r = V->sib[r]) {
       const VIns *i = VI(r);
-      if (i->a == a && i->b == b && i->k == k && i->ty == ty && i->c == c &&
+      if (i->op == op && i->a == a && i->b == b && i->k == k && i->ty == ty && i->c == c &&
           i->mem == m && V->blocks[i->block].era == B->era && vdom(V, i->block, blk) &&
           /* (what follows a check may go as far up as that could: not over this one) */
-          (!isc || vdom(V, i->block, to) || luaJ_mutated("t2.val.checkto")))
+          (!isc || i->block <= to || luaJ_mutated("t2.val.checkto")))
         return VERIFY(r, VCSAME);
     }
     if (mem < 0 || m == 0 || VI(m)->op != VO_STORE) break;

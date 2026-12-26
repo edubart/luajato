@@ -53,7 +53,6 @@ static int vahead (const VC *V, int to, int pc) {
 
 /* the current way goes to 'pc', further on */
 void vgoto (VC *V, int pc, int cold) {
-  VPend *p;
   VHeld h;
   int s, dead = V->dead;
   pc = vthread(V, pc);
@@ -62,7 +61,6 @@ void vgoto (VC *V, int pc, int cold) {
     V->dead = dead;  /* (the caller may go on with another way) */
     return;
   }
-  if (V->npend >= VMAXPEND) { vfull(V, "v:ways"); return; }
   vheld(V, &V->st, pc, &h);
   /* values of loops that it leaves */
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
@@ -70,8 +68,7 @@ void vgoto (VC *V, int pc, int cold) {
     if (r == VDEAD || !(r & VLAZY) || !vleaves(V, r & 0xff, pc)) continue;
     V->st.s[s] = h.on[s] ? RDS(s) : VDEAD;
   }
-  p = &V->pend[V->npend++];
-  p->frame = V->frame; p->pc = pc; p->cold = cold; p->st = V->st;
+  vpend(V, V->frame, pc, cold);
 }
 
 /* two ways lead on from the end of block 'b', which is a 'term' */

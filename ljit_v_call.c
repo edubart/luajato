@@ -392,11 +392,9 @@ static unsigned char *vshortway (VC *V, const Proto *p) {
 void vnoway (VC *V) {
   const VFrame *F = VF;
   VFrame *P = &V->frames[F->parent];
-  VPend *p = &V->pend[V->npend];
+  VPend *p = vpend(V, F->parent, F->callpc, 0);
   int k, func = VFUNC(F);
-  if (V->npend >= VMAXPEND) { vfull(V, "v:ways"); return; }
-  V->npend++;
-  p->frame = F->parent; p->pc = F->callpc; p->cold = 0; p->st = V->st;
+  if (p == NULL) return;
   for (k = func; k < V->top && !luaJ_mutated("t2.val.wayargs"); k++)
     p->st.s[k] = k - func < F->nargs ? F->in[k - func] : VDEAD;
   if (GETARG_B(P->code[F->callpc]) == 0 && !luaJ_mutated("t2.val.wayopen"))
@@ -554,11 +552,10 @@ static int vchoose (VC *V, int pc, VR fn) {
     V->st.snap = vsnap(V, pc, &V->st);
     return luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;
   }
-  if (V->npend >= VMAXPEND) return vfull(V, "v:ways");
   vbranch(V, VC_EQ, PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p)),
           vconstint(V, (lua_Integer)(uintptr_t)((LClosure *)V->example[fn])->p), &yes, &no);
-  p = &V->pend[V->npend++];
-  p->frame = V->frame; p->pc = pc; p->cold = 0; p->st = V->st; p->st.block = (VR)no;
+  if ((p = vpend(V, V->frame, pc, 0)) == NULL) return 0;
+  p->st.block = (VR)no;
   V->st.block = (VR)yes;
   *alt = (unsigned char)(k + 2);
   return CALLEE_KNOWN;

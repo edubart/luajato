@@ -118,7 +118,7 @@ OP(ITEMN,   V_VAL | V_CHK,  U_AB)   /* item b + k of the array at a (k >= VFIELD
                                        too: that it is the same, if 'exact') */
 OP(GETA,    V_VAL | V_CHK,  U_AB)   /* item b + k of table a, in its array or not (a check,
                                        too: its type) */
-OP(GET,     V_PUT | V_EXIT, U_ABC)  /* slot k becomes item b + c of table a, whatever it is;
+OP(GET,     V_PUT | V_EXIT, U_ABC)  /* spare slot d becomes item b + k of table a, of any type;
                                        or, if c is a string, the field c of it, or of what
                                        its metatables lead to (unless k is VRAW) */
 OP(SET,     V_PUT | V_EXIT, U_ABC)  /* item b + k of table a becomes slot VTMP */

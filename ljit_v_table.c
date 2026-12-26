@@ -450,10 +450,10 @@ VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
   VR sn = vsnapnow(V), g = append(V, VO_GET, 0, t, b, name, k, V->st.block), r;
   VI(g)->exit = sn;
   vnewspare(V, 0);
-  if (ty == TY_WAYS) {  /* (the next one comes to the same slot) */
+  if (ty == TY_WAYS) {  /* (it stays, so in a slot of its own) */
     int to = vnewspare(V, 1);
     if (to == 0) return 1;
-    VI(append(V, VO_COPY, 0, 0, 0, 0, VSPARE | to, V->st.block))->d = VSPARE;
+    VI(g)->d = (VR)to;
     return append(V, VO_ANY, TY_WAYS, 0, 0, 0, to, V->st.block);
   }
   if (ty >= TY_OPT) {  /* that, or a nil */

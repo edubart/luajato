@@ -893,6 +893,7 @@ int vfloats (const VC *V, VR r) {
   int k = 0, j;
   const VSnap *s = &V->snaps[VHASX(VI(r)->op) ? VI(r)->exit : 0];
   VR u;
+  if (!V->usesflt) return 0;
   for (u = 1; u < V->nir; u++)
     if (V->loc[u] >= k && VISFLT(u) && V->pos[u] < V->pos[r] &&
         V->end[u] > V->pos[r]) k = V->loc[u] + 1;

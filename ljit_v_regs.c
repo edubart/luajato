@@ -446,7 +446,7 @@ static int vgive (VC *V) {
           if (!f && !V->fewregs) return 0;
           if (v == r) continue;
         }
-        V->loc[r] = (short)c;
+        V->loc[r] = (short)c; V->usesflt |= f;
         if (ISFREE(a, c, p) || !VHASREG(a[c])) a[c] = r; else next[f][c] = r;
         if (!f && c == 6) V->R->usesci = 1;
       }

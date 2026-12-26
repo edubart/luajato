@@ -133,13 +133,17 @@ static int envint (const char *name, int def) {
 #define jit_stname(i)	(jit_stencil_nblob + jit_stencil_noff[i])
 
 /* the stencil of a name, by the generated hash table 'jit_byname' (numbers + 1;
-   one that finds its place taken is in the next free one).  h: for each letter c of it
-   h * 31 + c */
-int luaJ_findstencil (const char *name, uint32_t h) {
+   one that finds its place taken is in the next free one).  hash: by 'JIT_ADDHASH',
+   another one for each stencil */
+int luaJ_findstencil (const char *name, uint64_t hash) {
   int i;
-  for (h = h * 2654435761u >> (32 - JIT_NAMEBITS); (i = jit_byname[h]) != 0;
-       h = (h + 1) & ((1u << JIT_NAMEBITS) - 1))
-    if (strcmp(jit_stname(i - 1), name) == 0) return i - 1;
+  uint32_t h = (uint32_t)hash * 2654435761u >> (32 - JIT_NAMEBITS);
+  (void)name;
+  for (; (i = jit_byname[h]) != 0; h = (h + 1) & ((1u << JIT_NAMEBITS) - 1))
+    if (jit_namehash[i - 1] == hash) {  /* (64 bits: no other name has them) */
+      lua_assert(strcmp(jit_stname(i - 1), name) == 0);
+      return i - 1;
+    }
   return JIT_ST_NONE;
 }
 
@@ -183,8 +187,8 @@ void luaJ_initstate (lua_State *L) {
   if (js->dump != NULL && *js->dump == '\0') js->dump = NULL;
   for (op = 0; op < NUM_OPCODES; op++) {
     const char *s = opnames[op];
-    uint32_t h = 0;
-    while (*s != '\0') h = h * 31 + (unsigned char)*s++;
+    uint64_t h = 0;
+    while (*s != '\0') h = JIT_ADDHASH(h, *s++);
     js->st[op] = (short)luaJ_findstencil(opnames[op], h);
   }
   g->jit = js;

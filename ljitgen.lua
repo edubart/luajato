@@ -619,13 +619,15 @@ do
   end
   w("};\n\n")
   -- names to stencils: a hash table at most half full ('luaJ_findstencil')
-  local bits, tab = 1, {}
+  local bits, tab, seen, hashes = 1, {}, {}, {}
   while 1 << bits < 2 * #names do bits = bits + 1 end
   for i = 0, (1 << bits) - 1 do tab[i] = 0 end
   for i, n in ipairs(names) do
     local h = 0
-    for j = 1, #n do h = h * 31 + n:byte(j) & 0xffffffff end
-    h = (h * 2654435761 & 0xffffffff) >> (32 - bits)
+    for j = 1, #n do h = h * 1099511628211 + n:byte(j) end
+    if seen[h] then fail("%s and %s have the same hash", n, seen[h]) end
+    seen[h] = n; hashes[i] = string.format("0x%x", h)
+    h = ((h & 0xffffffff) * 2654435761 & 0xffffffff) >> (32 - bits)
     while tab[h] ~= 0 do h = h + 1 & (1 << bits) - 1 end
     tab[h] = i
   end
@@ -633,6 +635,10 @@ do
   w("#define JIT_NAMEBITS\t%d\nstatic const uint16_t jit_byname[] = {\n", bits)
   for i = 0, #tab, 16 do
     w("  %s,\n", table.concat(tab, ",", i, math.min(i + 15, #tab)))
+  end
+  w("};\nstatic const uint64_t jit_namehash[JIT_NSTENCILS] = {  /* no two are equal */\n")
+  for i = 1, #hashes, 4 do
+    w("  %su,\n", table.concat(hashes, "u,", i, math.min(i + 3, #hashes)))
   end
   w("};\n\n")
 end

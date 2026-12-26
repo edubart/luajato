@@ -102,6 +102,8 @@ static unsigned char *vregion (TR *R) {
     V->written |= GET_OPCODE(F->code[s]) == OP_CALL ? VFROM(GETARG_A(F->code[s])) : d;
   }
   V->itemty = (unsigned char *)tmemraw(R, VMAXIR);
+  V->hash = (unsigned char *)tmemraw(R, VMAXIR);
+  V->sib = (VR *)tmemraw(R, VMAXIR * sizeof(VR));
   V->objs = (VOb *)tmemraw(R, VMAXOB * sizeof(VOb));
   V->ir = (VIns *)tmemraw(R, VMAXIR * sizeof(VIns));
   V->example = (void **)tmemraw(R, VMAXIR * sizeof(void *));
