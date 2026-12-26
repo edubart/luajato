@@ -24,7 +24,6 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
   VState q;
   VHeld h;
   VR mk = 0;
-  if (x->open != y->open) return fail(V->R, "v:open");
   if (x->era != y->era) { q = *y; vstoreall(V, x, pc, 0); vstoreall(V, &q, pc, 0); }
   else if (V->nobjs && !vobmeet(V, x, y, pc)) return 0;
   q = *x;
@@ -109,10 +108,11 @@ int varrive (VC *V, int pc) {
           vfall(V, b, V->st.block);
         }
       }
-      else if (p->cold && !vfactat(V, siteof(VF->code + pc, AT_WAY)) &&
-               vclash(V, &V->st, &p->st, pc)) {
+      else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, pc) &&
+               !vfactat(V, siteof(VF->code + pc, AT_WAY)))) {
         VState st = V->st;
-        V->st = p->st; vexit(V, pc, EX_GUARD); V->st = st;
+        V->st = p->st;  /* (open values, in slots or not: there is no place for both) */
+        vexit(V, pc, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
       }
       else if (!vmeet(V, &V->st, &p->st, pc)) return 0;
     }
@@ -1018,7 +1018,8 @@ int vinpairs (VC *V, int a) {
 static int vunseen (const VC *V, int pc) {
   Instruction i = VF->code[pc];
   return GET_OPCODE(i) == OP_CALL && GETARG_C(i) != 1 && luaJ_t1saw(VF->scan->p, pc) == 0 &&
-         luaJ_threshold(V->R->L, 0) > 1 && vfact(V, &VF->code[pc]) == NULL;
+         luaJ_threshold(V->R->L, 0) > 1 && vfact(V, &VF->code[pc]) == NULL &&
+         vfactat(V, siteof(&VF->code[pc], AT_WAY)) == NULL;  /* (one that yields was taken) */
 }
 
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
