@@ -230,7 +230,7 @@ int vtier1 (VC *V, int pc) {
   int kind;
   if (VF->pcall && !luaJ_mutated("t2.val.pcallt1")) return fail(R, "v:pcall");  /* (it may
                                                     raise an error; nothing else does) */
-  if (op == OP_TFORPREP && pc + 2 + GETARG_Bx(i) > V->frames[0].scan->end)
+  if (op == OP_TFORPREP && luaJ_target(VF->code, pc) >= V->frames[0].scan->end)
     return vfull(V, "v:loops");  /* (a 'break' of it ends the region) */
   kind = op == OP_CALL ? vdirect(V, pc, &q) : 0;
   if (kind == 2) V->st.s[VF->off + GETARG_A(i)] = VDEAD;  /* (it stores the function) */
@@ -307,7 +307,7 @@ static int vlast (VC *V, int pc) {
 int vtest (VC *V, int pc, VR x, VR y, int cond) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
-  int k = GETARG_k(i), to = pc + 2 + GETARG_sJ(F->code[pc + 1]), yes, no, w;
+  int k = GETARG_k(i), to = luaJ_target(F->code, pc), yes, no, w;
   VR v = x, opt = VI(x)->ty == TY_OPT ? x : 0;
   int none = VI(y)->ty == TY_NIL;
   VState st;
@@ -745,7 +745,7 @@ static int vast1 (VC *V, int pc, int *isnew) {
   Instruction i = VF->code[pc];
   OpCode op = GET_OPCODE(i);
   if (!vtier1(V, pc)) return -1;
-  if (op == OP_TFORLOOP) return vloopend(V, pc, pc + 1 - GETARG_Bx(i), isnew);
+  if (op == OP_TFORLOOP) return vloopend(V, pc, luaJ_target(VF->code, pc), isnew);
   if (op == OP_FORPREP || op == OP_TFORPREP) {
     *isnew = 1;
     if (!vopen(V, pc + 1, op == OP_FORPREP ? GETARG_A(i) : -1, 0)) return -1;
@@ -903,7 +903,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   }
   switch (op) {
     case OP_JMP:
-      p = vahead(V, pc + 1 + GETARG_sJ(i), pc);
+      p = vahead(V, luaJ_target(F->code, pc), pc);
       if (p <= pc) return vloopend(V, pc, p, isnew);
       vgoto(V, p, 0); V->dead = 1;
       return pc + 1;
@@ -920,7 +920,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
     case OP_TFORPREP: return vforin(V, pc);
     case OP_TFORLOOP:  /* (only ways where there is a value come here) */
       if (visnil(V, RD(GETARG_A(i) + 3))) return vrefuse(V, "v:iterator");
-      return vloopend(V, pc, pc + 1 - GETARG_Bx(i), isnew);
+      return vloopend(V, pc, luaJ_target(F->code, pc), isnew);
     case OP_TFORCALL:
       if (VI(RD(GETARG_A(i)))->ty == TY_FN) return vcall(V, pc) ? 0 : vrefuse(V, NULL);
       return vnextloop(V, pc, isnew);
@@ -977,10 +977,10 @@ static int vbegin (VC *V, int *isnew) {
 static void vunreached (VC *V, int pc) {
   Instruction i = pc > VF->scan->end ? 0 : VF->code[pc];
   OpCode op = GET_OPCODE(i);
-  int head = op == OP_FORLOOP || op == OP_TFORLOOP ? pc + 1 - GETARG_Bx(i) :
-             op == OP_JMP && GETARG_sJ(i) < 0 ? vahead(V, pc + 1 + GETARG_sJ(i), pc) :
-             pc > VF->scan->end ? VAT(VF->scan, pc) : pc + 1;
-  if (head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
+  int head = pc > VF->scan->end ? VAT(VF->scan, pc) :
+             VISCMP(op) ? pc + 1 : luaJ_target(VF->code, pc);
+  if (op == OP_JMP && head <= pc) head = vahead(V, head, pc);
+  if (head >= VF->scan->head && head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
 }
 
 /* slots are read, and their types checked, before the first effect of an era */

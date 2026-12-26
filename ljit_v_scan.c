@@ -58,17 +58,15 @@ VSet vsets (Instruction i) {
 
 /* the ways on from 'pc' */
 static int vsuccs (const Instruction *code, int pc, int *t) {
-  Instruction i = code[pc];
-  OpCode op = GET_OPCODE(i);
-  if (op >= OP_TAILCALL && op <= OP_RETURN1) return 0;
+  OpCode op = GET_OPCODE(code[pc]);
+  int to = luaJ_target(code, pc);
+  if (VISLAST(op)) return 0;
   t[0] = pc + 1;
-  if (op == OP_JMP) { t[0] = pc + 1 + GETARG_sJ(i); return 1; }
-  if (op == OP_LFALSESKIP) { t[0] = pc + 2; return 1; }
-  if (op == OP_TFORPREP) { t[0] = pc + 1 + GETARG_Bx(i); return 1; }
-  if (op == OP_FORPREP) { t[1] = FORPREPTO(pc, i); return 2; }
-  if (op == OP_FORLOOP || op == OP_TFORLOOP) { t[1] = pc + 1 - GETARG_Bx(i); return 2; }
-  if (VISCMP(op)) { t[1] = pc + 2; return 2; }
-  return 1;
+  if (op == OP_LFALSESKIP || VISCMP(op)) to = pc + 2;  /* (the JMP is next) */
+  if (to < 0) return 1;
+  if (op == OP_JMP || op == OP_TFORPREP || op == OP_LFALSESKIP) { t[0] = to; return 1; }
+  t[1] = to;
+  return 2;
 }
 
 /* the number of variables at 'pc' */

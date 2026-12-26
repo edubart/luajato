@@ -499,18 +499,28 @@ static Selector familyof (OpCode op) {
 }
 
 
+/* where the instruction at 'pc' may jump to (a comparison: with the JMP after it), or -1 */
+int luaJ_target (const Instruction *code, int pc) {
+  Instruction i = code[pc];
+  switch (GET_OPCODE(i)) {
+    case OP_JMP: return pc + 1 + GETARG_sJ(i);
+    case OP_FORPREP: return pc + 2 + GETARG_Bx(i);
+    case OP_FORLOOP: case OP_TFORLOOP: return pc + 1 - GETARG_Bx(i);
+    case OP_TFORPREP: return pc + 1 + GETARG_Bx(i);
+    default: return iscmp(GET_OPCODE(i)) ? pc + 2 + GETARG_sJ(code[pc + 1]) : -1;
+  }
+}
+
+
 /* selection order: family selector, 'jit_st_<OPNAME>', exit stub */
 static int selectst (Comp *C, int pc) {
-  Instruction i = C->J.code[pc];
-  OpCode op = GET_OPCODE(i);
+  OpCode op = GET_OPCODE(C->J.code[pc]);
   Selector sel = familyof(op);
   int st = JIT_ST_NONE;
   if (sel != NULL)
     st = sel(&C->J, pc);
-  else if (op == OP_JMP) {
-    int sj = getarg(i, POS_sJ, SIZE_sJ) - OFFSET_sJ;
-    st = (sj < 0) ? JIT_ST_JMP__back : JIT_ST_JMP;
-  }
+  else if (op == OP_JMP)
+    st = luaJ_target(C->J.code, pc) <= pc ? JIT_ST_JMP__back : JIT_ST_JMP;
   if (st == JIT_ST_NONE)
     st = C->js->st[op];
   if (st == JIT_ST_NONE)
@@ -530,31 +540,13 @@ static int validate (const Proto *p) {
     if (iscmp(op) && next != OP_JMP) return 0;
     if (usesextra(i) && next != OP_EXTRAARG) return 0;
     if (op == OP_TFORPREP) {
-      int t = pc + 1 + getarg(i, POS_Bx, SIZE_Bx);
+      int t = luaJ_target(p->code, pc);
       if (t + 1 >= n || GET_OPCODE(p->code[t]) != OP_TFORCALL ||
           GET_OPCODE(p->code[t + 1]) != OP_TFORLOOP)
         return 0;
     }
   }
   return 1;
-}
-
-
-/* branch target of the instruction at 'pc' (-1 if none) */
-static int branchtarget (const Proto *p, int pc) {
-  Instruction i = p->code[pc];
-  int bx = getarg(i, POS_Bx, SIZE_Bx);
-  switch (GET_OPCODE(i)) {
-    case OP_JMP: return pc + 1 + getarg(i, POS_sJ, SIZE_sJ) - OFFSET_sJ;
-    case OP_FORPREP: return pc + bx + 2;
-    case OP_FORLOOP: case OP_TFORLOOP: return pc + 1 - bx;
-    case OP_TFORPREP: return pc + 1 + bx;
-    default:
-      if (isarith(GET_OPCODE(i))) return pc + 1;  /* MMBIN: slow path */
-      if (iscmp(GET_OPCODE(i)))  /* the consumed JMP's target */
-        return pc + 2 + getarg(p->code[pc + 1], POS_sJ, SIZE_sJ) - OFFSET_sJ;
-      return -1;
-  }
 }
 
 
@@ -565,7 +557,8 @@ int luaJ_t1target (const Proto *p, int pc, int h) {
     case JIT_HOLE_CONT:
       return isarith(GET_OPCODE(i)) ? pc + 2 : pc + 1 + usesextra(i);
     case JIT_HOLE_SKIP: return pc + 2 + usesextra(i);
-    case JIT_HOLE_TARGET: case JIT_HOLE_XT: return branchtarget(p, pc);
+    case JIT_HOLE_TARGET: case JIT_HOLE_XT:  /* (arithmetic: MMBIN*, the slow path) */
+      return isarith(GET_OPCODE(i)) ? pc + 1 : luaJ_target(p->code, pc);
     case JIT_HOLE_X0: return pc;
     case JIT_HOLE_X1: return pc + 1;
     case JIT_HOLE_X2: return pc + 2;
@@ -616,7 +609,7 @@ static int coderef (Comp *C, const Item *it, int h, int *rpc) {
     return R_PC;
   }
   if (it->role == I_MAIN && h == JIT_HOLE_TARGET &&
-      iscmp(GET_OPCODE(p->code[pc])) && branchtarget(p, pc) <= pc) {
+      iscmp(GET_OPCODE(p->code[pc])) && luaJ_target(p->code, pc) <= pc) {
     *rpc = pc + 1;  /* a backward jump: its own stencil polls the trap */
     return R_PC;
   }
@@ -964,7 +957,7 @@ static void selectall (Comp *C) {
   int pc, n = p->sizecode, *from = C->first + 5 * n;  /* (J.from) */
   for (pc = 0; pc < n; pc++) from[pc] = n;
   for (pc = 0; pc < n; pc++) {
-    int t = branchtarget(p, pc);
+    int t = luaJ_t1target(p, pc, JIT_HOLE_TARGET);
     C->J.pcinfo[pc].post = JIT_ST_NONE;
     if (t >= 0 && (t <= pc || from[t] > pc)) from[t] = (t > pc) ? pc : -1;
     if (usesextra(p->code[pc])) C->J.pcinfo[pc + 1].flags |= PF_DEAD;

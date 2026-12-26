@@ -575,7 +575,7 @@ static int vforprep (VC *V, int pc) {
     VState st = V->st;
     V->st.block = (VR)no;
     V->st.s[s] = V->st.s[s + 1] = V->st.s[s + 2] = VDEAD;
-    vgoto(V, FORPREPTO(pc, i), 1);
+    vgoto(V, luaJ_target(VF->code, pc), 1);
     V->st = st;
   }
   if (yes == 0) { V->dead = 1; return V->R->why == NULL; }
@@ -705,7 +705,7 @@ static int vturn (VC *V, int pc) {
   Instruction i = F->code[pc];
   VR *ra = &V->st.s[F->off];
   int run = (GET_OPCODE(i) == OP_TFORCALL), a = GETARG_A(i), last = pc + run, yes, no;
-  int head = last + 1 - GETARG_Bx(F->code[last]);
+  int head = luaJ_target(F->code, last);
   VSeen *seen = &F->seen[head - F->scan->head];
   const VLoop *L = &V->loops[V->loop];
   int mem = V->loop && L->mem && L->head == head && L->frame == V->frame;

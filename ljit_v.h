@@ -562,7 +562,6 @@ typedef struct VC {
 #define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]
 				   are its extra arguments */
-#define FORPREPTO(pc,i)	((pc) + GETARG_Bx(i) + 2)
 #define VISMMBIN(op)	((op) >= OP_MMBIN && (op) <= OP_MMBINK)
 #define VISCMP(op)	((op) >= OP_EQ && (op) <= OP_TESTSET)
 #define VISLAST(op)	((op) >= OP_TAILCALL && (op) <= OP_RETURN1)
