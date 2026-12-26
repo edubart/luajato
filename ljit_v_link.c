@@ -203,97 +203,123 @@ static Ref *holeref (Item *item, int h) {
   }
 }
 
-/* the code; its address, or NULL */
-unsigned char *finish (TR *R) {
+/* the place of each item in the code, first all hot parts; returns the size of it all.  What
+   jumps to the item after it just goes on there */
+static size_t placeitems (TR *R) {
+  size_t size = 0;
   int it;
-  size_t poolsize = ((size_t)R->npool * 8 + 15) & ~(size_t)15;
-  size_t codesize = 0, total;
-  unsigned char *blk, *code;
   for (it = 0; it < R->nitems; it++) {
     Item *item = &R->items[it];
     const JitStencil *st = luaJ_stencil(item->st);
     __builtin_prefetch(jit_stcode(st)); __builtin_prefetch(jit_strel(st));
-    item->off = (uint32_t)codesize;
+    item->off = (uint32_t)size;
     item->size = st->size;
     if (st->tail_hole >= 0) {
-      Ref *rr = holeref(item, st->tail_hole);
-      if (rr != NULL && resolveitem(R, it, *rr) == it + 1)
-        item->size -= JIT_ARCH_JUMPSIZE;
+      Ref *to = holeref(item, st->tail_hole);
+      if (to != NULL && resolveitem(R, it, *to) == it + 1) item->size -= JIT_ARCH_JUMPSIZE;
     }
-    codesize += item->size;
+    size += item->size;
   }
   for (it = 0; it < R->nitems; it++) {
-    R->items[it].coff = (uint32_t)codesize;
-    codesize += luaJ_stencil(R->items[it].st)->csize;
+    R->items[it].coff = (uint32_t)size;
+    size += luaJ_stencil(R->items[it].st)->csize;
   }
-  total = (poolsize + codesize + 15) & ~(size_t)15;
-  blk = luaJ_codealloc(R->L, total, 2);
+  return size;
+}
+
+/* the hole 'h' of an item whose nodes are in the code */
+static int bakedhole (const Item *item, int h, uint64_t *v) {
+  switch (h) {
+    case JIT_HOLE_PC0: *v = item->pc0; return 1;
+    case JIT_HOLE_B: *v = item->bn[0].off; return 1;
+    case JIT_HOLE_C: *v = item->bn[0].lsz; return 1;
+    default: break;
+  }
+  if (item->baked == 2) switch (h) {
+    case JIT_HOLE_A: *v = item->bn[1].off; return 1;
+    case JIT_HOLE_K: *v = item->bn[1].lsz; return 1;
+    case JIT_HOLE_BX: *v = item->bn[2].off; return 1;
+    case JIT_HOLE_AX: *v = item->bn[2].lsz; return 1;
+    case JIT_HOLE_PC1: *v = item->pc1; return 1;
+    default: break;
+  }
+  return 0;
+}
+
+/* what comes into the hole 'h' of item 'it'; the pool is at 'pool', the code at 'code' */
+static int holevalue (TR *R, int it, int h, const unsigned char *pool, const unsigned char *code,
+                      uint64_t *v) {
+  Item *item = &R->items[it];
+  Ref *to = holeref(item, h);
+  if (to != NULL && to->kind == K_ABS) *v = item->pc0;
+  else if (to != NULL) {
+    int t = resolveitem(R, it, *to);
+    if (t < 0 || t >= R->nitems) return fail(R, "unresolved");
+    *v = ADDR(code + R->items[t].off);
+  }
+  else if (h == JIT_HOLE_KO) *v = item->ko;
+  else if (h == JIT_HOLE_KI) *v = (uint64_t)(int32_t)item->ko;
+  else if (item->baked && bakedhole(item, h, v)) ;
+  else if (h == JIT_HOLE_PC0 && item->pc0 != 0) *v = item->pc0;
+  else if (item->t1 != NULL) *v = luaJ_t1hole(R->L, item->t1, item->t1pc, h);
+  else switch (h) {
+    case JIT_HOLE_RA: *v = item->ra; break;
+    case JIT_HOLE_RB: *v = item->rb; break;
+    case JIT_HOLE_A: case JIT_HOLE_B: *v = item->a; break;
+    case JIT_HOLE_SC: *v = (uint64_t)(int64_t)(int32_t)item->a; break;
+    case JIT_HOLE_UVB: *v = item->uvb; break;
+    case JIT_HOLE_CALLST: *v = item->cs; break;
+    case JIT_HOLE_PC0: *v = item->pc0; break;
+    case JIT_HOLE_PC1: *v = item->pc1; break;
+    case JIT_HOLE_MUT: *v = luaJ_muthole; break;
+    case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
+    case JIT_HOLE_KC:
+      if (item->kc < 0) return fail(R, "no constant");
+      *v = ADDR(pool + (size_t)item->kc * 8);
+      break;
+    default: return fail(R, "unknown hole");
+  }
+  return 1;
+}
+
+/* the template of item 'it' into the code, with its holes filled */
+static int copyitem (TR *R, int it, const unsigned char *pool, unsigned char *code) {
+  const Item *item = &R->items[it];
+  const JitStencil *st = luaJ_stencil(item->st);
+  unsigned char *hot = code + item->off, *cold = code + item->coff - st->size;
+  uint64_t v = 0;
+  int k, h = -1;  /* 'v': of hole 'h' */
+  memcpy(hot, jit_stcode(st), item->size);
+  if (st->csize) memcpy(cold + st->size, jit_stcode(st) + st->size, st->csize);
+  for (k = 0; k < st->nrel; k++) {
+    const JitReloc *rel = &jit_strel(st)[k];
+    if (rel->offset >= item->size && rel->offset < st->size) continue;  /* (the jump) */
+    if (rel->target == JIT_T_HOLE && rel->id != h &&
+        !holevalue(R, it, h = rel->id, pool, code, &v)) return 0;
+    if (!luaJ_patchreloc(R->L, st, hot, cold, rel, v)) return fail(R, "patch");
+  }
+  return 1;
+}
+
+/* the pool of constants and the code; its address, or NULL */
+unsigned char *finish (TR *R) {
+  size_t poolsize = ((size_t)R->npool * 8 + 15) & ~(size_t)15;
+  size_t codesize = placeitems(R), total = (poolsize + codesize + 15) & ~(size_t)15;
+  unsigned char *blk = luaJ_codealloc(R->L, total, 2), *code;
+  int it;
   if (blk == NULL) { R->why = "no code space"; return NULL; }
-  if (R->npool > 0) memcpy(blk, R->pool, (size_t)R->npool * 8);
   code = blk + poolsize;
+  if (R->npool > 0) memcpy(blk, R->pool, (size_t)R->npool * 8);
   for (it = 0; it < R->nitems; it++) {
-    Item *item = &R->items[it];
-    const JitStencil *st = luaJ_stencil(item->st);
-    unsigned char *P = code + item->off, *cold = code + item->coff - st->size;
-    uint64_t hv = 0;
-    int k, h = -1;  /* 'hv': of hole 'h' */
-    memcpy(P, jit_stcode(st), item->size);
-    if (st->csize) memcpy(cold + st->size, jit_stcode(st) + st->size, st->csize);
-    for (k = 0; k < st->nrel; k++) {
-      const JitReloc *rel = &jit_strel(st)[k];
-      if (rel->offset >= item->size && rel->offset < st->size) continue;
-      if (rel->target == JIT_T_HOLE && rel->id != h) {
-        Ref *rr = holeref(item, h = rel->id);
-        if (rr != NULL) {
-          if (rr->kind == K_ABS) hv = item->pc0;
-          else {
-            int t = resolveitem(R, it, *rr);
-            if (t < 0 || t >= R->nitems) { R->why = "unresolved"; goto bad; }
-            hv = ADDR(code + R->items[t].off);
-          }
-        }
-        else if (rel->id == JIT_HOLE_PC0 && (item->pc0 != 0 || item->baked))
-          hv = item->pc0;
-        else if (rel->id == JIT_HOLE_KO) hv = item->ko;
-        else if (rel->id == JIT_HOLE_KI) hv = (uint64_t)(int32_t)item->ko;
-        else if (item->baked && rel->id == JIT_HOLE_B) hv = item->bn[0].off;
-        else if (item->baked && rel->id == JIT_HOLE_C) hv = item->bn[0].lsz;
-        else if (item->baked == 2 && rel->id == JIT_HOLE_A) hv = item->bn[1].off;
-        else if (item->baked == 2 && rel->id == JIT_HOLE_K) hv = item->bn[1].lsz;
-        else if (item->baked == 2 && rel->id == JIT_HOLE_BX) hv = item->bn[2].off;
-        else if (item->baked == 2 && rel->id == JIT_HOLE_AX) hv = item->bn[2].lsz;
-        else if (item->baked == 2 && rel->id == JIT_HOLE_PC1) hv = item->pc1;
-        else if (item->t1 != NULL)
-          hv = luaJ_t1hole(R->L, item->t1, item->t1pc, rel->id);
-        else switch (rel->id) {
-          case JIT_HOLE_RA: hv = item->ra; break;
-          case JIT_HOLE_RB: hv = item->rb; break;
-          case JIT_HOLE_A: case JIT_HOLE_B: hv = item->a; break;
-          case JIT_HOLE_SC: hv = (uint64_t)(int64_t)(int32_t)item->a; break;
-          case JIT_HOLE_UVB: hv = item->uvb; break;
-          case JIT_HOLE_CALLST: hv = item->cs; break;
-          case JIT_HOLE_PC0: hv = item->pc0; break;
-          case JIT_HOLE_PC1: hv = item->pc1; break;
-          case JIT_HOLE_MUT: hv = luaJ_muthole; break;
-          case JIT_HOLE_CHANGES: hv = ADDR(&luaJ_changes(G(R->L))); break;
-          case JIT_HOLE_KC:
-            if (item->kc < 0) { R->why = "no constant"; goto bad; }
-            hv = (uint64_t)(uintptr_t)(blk + (size_t)item->kc * 8);
-            break;
-          default: R->why = "unknown hole"; goto bad;
-        }
-      }
-      if (!luaJ_patchreloc(R->L, st, P, cold, rel, hv)) { R->why = "patch"; goto bad; }
+    if (!copyitem(R, it, blk, code)) {
+      luaJ_codeseal(R->L, blk, total);
+      luaJ_codefree(G(R->L)->jit, blk, total);
+      return NULL;
     }
   }
-  if (total > poolsize + codesize)
-    memset(code + codesize, JIT_ARCH_PAD, total - poolsize - codesize);
+  memset(code + codesize, JIT_ARCH_PAD, total - poolsize - codesize);
   if (!luaJ_codeseal(R->L, blk, total)) { R->why = "seal"; return NULL; }
   R->ver->code = blk; R->ver->size = total;
   luaJ_dumpregion(R->L, blk, total, R->p, R->head);
   return code;
- bad:
-  luaJ_codeseal(R->L, blk, total);
-  luaJ_codefree(G(R->L)->jit, blk, total);
-  return NULL;
 }
