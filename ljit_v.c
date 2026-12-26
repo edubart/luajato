@@ -72,73 +72,58 @@ static int valiases (const Proto *p) {
 #define VNEEDST1(op)  \
 	((op) == OP_LOADKX || (op) == OP_TBC || (op) == OP_CLOSURE)
 
+/* the compiler's tables, for values, blocks and so on.  (All as large as they may get: only
+   what is used becomes real memory) */
+static int vtables (VC *V) {
+  TR *R = V->R;
+#define NEW(field,T,n)	(V->field = (T *)tmemraw(R, (size_t)(n) * sizeof(T)))
+  NEW(ir, VIns, VMAXIR); NEW(example, void *, VMAXIR); NEW(itemty, unsigned char, VMAXIR);
+  NEW(hash, unsigned char, VMAXIR); NEW(sib, VR, VMAXIR); NEW(consts, uint64_t, VMAXIR);
+  NEW(blocks, VBlock, VMAXBL); NEW(eras, VEra, VMAXER); NEW(pend, VPend, VMAXPEND);
+  NEW(loops, VLoop, LUAJ_MAXLOOPS + LUAJ_MAXDEPTH + 1);
+  NEW(snaps, VSnap, VMAXSN); NEW(snapslots, VSlot, VMAXSE); NEW(objs, VOb, LUAJ_MAXOBJECTS);
+#undef NEW
+  return R->why == NULL;
+}
+
+/* the frame of the region's function, what its bytecode writes, and which instructions need
+   tier 1 */
+static int vfirstframe (VC *V) {
+  TR *R = V->R;
+  VFrame *F = &V->frames[0];
+  int pc, end = R->end + VISCMP(GET_OPCODE(R->p->code[R->end]));  /* (with its jump) */
+  V->top = R->p->maxstacksize; V->nframes = 1; V->alias = valiases(R->p);
+  F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
+  if (!(F->scan = vscan(V, R->p, R->head, end)) ||
+      !(F->seen = (VSeen *)tmem(R, (size_t)(end - R->head + 2) * sizeof(VSeen))) ||
+      !(V->tier1 = (unsigned char *)tmem(R, (size_t)(end - R->head + 1)))) return 0;
+  if (F->scan->self && !luaJ_mutated("t2.val.selfargs")) V->written = VSBIT(R->p->numparams) - 1;
+  for (pc = R->head; pc <= F->scan->end; pc++) {
+    Instruction i = F->code[pc];
+    if (GET_OPCODE(i) == OP_CLOSURE) V->alias = 2;
+    if (VNEEDST1(GET_OPCODE(i))) vsettier1(V, pc, 1);
+    V->written |= GET_OPCODE(i) == OP_CALL ? VSFROM(GETARG_A(i)) : vsets(i);
+  }
+  return 1;
+}
+
 /* the whole region: its code, or NULL */
 static unsigned char *vregion (TR *R) {
   VC *V;
-  VFrame *F;
-  int s;
-#if defined(VDUMP)
-  for (s = 0; getenv("VDUMP") && s < R->ver->nfact; s++) {
-    const TRFact *f = &R->ver->fact[s];
-    fprintf(stderr, "fact: op %d part %d tag %d failed %x\n", GET_OPCODE(*f->at.pc),
-            f->at.part, f->tag, f->failed);
-  }
-#endif
+  int k;
+  VDUMPS(vdumpfacts(R));
   if (R->ver->nfact > VMAXFACTS) { R->why = "v:facts"; return NULL; }
   if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
-  V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values; F = &V->frames[0];
-  V->top = R->p->maxstacksize; V->nframes = 1; V->alias = valiases(R->p);
-  F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
-  s = R->end + (VISCMP(GET_OPCODE(R->p->code[R->end])));  /* (with its jump) */
-  if (!(F->scan = vscan(V, R->p, R->head, s)) ||
-      !(F->seen = (VSeen *)tmem(R, (size_t)(s - R->head + 2) * sizeof(VSeen))) ||
-      !(V->tier1 = (unsigned char *)tmem(R, (size_t)(s - R->head + 1)))) return NULL;
-  if (F->scan->self && !luaJ_mutated("t2.val.selfargs")) V->written = VSBIT(R->p->numparams) - 1;
-  for (s = R->head; s <= F->scan->end; s++) {
-    VSet d = vsets(F->code[s]);
-    OpCode op = GET_OPCODE(F->code[s]);
-    if (op == OP_CLOSURE) V->alias = 2;
-    if (VNEEDST1(op)) vsettier1(V, s, 1);
-    V->written |= GET_OPCODE(F->code[s]) == OP_CALL ? VSFROM(GETARG_A(F->code[s])) : d;
-  }
-  V->itemty = (unsigned char *)tmemraw(R, (size_t)VMAXIR);
-  V->hash = (unsigned char *)tmemraw(R, (size_t)VMAXIR);
-  V->sib = (VR *)tmemraw(R, (size_t)VMAXIR * sizeof(VR));
-  V->objs = (VOb *)tmemraw(R, LUAJ_MAXOBJECTS * sizeof(VOb));
-  V->ir = (VIns *)tmemraw(R, (size_t)VMAXIR * sizeof(VIns));
-  V->example = (void **)tmemraw(R, (size_t)VMAXIR * sizeof(void *));
-  V->consts = (uint64_t *)tmemraw(R, (size_t)VMAXIR * sizeof(uint64_t));
-  V->blocks = (VBlock *)tmemraw(R, (size_t)VMAXBL * sizeof(VBlock));
-  V->loops = (VLoop *)tmemraw(R, (LUAJ_MAXLOOPS + LUAJ_MAXDEPTH + 1) * sizeof(VLoop));
-  V->snaps = (VSnap *)tmemraw(R, (size_t)VMAXSN * sizeof(VSnap));
-  V->snapslots = (VSlot *)tmemraw(R, (size_t)VMAXSE * sizeof(VSlot));
-  V->eras = (VEra *)tmemraw(R, (size_t)VMAXER * sizeof(VEra));
-  V->pend = (VPend *)tmemraw(R, (size_t)VMAXPEND * sizeof(VPend));
-  if (R->why) return NULL;
-  if (vbuild(V) && vneeds(V) &&
-      vlint(V) &&
-      vregs(V) &&
-#if defined(VDUMP)
-      (getenv("VDUMP") ? vdump(V) : (void)0, 1) &&
-#endif
-      vcode(V) && force(R)) {
-    R->pc = R->head;
-    for (s = 0; s < V->nscans; s++)  /* (the region lives as long as they do) */
-      if (V->scans[s].p != R->p && !usesfn(R, V->scans[s].p)) return NULL;
-#if defined(VDUMP)
-    for (s = 0; getenv("VDUMP") && s < R->nitems && R->items[s].role < 2; s++) {
-      Item *t = &R->items[s]; int q;
-      for (q = 0; q < V->nblocks + V->nloops; q++)
-        if (R->stubs[q] == s) fprintf(stderr, " B%d:", q);
-      fprintf(stderr, " %d %s a=%d", s, luaJ_stencilname(t->st), (int)t->a);
-      if (t->target.kind) fprintf(stderr, " -> %c%d", "NBXIA"[t->target.kind], t->target.v);
-      if (t->x0.kind) fprintf(stderr, " x%d", t->x0.v);
-      fprintf(stderr, "\n");
-    }
-#endif
-    return finish(R);
-  }
-  return NULL;
+  V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values;
+  if (!vfirstframe(V) || !vtables(V)) return NULL;
+  if (!vbuild(V) || !vneeds(V) || !vlint(V) || !vregs(V)) return NULL;
+  VDUMPS(vdump(V));
+  if (!vcode(V) || !force(R)) return NULL;
+  R->pc = R->head;
+  for (k = 0; k < V->nscans; k++)  /* (the region lives as long as they do) */
+    if (V->scans[k].p != R->p && !usesfn(R, V->scans[k].p)) return NULL;
+  VDUMPS(vdumpitems(V));
+  return finish(R);
 }
 
 /* compile region 'r' for the live frame 'ci', whose registers are in their slots: the

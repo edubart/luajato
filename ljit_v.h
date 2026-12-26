@@ -868,7 +868,12 @@ V_FUNC int vlint (VC *V);
 #define VERIFYROOM	0
 #endif
 #if defined(VDUMP)
-V_FUNC void vdump (VC *V);
+static void vdumpfacts (const TR *R);
+static void vdump (VC *V);
+static void vdumpitems (const VC *V);
+#define VDUMPS(e)	(getenv("VDUMP") ? (e) : (void)0)
+#else
+#define VDUMPS(e)	((void)0)
 #endif
 
 #endif
