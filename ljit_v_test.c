@@ -344,7 +344,6 @@ int force (TR *R) {
     if ((k = newitem(R, t->st)) < 0) break;
     R->items[k] = *t;
   }
-  free(old);
   if (it < n) return fail(R, "out of memory");
   map[n] = R->nitems;
   for (it = 0; it < R->nitems; it++) {
@@ -352,7 +351,7 @@ int force (TR *R) {
       JIT_HOLE_X0, JIT_HOLE_X1, JIT_HOLE_X2, JIT_HOLE_XT, JIT_HOLE_POST};
     for (k = 0; k < 8; k++) {
       Ref *r = holeref(&R->items[it], holes[k]);
-      if (r->kind == K_ITEM) r->v = map[r->v];
+      if (r->kind == K_ITEM) *r = ref(K_ITEM, map[r->v]);
     }
   }
 #define MAPPED(x)	((x) = (x) < 0 ? (x) : map[x])

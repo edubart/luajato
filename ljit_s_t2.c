@@ -674,11 +674,8 @@ T2_FORCE(tr_exit, 1, )
 JIT_STENCIL(t2_probe) {
   JitT2Ref *r = (JitT2Ref *)JIT_U64(T2REF);
   void *e = r->entry;
+  if (jit_unlikely(--r->nhot == 0)) e = luaJ_h_t2enter(L, ci, r);
   if (jit_likely(e != NULL)) JIT_JUMP(e);
-  if (r->nhot != 0 && --r->nhot == 0) {
-    e = luaJ_h_t2enter(L, ci, r);
-    if (e != NULL) JIT_JUMP(e);
-  }
   JIT_GOTO(TARGET);
 }
 

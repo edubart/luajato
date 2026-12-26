@@ -158,12 +158,17 @@ static void freedeps (JitT2Ref *r) {
 /* }====================================================== */
 
 
+
 /*
-** The probe of a candidate without code: compile its region from the live
-** frame.  Never throws, allocates no Lua memory, runs no Lua code.
+** The count of a probe ended: compile the region from the live frame, or go there
+** directly from now on.  Never throws, allocates no Lua memory, runs no Lua code.
 */
 void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
-  r->state = T2S_OFF;
+  if (r->state != T2S_NEW) {
+    if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
+    return r->entry;
+  }
+  r->state = T2S_OFF; r->nhot = PROBES;
   if (luaJ_t2_stats(G(L)->jit)->off ||
       !costof(2, luaJ_tr_compile(L, ci, r, NULL))) {
     luaJ_t2_stats(G(L)->jit)->nrejected++;

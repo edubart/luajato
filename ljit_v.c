@@ -17,12 +17,12 @@
 #include "ljit_v.h"
 
 
-#define TR_CHUNK	((size_t)64 << 10)
-#define TR_KEEP		((size_t)1 << 20)
+#define TR_CHUNK	((size_t)4 << 20)
 
-/* memory that lives as long as the compilation; 'tmem': zeroed.  In chunks,
-   each larger than those before; one of up to TR_KEEP bytes stays for the next
-   compilation (new pages from the system cost more than what is done there) */
+/* memory that lives as long as the compilation; 'tmem': zeroed.  In chunks, each twice as
+   large as the one before, though one is enough for nearly all.  The largest stays for the
+   next compilation: new pages from the system cost more than what is done there (and it
+   gives none for what is not touched) */
 static void *tmemraw (TR *R, size_t n) {
   char *m;
   n = (n + 16) & ~(size_t)15;  /* (never 0) */
@@ -184,15 +184,15 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
     costadd(2, R->ver->size);
     t->ncompiled++; t->ninlcomp += (R->nfn > 0);
-    r->entry = code; luaJ_t2_relink(r, code);
+    r->entry = code;
+    if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, code);  /* (else the probe goes there) */
   }
   while (R->mem != NULL) {
     TRChunk *c = R->mem;
     R->mem = c->next;
-    if (*kept == NULL && c->size <= TR_KEEP) *kept = c;
+    if (*kept == NULL) *kept = c;
     else free(c);
   }
-  free(R->items); free(R->exits); free(R->pool);
   return code != NULL;
 }
 

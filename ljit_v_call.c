@@ -848,7 +848,7 @@ static int vroom (VC *V, int depth, int sn) {
                     stencilnamed(V->mm ? "tr_roomc_%d" : "tr_room_%d", depth)))) return 0;
   t->a = SLOTS(size); t->pc1 = ADDR(&R->ref->entry);
   t->x1 = room = vexitref(V, sn, EX_INTERP);
-  if (room.v < 0) return 0;
+  if (!room.kind) return 0;
   R->exits[room.v].room = NEEDROOM(size + 1, depth);
   if (V->nspill ||  /* (tier 1 never makes it) */
       V->level) R->ref->nlack = T2_LACKS;  /* (the last call of a recursion lacks it) */

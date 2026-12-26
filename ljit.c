@@ -63,9 +63,10 @@ JIT_FINGERPRINT(JIT_FPCHK)
 */
 
 /* one arena per state, all of them near the executable */
-#define ARENA_CODE	(js->maxcode)	/* code part (RX) */
+#define ARENA_CODE	(js->maxcode)	/* code part */
 #define ARENA_SIZE	((ARENA_CODE + ARENA_CODE / 3 + 0xffffff) & ~(size_t)0xffffff)
 				/* and data part (RW); of 16 MB each, see 'mapnear' */
+#define ARENA_OWN	(ARENA_CODE / 16)	/* pages with one piece of code each */
 #define ARENA_MANY	((size_t)12 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
 /* the largest LUAJ_MAXCODE: calls and jumps reach all of twice ARENA_SIZE */
@@ -80,6 +81,7 @@ JIT_FINGERPRINT(JIT_FPCHK)
    programs moved by up to 8.5% between builds with identical hot code. */
 #define CODE_ALIGN	64
 #define alignup(n)	(((n) + CODE_ALIGN - 1) & ~(size_t)(CODE_ALIGN - 1))
+#define pageup(n)	(((n) + ARENA_PAGE - 1) & ~(ARENA_PAGE - 1))
 /* the start of the data part: a byte for each unit of the arena, 1 if used */
 #define ARENA_MAP	(ARENA_SIZE / CODE_ALIGN)
 
@@ -94,6 +96,7 @@ typedef struct JitState {
   short st[NUM_OPCODES];  /* default stencil of each opcode, 'jit_st_<OPNAME>' */
   unsigned char *arena;  /* NULL until the first compilation */
   size_t maxcode;
+  size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   int full;         /* there was no room for what was compiled last */
   unsigned nwant;   /* how often one was wanted */
   void *helpers[JIT_NHELPERS + 1];
@@ -256,8 +259,11 @@ void luaJ_initproto (lua_State *L, Proto *p) {
 /*
 ** {======================================================
 ** Arena: one reservation, near the executable's text if calls have to
-** reach the helpers from there, code part RX and data part RW.  W^X: the
-** pages of a new function are made RW only while it is written.
+** reach the helpers from there, code part and data part.  W^X: the
+** pages of a piece of code are RW until it is written, then RX.  In the first
+** part, ARENA_OWN, each piece has pages of its own: that takes one system call,
+** and if it fails no other code is lost.  But many pages with little code are
+** slow to run, so the rest shares them.
 ** (With two mappings of the same memory nothing would change its
 ** protection, but it would be shared: after a 'fork' parent and child would
 ** write into each other's code.)
@@ -322,14 +328,11 @@ static int arenainit (JitState *js) {
   }
   if (js->arena == NULL)
     return 0;
-  /* probe W^X transitions on the code part */
-  if ((JIT_OS_COMMITS &&
-       (!jit_os_protect(js->arena, ARENA_PAGE, JIT_OS_RW) ||
-        !jit_os_protect(js->arena + ARENA_CODE, ARENA_MAP, JIT_OS_RW))) ||
-      !jit_os_protect(js->arena, JIT_OS_COMMITS ? ARENA_PAGE : ARENA_CODE,
-                      JIT_OS_RX) ||
-      !jit_os_protect(js->arena, ARENA_PAGE, JIT_OS_RW))
+  if (JIT_OS_COMMITS &&
+      (!jit_os_protect(js->arena, 2 * ARENA_PAGE, JIT_OS_RW) ||
+       !jit_os_protect(js->arena + ARENA_CODE, ARENA_MAP, JIT_OS_RW)))
     goto fail;
+  js->fresh = 2 * ARENA_PAGE;
   /* first code page: rodata blob and veneers for far helpers */
   memcpy(js->arena, jit_rodata, sizeof(jit_rodata));
   off = (sizeof(jit_rodata) + 15) & ~(size_t)15;
@@ -354,16 +357,12 @@ static int arenainit (JitState *js) {
 }
 
 
-/* allocate 'size' bytes (rounded up to CODE_ALIGN) in the code or the data
-   part: the first place that is large enough; returns the arena offset, or
-   0 when there is none.  Regions ('iscode' 2) leave some room: what gets no code
-   from tier 1 runs in the interpreter */
-static uint32_t heapalloc (JitState *js, int iscode, size_t size) {
+/* allocate 'size' bytes (rounded up to CODE_ALIGN) between two offsets in the
+   arena: the first place that is large enough; returns its offset, or 0 when
+   there is none */
+static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
   unsigned char *map = js->arena + ARENA_CODE;
-  unsigned char *p = map + (iscode ? 2 * ARENA_PAGE : ARENA_CODE + ARENA_MAP) /
-                           CODE_ALIGN;
-  unsigned char *end = map + (iscode == 2 ? ARENA_CODE / 8 * 7 :
-                              iscode ? ARENA_CODE : ARENA_SIZE) / CODE_ALIGN;
+  unsigned char *p = map + from / CODE_ALIGN, *end = map + to / CODE_ALIGN;
   size_t n = alignup(size) / CODE_ALIGN;
   while ((p = (unsigned char *)memchr(p, 0, (size_t)(end - p))) != NULL &&
          (size_t)(end - p) >= n) {
@@ -374,7 +373,7 @@ static uint32_t heapalloc (JitState *js, int iscode, size_t size) {
     }
     p = q;
   }
-  js->full = 1;
+  js->full = (to != ARENA_OWN);  /* (code finds room after it) */
   return 0;
 }
 
@@ -392,10 +391,10 @@ static int setprot (JitState *js, uint32_t off, size_t size, int prot) {
   return jit_os_protect((void *)s, e - s, prot);
 }
 
-/* Make code writable, whose pages have other code, too.  First the second page, which has
-   none, shows that the system still makes such pages executable again: a program can
-   enter a sandbox that refuses it (PR_SET_MDWE, seccomp).  Then what is compiled stays
-   in use, and nothing more is compiled */
+/* Make pages with code that is in use writable.  First the second page, which has none, shows
+   that the system still makes such pages executable again: a program can enter a sandbox
+   that refuses it (PR_SET_MDWE, seccomp).  Then what is compiled stays in use, and
+   nothing more is compiled */
 static int opencode (JitState *js, uint32_t off, size_t size) {
   unsigned char *p = js->arena + ARENA_PAGE;
   if (!js->on || !jit_os_protect(p, ARENA_PAGE, JIT_OS_RW)) return 0;
@@ -868,9 +867,9 @@ static void dumpcode (Comp *C, JitProto *jp, size_t codesize) {
 ** Tier-2 probes: the back-edge of each region candidate keeps its tier-1
 ** stencil, but its TARGET holes (a compare: those of its JMP) resolve to
 ** an out-of-line t2_probe item of the candidate's last pc (whose own
-** TARGET is the loop head), which enters (or compiles) the region; when
-** tier 2 gives the loop up, luaJ_t2_unprobe patches those holes to the
-** loop head.
+** TARGET is the loop head), which enters (or compiles) the region.  Only
+** one that comes there often is worth new code: then luaJ_t2_relink
+** patches those holes to it (or, without a region, to the loop head).
 */
 static int t2probes (Comp *C) {
   JitT2Proto *tp = (JitT2Proto *)C->J.t2;
@@ -1026,7 +1025,7 @@ static int makedata (Comp *C, JitProto *jp) {
   size_t size = alignup(ksize + n * (JIT_NCACHE_N + 1) * sizeof(uint32_t)), k;
   uint32_t *nc;
   if (size > UINT32_MAX / 2) return 0;
-  jp->dataoff = heapalloc(js, 0, size);
+  jp->dataoff = heapalloc(js, ARENA_CODE + ARENA_MAP, ARENA_SIZE, size);
   if (jp->dataoff == 0) return 0;
   jp->datasize = (uint32_t)size;
   if (JIT_OS_COMMITS && !setprot(js, jp->dataoff, size, JIT_OS_RW)) return 0;
@@ -1042,7 +1041,7 @@ static int makedata (Comp *C, JitProto *jp) {
   return 1;
 }
 
-/* copy and patch (meanwhile the pages of the code are not executable) */
+/* copy and patch */
 static int makecode (Comp *C, JitProto *jp) {
   size_t size = alignup(C->coldend);
   int it, ok = 1;
@@ -1297,14 +1296,26 @@ const JitStencil *luaJ_stencil (int st) {
 
 unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
   JitState *js = G(L)->jit;
-  uint32_t off;
-  off = heapalloc(js, tier, size);
-  if (off == 0) return NULL;
-  if (!opencode(js, off, size)) {
-    heapfree(js, off, size);
+  size_t room = pageup(size);
+  uint32_t off = js->on ? heapalloc(js, 2 * ARENA_PAGE, ARENA_OWN, room) : 0;
+  int ok = 1;
+  if (off == 0) {  /* (regions leave some room: what gets no code from tier 1 runs in
+                      the interpreter) */
+    room = size;
+    off = js->on ? heapalloc(js, ARENA_OWN, ARENA_CODE / 8 * (tier == 2 ? 7 : 8), room) : 0;
+    if (off == 0) return NULL;
+    ok = opencode(js, off, room);
+  }
+  else {
+    if (JIT_OS_COMMITS || off < js->fresh) ok = setprot(js, off, room, JIT_OS_RW);
+    if (js->fresh < off + room) js->fresh = off + room;
+  }
+  if (!ok) {
+    heapfree(js, off, room);
     return NULL;
   }
-  return js->arena + off;
+  /* (not all at the start of a page: they would share a few sets of the cache) */
+  return js->arena + off + off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1) * CODE_ALIGN;
 }
 
 int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
@@ -1318,7 +1329,9 @@ int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
 }
 
 void luaJ_codefree (struct JitState *js, unsigned char *code, size_t size) {
-  heapfree(js, (uint32_t)(code - js->arena), size);
+  size_t off = (size_t)(code - js->arena);
+  if (off < ARENA_OWN) { off &= ~(ARENA_PAGE - 1); size = pageup(size); }
+  heapfree(js, (uint32_t)off, size);
 }
 
 /* LUA_JIT_DUMP: append the address range of a region to 'dir/regions.txt',

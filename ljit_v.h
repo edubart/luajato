@@ -218,7 +218,7 @@ typedef struct TRGuard {
 /* code references: 'v' is a stub (of a block), an exit or an item */
 enum { K_NEXT, K_STUB, K_EXIT, K_ITEM, K_ABS };
 
-typedef struct Ref { int kind; int v; } Ref;
+typedef struct Ref { unsigned kind : 3, v : 29; } Ref;
 
 /* values of holes: a pointer, a number of slots, upvalue 'n' of a closure */
 #define ADDR(p)		((uint64_t)(uintptr_t)(p))
@@ -279,8 +279,9 @@ typedef struct TR {
 #define GROW(R,arr,n,max,T,none)  \
   { if ((n) >= (max)) {  \
       int k_ = (max) ? 2 * (max) : 128;  \
-      T *a_ = (T *)realloc((arr), (size_t)k_ * sizeof(T));  \
-      if (a_ == NULL) { (R)->why = "out of memory"; return none; }  \
+      T *a_ = (T *)tmemraw(R, (size_t)k_ * sizeof(T));  \
+      if (a_ == NULL) return none;  \
+      if (max) memcpy(a_, (arr), (size_t)(max) * sizeof(T));  \
       (arr) = a_; (max) = k_; } }
 
 /*

@@ -37,7 +37,7 @@ int stencilnamed (const char *fmt, ...) {
 }
 
 Ref ref (int kind, int v) {
-  Ref r; r.kind = kind; r.v = v; return r;
+  Ref r; r.kind = (unsigned)kind & 7; r.v = (unsigned)v & 0x1fffffff; return r;
 }
 
 /* a new item with the stencil 'st': its index, or -1 */
@@ -188,8 +188,8 @@ static int resolveitem (TR *R, int it, Ref r) {
   switch (r.kind) {
     case K_NEXT: return it + 1;
     case K_STUB: return R->stubs[r.v];
-    case K_EXIT: return r.v < 0 ? -1 : R->exits[r.v].item;
-    case K_ITEM: return r.v;
+    case K_EXIT: return R->exits[r.v].item;
+    case K_ITEM: return (int)r.v;
     default: return -1;
   }
 }

@@ -66,12 +66,12 @@ static Exit *newexit (VC *V, int sn, int kind) {
   return x;
 }
 
-/* the exit with 'sn' */
+/* the exit with 'sn'; K_NEXT: it fails */
 Ref vexitref (VC *V, int sn, int kind) {
   TR *R = V->R;
   Exit *x;
   if (kind == EX_GUARD && V->snaps[sn].x >= 0) return ref(K_EXIT, V->snaps[sn].x);
-  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_EXIT, -1);
+  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_NEXT, 0);
   x->pushed = R->pop;
   if (kind == EX_GUARD) V->snaps[sn].x = R->nexits;
   return ref(K_EXIT, R->nexits++);
@@ -86,10 +86,15 @@ Ref vfailref (VC *V, int sn, TRCheck c) {
   for (k = R->nexits - 1; k >= 0 && k > R->nexits - 8; k--)
     if (R->exits[k].check >= 0 && R->exits[k].snap == sn &&
         samecheck(&v->checks[R->exits[k].check], &c)) return ref(K_EXIT, k);
-  GROW(R, v->checks, v->ncheck, v->maxcheck, TRCheck, ref(K_EXIT, -1))
+  if (v->ncheck == v->maxcheck) {  /* (they stay with the version) */
+    TRCheck *more = (TRCheck *)realloc(v->checks, 2u * (unsigned)v->ncheck * sizeof(*more) +
+                                                  16 * sizeof(*more));
+    if (more == NULL) { R->why = "out of memory"; return ref(K_NEXT, 0); }
+    v->checks = more; v->maxcheck = 2 * v->ncheck + 16;
+  }
   v->checks[v->ncheck] = c;
   x = newexit(V, sn, EX_GUARD);
-  if (x == NULL) return ref(K_EXIT, -1);
+  if (x == NULL) return ref(K_NEXT, 0);
   x->check = v->ncheck++;
   return ref(K_EXIT, R->nexits++);
 }
@@ -257,7 +262,7 @@ static int vexitcode (VC *V, Exit *x) {
   R->pc = R->head;
   if (x->check >= 0) {  /* it says which check it was; the rest is shared */
     Ref on = vexitref(V, x->snap, EX_GUARD);
-    if (on.v < 0 || !(t = item(R, JIT_ST_tr_why))) return 0;
+    if (!on.kind || !(t = item(R, JIT_ST_tr_why))) return 0;
     t->pc0 = (uint64_t)x->check; t->pc1 = ADDR(&R->ref->failed); t->target = on;
     return 1;
   }
@@ -642,7 +647,7 @@ static int vroomcode (VC *V, const VIns *i) {
   const VFrame *F = &V->frames[V->snaps[i->exit].frame];  /* the exit's */
   Ref x = vexitref(V, i->exit, EX_T1);
   Item *t;
-  if (x.v < 0 || !(t = item(V->R, stencilnamed("t2_room_%d", i->k + 1)))) return 0;
+  if (!x.kind || !(t = item(V->R, stencilnamed("t2_room_%d", i->k + 1)))) return 0;
   V->R->exits[x.v].room = NEEDROOM(V->calltop + LUA_MINSTACK - F->off, i->k - F->depth + 1);
   t->a = SLOTS(V->calltop + LUA_MINSTACK); t->x0 = x;
   return 1;
@@ -684,7 +689,7 @@ static int vlittercode (VC *V, const VIns *i) {
   if ((it = item(V->R, JIT_ST_tr_litter)) == NULL) return 0;
   it->a = (uint32_t)n * (i->moved ? 1 : (uint32_t)sizeof(Table));
   it->x0 = vexitref(V, i->exit, EX_INTERP);
-  if (it->x0.v >= 0) V->R->exits[it->x0.v].due = 1;
+  if (it->x0.kind) V->R->exits[it->x0.v].due = 1;
   return 1;
 }
 
