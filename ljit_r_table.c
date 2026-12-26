@@ -283,6 +283,20 @@ int luaJ_h_haslid (lua_State *L, Table *t, int want) {
   return 0;
 }
 
+/* may table 't', which has no item 'i', give one by its metatables? */
+int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i) {
+  int n;
+  for (n = 0; n < 100; n++) {
+    const TValue *tm = fasttm(L, t->metatable, TM_INDEX);
+    TValue v;
+    if (tm == NULL) return 0;
+    if (!ttistable(tm)) return 1;
+    t = hvalue(tm);
+    if (!tagisempty(luaH_getint(t, i, &v))) return 1;
+  }
+  return 1;  /* (a circle: an error) */
+}
+
 /* the number of the layout of 't', or 0 */
 int luaJ_givelid (lua_State *L, Table *t) {
   JitHint *h = (JitHint *)(void *)G(L)->jit;

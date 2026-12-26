@@ -672,8 +672,9 @@ T2_IR(VALLS)
 
 /* I5 := how many items of the table in register t, from index I5 + 1 on, have the
    tag B ('e': or its variant without bit 4).  After them 'ipairs' must end:
-   with no item in the array part, nor in the hash part, nor by '__index' */
-#define VRUN_(nm,t,M)  \
+   with no item in the array part, nor in the hash part, nor by '__index' ('m': which it
+   may have, a table) */
+#define VRUN_(nm,t,M,INHERITS)  \
 JIT_STENCIL(nm##_5_##t) {  \
   Table *h = PH(t);  \
   lua_Unsigned u = l_castS2U(I(5)), n = h->asize;  \
@@ -701,11 +702,18 @@ JIT_STENCIL(nm##_5_##t) {  \
     v = t_hgetint(h, l_castU2S(u + 1u));  \
     T2_X0IF(v != NULL && !isempty(v), "t2.val.runhash")  \
   }  \
-  T2_X0IF(h->metatable != NULL && !(h->metatable->flags & (1u << TM_INDEX)),  \
-          "t2.val.runmeta")  \
+  if (h->metatable != NULL && !(h->metatable->flags & (1u << TM_INDEX))) {  \
+    int r;  \
+    T_COLDREGS();  \
+    INHERITS  \
+    T2_X0IF(r, "t2.val.runmeta")  \
+  }  \
   I(5) = c;  \
   JIT_NEXT(); }
-#define VRUN(t)	VRUN_(vrun, t, 0) VRUN_(vrune, t, 0x1010101010101010u)
+#define RUNM	T2_KEEP(r = luaJ_h_inherits(L, h, l_castU2S(u + 1u)))
+#define VRUN(t)  \
+	VRUN_(vrun, t, 0, r = 1;) VRUN_(vrune, t, 0x1010101010101010u, r = 1;)  \
+	VRUN_(vrunm, t, 0, RUNM) VRUN_(vrunme, t, 0x1010101010101010u, RUNM)
 T2_IR(VRUN)
 
 /* I5 = the entry after I5 of the table in register t, which has no array part: a

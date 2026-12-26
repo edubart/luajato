@@ -129,6 +129,7 @@ VR vmethod (VC *V, VR t, const TString *key) {
   VR r;
   if (VI(t)->ty == TY_STR) return vstrself(V, key);
   if (!ISTAB(t)) return 1;
+  if (failed == FAILED_NUM) luaJ_t1forget(VF->scan->p, V->pc);
   if (!istab ? !(failed & FAILED_AGAIN) : !luaJ_t1moved(VF->scan->p, V->pc) &&
                                 (!(failed & (FAILED_AGAIN | FAILED_OTHER)) || onlyplace)) {
     r = vclassfn(V, t, key, failed & (FAILED_AGAIN | FAILED_EARLY));

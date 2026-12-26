@@ -104,6 +104,8 @@ OP(ARG,     V_PUT,          U_ABC)  /* a, b and c are values k and on for the ne
 OP(RUN,     V_VAL | V_CHK,  U_AB,   "tm_vrun%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)
             /* how many items from b + 1 on have type k, up to where 'ipairs' ends (a check,
                too: that it ends there) */
+OP(RUNM,    V_VAL | V_CHK,  U_AB,   "tm_vrunm%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)
+            /* the same for a table with an '__index', where no item comes from there */
 OP(NEXTK,   V_VAL | V_CHK,  U_AB)   /* the first entry of table a after the key b goes to
                                        the spare slots k and k + 1, values of any type; 0:
                                        none. Not found: its exit */

@@ -867,6 +867,7 @@ V_FUNC void vputspare (VC *V, VR r, int k, int b);
 V_FUNC VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j);
 V_FUNC int vtest (VC *V, int pc, VR x, VR y, int cond);
 V_FUNC VR voperandc (VC *V, Instruction i);
+V_FUNC int vclassed (const VC *V, VR t);
 V_FUNC unsigned char veach (VC *V, int pc, int end, VR t);
 V_FUNC void vdropway (VC *V, int pc, int f);
 V_FUNC int vsimple (Instruction i);

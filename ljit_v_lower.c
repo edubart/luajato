@@ -569,13 +569,22 @@ static VR vkeyof (VC *V, int a) {
   return VI(r)->ty == TY_WAYS && vseveral(V) ? r : RD(a);
 }
 
+/* the table 't' seen has a class: an '__index' */
+int vclassed (const VC *V, VR t) {
+  const Table *h = (const Table *)V->example[t];
+  return h != NULL && fasttm(V->R->L, h->metatable, TM_INDEX) != NULL;
+}
+
 /* Does a loop over 'ipairs' look at each item, not at the number of those of one type?
-   So if there are none yet, a check of that failed, at its call 'pc' or its end, or the
-   loop has a VO_T1 */
+   So if there are none yet, the loop has a VO_T1, or a check of that failed, at its call
+   'pc' or its end; but for a table that has a class not if that was before (VO_RUN, not
+   VO_RUNM) */
 unsigned char veach (VC *V, int pc, int end, VR t) {
   const Instruction *code = VF->code;
+  const TRFact *f = vfact(V, code + pc), *g = vfact(V, code + end);
+  int all = vclassed(V, t) ? ~FAILED_PLACE : ~0;
   TValue o;
-  return vseen(V, t, 1, &o) == 0 || vfact(V, code + pc) || vfact(V, code + end) ||
+  return vseen(V, t, 1, &o) == 0 || (f && (f->failed & all)) || (g && (g->failed & all)) ||
          VF->scan->kill[end + 2 - GETARG_Bx(code[end + 1]) - VF->scan->head] == ~(uint64_t)0;
 }
 
