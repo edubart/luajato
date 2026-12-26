@@ -198,13 +198,14 @@ void vsettier1 (VC *V, int pc, int how) {
   }
 }
 
-/* is 'next' expected in 'r', maybe with 'ex'? */
-static int visnext (const VC *V, VR r, const void *ex) {
+/* is the C function 'f' expected in 'r', maybe with 'ex'? */
+static int viscfn (const VC *V, VR r, const void *ex, lua_CFunction f) {
   if (r) ex = ISK(r) ? (void *)(uintptr_t)KINT(r) : V->example[r];
-  return (r == 0 || VI(r)->ty == TY_CFN) && ADDR(ex) == ADDR(luaJ_next);
+  return (r == 0 || VI(r)->ty == TY_CFN) && ADDR(ex) == ADDR(f);
 }
 
-/* is a Lua function, or 'next', expected in register 'a' of the region's function? */
+/* is a Lua function, or the iterator of 'pairs' or 'ipairs', expected in register 'a' of
+   the region's function? */
 static int visfn (VC *V, int a) {
   VR r = V->st.s[a];
   void *ex = NULL;
@@ -212,7 +213,8 @@ static int visfn (VC *V, int a) {
   int ty, opt;
   if (r == VDEAD) return 0;
   ty = r == 0 ? vslottype(V, V->st.era, a, &ex, &f, &opt) : VI(r = RD(a))->ty;
-  return ty == TY_FN || (ty == TY_CFN && visnext(V, r, ex));
+  return ty == TY_FN || (ty == TY_CFN && (viscfn(V, r, ex, luaJ_next) ||
+                                               viscfn(V, r, ex, luaJ_ipairsaux)));
 }
 
 /* a VO_T1 of 'kind' for the instruction at 'pc', at the end of the current block */
@@ -568,11 +570,13 @@ static VR vkeyof (VC *V, int a) {
 }
 
 /* Does a loop over 'ipairs' look at each item, not at the number of those of one type?
-   So if there are none yet, or a check of that failed, at its call 'pc' or its end */
+   So if there are none yet, a check of that failed, at its call 'pc' or its end, or the
+   loop has a VO_T1 */
 unsigned char veach (VC *V, int pc, int end, VR t) {
   const Instruction *code = VF->code;
   TValue o;
-  return vseen(V, t, 1, &o) == 0 || vfact(V, code + pc) || vfact(V, code + end);
+  return vseen(V, t, 1, &o) == 0 || vfact(V, code + pc) || vfact(V, code + end) ||
+         VF->scan->kill[end + 2 - GETARG_Bx(code[end + 1]) - VF->scan->head] == ~(uint64_t)0;
 }
 
 /* The SETFIELD at 'pc' may be that of a constructor whose table has all its keys from
@@ -759,7 +763,6 @@ static int vforcall (VC *V, int pc, int *isnew) {
   int head = pc + 2 - VF->scan->head;
   int p = vpairs(V, GETARG_A(VF->code[pc]), GETARG_B(VF->code[pc]));
   if (p != 0) return p > 0 ? pc + 1 : vrefuse(V, NULL);
-  if (VF->scan->kill[head] == ~(uint64_t)0) return 0;
   if (!vipairs(V, pc)) return vrefuse(V, NULL);
   if (VF->seen[head].each) return pc + 1;
   *isnew = 1;
@@ -787,13 +790,12 @@ static int vforin (VC *V, int pc) {
 /* the FORLOOP at 'pc', or a TFORCALL of 'next' or 'ipairs' */
 static int vnextloop (VC *V, int pc, int *isnew) {
   Instruction i = VF->code[pc];
-  int a = GETARG_A(i), p, turn = (GET_OPCODE(i) == OP_FORLOOP);
+  int a = GETARG_A(i), p = 0, turn = (GET_OPCODE(i) == OP_FORLOOP);
   if (!turn) {
     const VSeen *seen = &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head];
-    if (visnext(V, RD(a), NULL)) p = vnextturn(V, pc, a, 0);
-    else if (seen->each) p = vlistturn(V, pc, a, 0);
-    else if (V->loops[V->loop].run || seen->peel == PEEL_NOW) turn = 1;
-    else return vrefuse(V, "v:iterator");  /* (another one before) */
+    if (viscfn(V, RD(a), NULL, luaJ_next)) p = vnextturn(V, pc, a, 0);
+    else if (!seen->each && (V->loops[V->loop].run || seen->peel == PEEL_NOW)) turn = 1;
+    else p = vlistturn(V, pc, a, 0);
   }
   if (turn) p = vturn(V, pc);
   *isnew = (p < pc);  /* (again from its start) */
@@ -952,7 +954,8 @@ static int vbegin (VC *V, int *isnew) {
     return 1;
   }
   R->why = NULL;
-  vcut(V, 0); vsettier1(V, S->end, 1);
+  vcut(V, 0);
+  if (!visfn(V, a) || isnext || (o != NULL && vnolearn(o))) vsettier1(V, S->end, 1);
   *isnew = 1;
   return vopen(V, S->head, -1, 0);
 }

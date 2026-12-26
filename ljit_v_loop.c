@@ -956,7 +956,8 @@ int vlistturn (VC *V, int pc, int a, int first) {
   TValue o;
   V->refused = 1;
   if (!ISTAB(t)) return -1;
-  if (VI(q)->ty != TY_INT || (first && !visnil(V, RD(a + 3)))) {
+  if (VI(q)->ty != TY_INT || (first && !visnil(V, RD(a + 3))) ||
+      vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) {
     V->R->why = "v:iterator"; return -1;
   }
   V->refused = 0;
