@@ -219,7 +219,7 @@ int luaJ_costclock (int t) {
   struct timespec ts;
   unsigned long now;
   int old = cur;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
+  clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
   now = (unsigned long)ts.tv_sec * 1000000000ul + (unsigned long)ts.tv_nsec;
   cost[cur].ns += now - last;
   last = now; cur = t;
@@ -231,6 +231,7 @@ void luaJ_costadd (int t, size_t n) {
 }
 
 void luaJ_costprint (void) {  /* pieces, bytes, ns of tier 1, then tier 2 */
+  fprintf(stderr, "[jit] cost-clock: process-cpu\n");
   fprintf(stderr, "[jit] cost: %lu %lu %lu %lu %lu %lu\n", cost[1].n,
           cost[1].bytes, cost[1].ns, cost[2].n, cost[2].bytes, cost[2].ns);
 }

@@ -20,9 +20,10 @@
 #define ljit_s_arith_c
 
 #include "ljit_stencil.h"
+#include "ljit_s_arith.h"
 
 
-/* those that are not in ljit_stencil.h */
+/* those that are not in ljit_s_arith.h */
 #define ji_idiv(a,b)	ar_idiv(L, ci, a, b)
 #define ji_mod(a,b)	ar_mod(L, ci, a, b)
 #define jf_mod(a,b)	luaJ_h_nummod(a, b)

@@ -41,6 +41,7 @@
 #define ljit_s_t2_c
 
 #include "ljit_stencil.h"
+#include "ljit_s_arith.h"
 #include "ljit_t2.h"
 #include "ljit_hash.h"
 #include "ljit_t2regs.h"
