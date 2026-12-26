@@ -211,6 +211,10 @@ LUAI_FUNC int luaJ_hotentry (lua_State *L, CallInfo *ci);
 LUAI_FUNC int luaJ_backedge (lua_State *L, CallInfo *ci);
 LUAI_FUNC uintptr_t luaJ_run (lua_State *L, CallInfo *ci);
 LUAI_FUNC void luaJ_interp (lua_State *L, CallInfo *ci);
+/* (for the assertions of the interpreter: compiled code may leave the 'top' of a call
+   before, which no instruction reads but those of 'luaP_isIT') */
+#define luaJ_testtop(L,ci)  \
+	lua_assert(luaP_isIT(*(ci)->u.l.savedpc) || (cast_void((L)->top.p = (ci)->top.p), 1))
 LUAI_FUNC void luaJ_halfmade (lua_State *L, CallInfo *ci);
 LUAI_FUNC void luaJ_mmreturned (lua_State *L, CallInfo *ci);
 #if defined(lvm_c)

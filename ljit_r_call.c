@@ -166,6 +166,7 @@ static void callrest (lua_State *L, void *ud) {
   const Rest r = *(const Rest *)ud;
   L->ci = r.ci;
   if (!luaJ_mutated("t2.pcall.count")) L->nCcalls += r.inc;
+  luaJ_testtop(L, r.ci);
   luaV_execute(L, r.ci);
 }
 
