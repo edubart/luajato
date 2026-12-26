@@ -61,8 +61,9 @@ Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 ti
 - **Generator** (`ljitgen.lua`): turns GCC's object files into tables at build time and lays each stencil out again, hot path first.
 - **Allocator**: the `lua` executable has its own (`lrpalloc.c`), single-threaded, written for Lua after rpmalloc. `liblua.a` keeps the C library's. `make RPMALLOC=0` builds without it.
 - `make JIT=0` builds the plain interpreter.
-- **CPUs**: on amd64 the default build (GCC, clang, Windows) needs x86-64-v3: AVX2, BMI1/2, LZCNT and MOVBE, as in Haswell (2013), Zen (2017) and newer. `make MARCH=x86-64` builds for every amd64. On an older CPU `lua` says so and stops; programs that link `liblua.a`, and builds with `RPMALLOC=0`, die of an illegal instruction there.
-  - For the C code it gains nothing on an i9-14900K (+0.27% cycles on the 32 programs). The stencils of tier 2 use it: float arithmetic is `Fd = Fa op Fs`, the second operand a register, constant or slot, and typed loads go straight to their register. The executable has 3.1 MB; the generator makes their tables, so the start of `lua` got no slower.
+- **CPUs**: on amd64 the default build (GCC, clang, Windows) runs on every CPU: it uses SSE2 and nothing newer. `make MARCH=x86-64-v3` needs AVX2, BMI1/2, FMA, LZCNT and MOVBE, as in Haswell (2013), Zen (2017) and newer; on an older CPU that build dies of an illegal instruction.
+  - What v3 would gain on average over the 756 benchmark cases: 0.3% of the time in one run over all of them, 1.7% in the 183 that moved by over 5% (a cloud Xeon, December 2026). Most in loops of `%` of floats (18%) and `math.modf` (13%); 26 cases are slower without it, 12 faster.
+  - Where v3 has an instruction, a few templates have a form of their own for SSE2: `//` of floats truncates and corrects; `%` and `math.fmod` split the divisor in two parts, so that no step rounds (`T2_REM`, ljit_s_t2.c); the mask of a hash is made by `bts` (`JIT_BIT`).
   - Results do not change: `-ffp-contract=off` keeps GCC and clang from forming fused multiply-adds.
 - **With a profile**: `make pgo` (GCC only, 25 s on 16 E-cores) builds `pgo/lua` and `pgo/liblua.a` with a profile of the programs that `testes-jit/train.sh` runs (the benchmarks, the programs and libraries of the test suite), with the JIT and without. The build in the main folder, the tests and all numbers in this report are without it.
   | cycles against the default build | 32 benchmarks (trained on) | 34 numeric programs (not trained on) | 44 older benchmarks, many with strings and tables (not trained on) |
@@ -239,7 +240,6 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 - coroutines rarely (about 1 process in 80) took 30 to 65% more cycles for the same instructions; not looked at since 2026-12-23.
 - `testes-jit/recover.sh` fails where `perf` can count instructions: its lists of loops that stay slower are from a machine without. About 14 of its kinds differ (2026-12-26, i9-14900K; the results of the programs are right).
 - No code of the JIT was run on real arm64, riscv64 or Windows.
-- A build without fused multiply-add (`MARCH=x86-64`) has no template for `//` of floats, so a region with one stays in tier 1.
 - `fuzzgen_method.lua` keeps methods in weak tables: what such a program prints depends on when a collection comes, which differs from stock in the generational mode (seed 11521187; the same as stock after `collectgarbage("incremental")`).
 - Some templates in `ljit_s_t2.c` have no user any more (`t2_iop_fdiv_*`, `t2_ifdivk_*`, `t2_ifdivp_*`, `t2_isk_*`, `t2_stt_*`, `t2_ldn_7`), and `stencilrefs.lua` does not see it, since its names with wildcards match them.
 - The checks of regions compare values with memory. Wrong exits and wrong ways through a program are not their business: only the comparison with stock Lua shows those.

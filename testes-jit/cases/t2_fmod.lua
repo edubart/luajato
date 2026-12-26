@@ -1,5 +1,6 @@
 -- '%' and '//' of floats in regions, without a call (t2_fcallm, t2_fop_idiv):
--- quotients that were rounded up (t2.fmod.up) or are too large (t2.fmod.below),
+-- quotients that were rounded up or are too large (t2.fmod.up), negative divisors
+-- (t2.fmod.below),
 -- multiples of the divisor by a value < 0 or -0.0 (t2.fmod.zero), infinities,
 -- NaNs, subnormals, tiny operands < 0, divisors < 0
 local huge, tiny = math.huge, 0x1p-1074

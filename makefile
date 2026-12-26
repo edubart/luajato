@@ -81,10 +81,10 @@ MYLIBS= -ldl
 
 
 CC= gcc
-# x86_64 only: the CPUs that the build runs on.  x86-64-v3 is Haswell (2013),
-# Zen (2017) and newer; 'make MARCH=x86-64' is for all of them.  An -march in
+# x86_64 only: the CPUs that the build runs on, by default all of them (SSE2).
+# 'make MARCH=x86-64-v3' needs Haswell (2013), Zen (2017) or newer.  An -march in
 # MYCFLAGS wins.
-MARCH= x86-64-v3
+MARCH= x86-64
 CFLAGS= -Wall -O2 $(LTO_CFLAGS) $(MARCH_CFLAGS) $(PGO_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
 AR= ar rc
 RANLIB= ranlib
