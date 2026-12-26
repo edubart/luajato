@@ -721,8 +721,9 @@ static int vinscode (VC *V, VR r) {
       t->baked = 1; t->bn[0].off = vtags[i->c];
       break;
     case VO_ANYEQ:
-      USE("tm_vanyeq_5", H_MEMA | H_OUT);
-      t->baked = 1; t->bn[0].off = ctb(((const TString *)V->example[i->b])->tt);
+      k = VI(i->b)->ty == TY_INT;
+      USE(k ? "tm_vanyeqi_5" : "tm_vanyeq_5", H_MEMA | H_OUT);
+      if (!k) { t->baked = 1; t->bn[0].off = ctb(((const TString *)V->example[i->b])->tt); }
       t->pc0 = V->consts[VI(i->b)->k];
       break;
     case VO_FIX:  /* (it changes its operand) */

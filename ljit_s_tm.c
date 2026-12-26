@@ -195,6 +195,14 @@ JIT_STENCIL(vanyeq_5) {
   I(5) = same;
   JIT_NEXT();
 }
+/* is it the integer PC0 (a small one: a float has it, too)? */
+JIT_STENCIL(vanyeqi_5) {
+  const TValue *a = JIT_vRA;
+  const lua_Integer k = l_castU2S(JIT_U64(PC0));
+  if (jit_likely(ttisinteger(a))) I(5) = ivalue(a) == k;
+  else I(5) = ttisfloat(a) && luai_numeq(fltvalue(a), cast_num(k));
+  JIT_NEXT();
+}
 JIT_STENCIL(vbool_5) { I(5) = rawtt(JIT_vRA) >> 4; JIT_NEXT(); }
 JIT_STENCIL(vsome_5) { I(5) = !ttisnil(JIT_vRA); JIT_NEXT(); }
 /* slot RA := the constant PC0 with the tag B; the pointer in register d with the tag B;
@@ -318,7 +326,7 @@ JIT_STENCIL(vget_##x##_##t) {  \
     r->value_ = *t_arrval(h, u); settt_(r, *getArrTag(h, u));  \
     if (!tagisempty(rawtt(r))) JIT_NEXT();  \
   }  \
-  else {  \
+  else if (!isdummy(h)) {  \
     const TValue *v = t_hgetint(h, l_castU2S(u + 1u));  \
     if (v != NULL && !isempty(v)) {  \
       r->value_ = v->value_; settt_(r, rawtt(v)); JIT_NEXT();  \

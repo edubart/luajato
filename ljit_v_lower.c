@@ -395,11 +395,11 @@ static int vcmpany (VC *V, int pc, VR x) {
   int k;
   if (op == OP_TEST || op == OP_TESTSET)
     return VI(x)->ty == TY_WAYS ? vtest(V, pc, x, 0, VC_EQ) : -1;
-  if (op == OP_EQK) {
+  if (op == OP_EQK || op == OP_EQI) {
     VR y = vright(V, i, 1);
     if (VI(x)->ty == TY_WAYS) {
       if (VI(y)->ty >= TY_BOOL) return vtest(V, pc, x, y, VC_EQ);
-      if (VI(y)->ty == TY_STR && vshort(V, y))
+      if (VI(y)->ty == TY_STR ? vshort(V, y) : op == OP_EQI)
         return vtest(V, pc, PURE(VO_ANYEQ, TY_BOOL, x, y, 0), vkbool(V, 1), VC_EQ);
     }
     else if (VI(y)->ty == TY_STR && (k = vtypename(V, x, (const TString *)V->example[y])) >= 0)
@@ -415,9 +415,9 @@ static int vcmpany (VC *V, int pc, VR x) {
   return -1;
 }
 
-/* 'x == y', where 'x' may be nil and 'y' is a table: the way where it is nil ends
-   here.  -1: on with '*x', which is none */
-static int vcmpnil (VC *V, int pc, VR *x) {
+/* 'x == y', where 'x' may be nil and 'y' is none, or may be nil, too: the way where 'x'
+   is nil ends here.  -1: on with '*x', which is none */
+static int vcmpnil (VC *V, int pc, VR *x, VR y) {
   int yes, no;
   VState st;
   vbranch(V, VC_EQ, VI(*x)->b, vconstint(V, 1), &yes, &no);
@@ -425,7 +425,8 @@ static int vcmpnil (VC *V, int pc, VR *x) {
   if (no) {
     V->st.block = (VR)no;
     (void)vsettle(V, *x, 0);
-    if (!vtest(V, pc, vkbool(V, 0), vkbool(V, 1), VC_EQ)) return 0;
+    if (!(VI(y)->ty == TY_OPT ? vtest(V, pc, y, vconstbits(V, TY_NIL, 0), VC_EQ) :
+                                vtest(V, pc, vkbool(V, 0), vkbool(V, 1), VC_EQ))) return 0;
     if (!yes) return 1;
     V->st = st; V->dead = 0;
   }
@@ -522,8 +523,8 @@ static int vcompare (VC *V, int pc) {
     int turned = (VI(y)->ty == TY_OPT);
     if (turned) { VR t = x; x = y; y = t; }
     if (VI(x)->ty == TY_OPT && visnil(V, y)) return vtest(V, pc, x, y, VC_EQ);
-    if (VI(x)->ty == TY_OPT && VI(y)->ty == TY_TAB && (done = vcmpnil(V, pc, &x)) >= 0)
-      return done;
+    if (VI(x)->ty == TY_OPT && (done = vcmpnil(V, pc, &x, y)) >= 0) return done;
+    if (VI(y)->ty == TY_OPT && (done = vcmpnil(V, pc, &y, x)) >= 0) return done;
     if (turned && !luaJ_mutated("t2.val.eqorder")) { VR t = x; x = y; y = t; }  /* ('__eq') */
   }
   x = vsome(V, x); y = vsome(V, y);
