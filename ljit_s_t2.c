@@ -20,8 +20,6 @@
 **     shr mod idiv (t2_idivchk_<s>: X0 for divisors 0, -1)
 **   t2_ishl, t2_ishr, t2_isar _<d>  Id << A, Id >> A (sar: with the sign)
 **   t2_idivk, t2_imodk _<d>  Id // k, Id % k
-**   t2_iop_fdiv_<d>_<s|m>, t2_ifdivk_<d>, t2_ifdivp_<d>  math.floor(Id / s), or by
-**     the constant k, by 2^A (X0 when the result is no integer)
 **   t2_fmov, t2_imov _<d>_<s|k>, t2_fneg, t2_ineg _<d>, t2_fcvt_<d>_<i>
 **   t2_ftoi_<d>_7  Id = F7, which has an integer value (else X0)
 **   t2_ffloor, t2_fceil _<d>_7  Id = the integer below or above F7
@@ -121,9 +119,10 @@ T2_FD7(FBI)
 #define IOP(op,d,s)  \
 T2_STENCIL(iop_##op##_##d##_##s) { I(d) = ji_##op(I(d), I(s)); T2_NEXT(); }
 #define IOP_R(op,d)	T2_IS(IOP, op, d)
-#define IOP_D(op,d)	T2_IS(IOP, op, d) IOP(op, d, k) IOP(op, d, m)
-T2_ID(IOP_D, add) T2_ID(IOP_D, sub) T2_ID(IOP_D, mul)
-T2_ID(IOP_D, band) T2_ID(IOP_D, bor) T2_ID(IOP_D, bxor)
+#define IOP_D(op,d)	T2_IS(IOP, op, d) IOP(op, d, m)
+#define IOP_K(op,d)	IOP_D(op, d) IOP(op, d, k)
+T2_ID(IOP_K, add) T2_ID(IOP_D, sub) T2_ID(IOP_K, mul)
+T2_ID(IOP_K, band) T2_ID(IOP_K, bor) T2_ID(IOP_K, bxor)
 T2_ID(IOP_R, shl) T2_ID(IOP_R, shr) IOP(shl, 5, m) IOP(shr, 5, m)
 /* Id = Is + an int32 */
 #define IADDK(d,s)  \
@@ -141,7 +140,7 @@ T2_ID(IMOV_D)
 #define ji_mod(a,b)	jit_mod(a, b)
 #define ji_idiv(a,b)	jit_idiv(a, b)
 
-/* (the divisor was checked by t2_idivchk or is a constant) */
+/* (the divisor was checked by t2_idivchk) */
 T2_ID(IOP_D, mod) T2_ID(IOP_D, idiv)
 
 /* by a constant greater than 0 ('idivk' in ljit_v_link.c): a power of 2, or the
@@ -180,9 +179,6 @@ T2_STENCIL(irem_##d##_##b) { I(d) = I(d) % I(b); T2_NEXT(); }
 T2_ID(IREM_D)
 /* divisor 0 or -1: deopt (the generic code raises or special-cases) */
 #define IDIVCHK(s)  \
-T2_STENCIL(isk_##s) {  \
-  T2_X0IF(I(s) != I(k), "t2.isk")  \
-  T2_NEXT(); }  \
 T2_STENCIL(idivchk_##s) {  \
   T2_X0IF(l_castS2U(I(s)) + 1u <= 1u, "t2.idiv.zero")  \
   T2_NEXT(); }
@@ -206,45 +202,6 @@ T2_STENCIL(f##nm##_##d##_7) {  \
   T2_GOTO(X0); }
 #define FROUND_D(d)	FROUND(floor, d, >, --) FROUND(ceil, d, <, ++)
 T2_ID(FROUND_D)
-
-/* math.floor(x / y) of two integers.  The integer quotient is the same as the
-   floor of the rounded one when 0 < y and -2^53 <= x < 2^53.  For y <= 2^53 both
-   are exact as floats, and if x/y is below an integer q it is so by 1/y or more,
-   while half a unit in the last place below q is q * 2^-54 at most, and
-   y * q <= x + y - 1 < 2^54 (q > 0; for q < 0, |q| * 2^-53, and y * |q| < |x|);
-   so no quotient is rounded to an integer above it.  For y > 2^53, which is at
-   least 2^53 as a float, both are 0 (x >= 0) or -1.  Else, with floats */
-#define FDIV_BITS	((lua_Unsigned)1 << 53)
-#define FDIVX(x)  \
-  jit_likely(l_castS2U(x) + FDIV_BITS < 2 * FDIV_BITS || JIT_MUTATED("t2.fdiv.x"))
-#define FDIVY(y)  \
-  jit_likely((y) > 0 || JIT_MUTATED("t2.fdiv.y"))
-#define FDIV(nm,d,y,test,quick)  \
-T2_STENCIL(nm) {  \
-  lua_Integer x_ = I(d), y_ = (y), n_;  \
-  if (test) { quick; }  \
-  else {  \
-    register lua_Number q_ JIT_FTMP = JIT_I2DT(x_);  \
-    q_ /= cast_num(y_);  \
-    JIT_F2IGO(n_, q_, out);  \
-    if (cast_num(n_) > q_) n_--;  \
-  }  \
-  I(d) = n_; T2_NEXT();  \
- out: ;  \
-  T2_GOTO(X0); }
-#define FDIV_QUICK  \
-  if (JIT_FITS32(x_, y_))  \
-    n_ = (lua_Integer)((uint32_t)x_ / (uint32_t)y_);  \
-  else if (jit_likely(x_ >= 0) || JIT_MUTATED("t2.fdiv.neg")) n_ = x_ / y_;  \
-  else n_ = ~(~x_ / y_);  /* (the remainder comes later than the quotient) */
-#define FDIV_R(d,s)  \
-FDIV(iop_fdiv_##d##_##s, d, I(s), FDIVX(x_) && FDIVY(y_), FDIV_QUICK)
-#define FDIV_D(d)  T2_IS(FDIV_R, d)  \
-FDIV(ifdivk_##d, d, l_castU2S(T2_KP[2]), FDIVX(x_),  \
-     n_ = l_castU2S(t2_idivk(x_, T2_KP)))  \
-FDIV(ifdivp_##d, d, (lua_Integer)1 << (JIT_U32(A) & 63), FDIVX(x_),  \
-     n_ = JIT_SHIFTK(sar, >>, x_, A))
-T2_ID(FDIV_D) FDIV_R(5, m)
 
 /* I5 = F7 as an integer (X0 when it is none) */
 #define FTOI(d)  \
@@ -363,14 +320,6 @@ T2_STENCIL(sts_##d) {  \
 #define STSUM_D(d)	STSUM(d, I(d))
 T2_IR(STSUM_D) STSUM(m, T2_MI(JIT_vRB))
 
-
-/* a slot that has an integer or a float, as a float operand */
-T2_STENCIL(ldn_7) {
-  TValue *v_ = JIT_vRA;
-  if (jit_likely(ttisfloat(v_))) { F(7) = fltvalue(v_); T2_NEXT(); }
-  T2_X0IF(!ttisinteger(v_), "t2.ldn.tag")
-  F(7) = cast_num(ivalue(v_)); T2_NEXT();
-}
 
 /* back-edge trap poll (I5): with hooks, leave through X0 (write-back,
    then the interpreter at the loop head) */

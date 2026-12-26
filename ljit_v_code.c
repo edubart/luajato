@@ -4,18 +4,6 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_code_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 #define VT1PC(k)	((k) & 0x1ffffff)
 #define VT1FR(k)	((k) >> 25)
@@ -1044,5 +1032,3 @@ int vcode (VC *V) {
   }
   return R->why == NULL;
 }
-
-#endif

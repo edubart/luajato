@@ -336,7 +336,6 @@ int luaJ_lidlacks (lua_State *L, const Table *t, const void *key) {
 }
 
 
-
 /* 'tpl' has room for 'nh' > 0 nodes: they get free, and its sizes */
 static void tplsizes (JitTpl *tpl, unsigned nh) {
   tpl->abytes = (tpl->t.asize > 0) ? (unsigned)ARRBYTES(tpl->t.asize) : 0;

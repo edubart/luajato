@@ -11,18 +11,6 @@
 ** others: before a loop, if it is the same in all turns.
 */
 
-#define ljit_v_call_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 #define VMAXINL		900	/* instructions of inlined functions */
 #define VMAXSELF	25	/* the size of a region's function that is inlined into itself */
@@ -39,7 +27,7 @@ static int viscalled (const Proto *p, int pc) {
 
 /* does the function of the frame begin at 'pc' with a test of a constant, or return
    one to a test?  Then ways to it need not meet there */
-int vknown (const VC *V, int pc) {
+static int vknown (const VC *V, int pc) {
   const VFrame *F = VF, *P = &V->frames[F->parent];
   Instruction i = F->code[pc], t = P->code[F->callpc + 1];
   VR r;
@@ -53,7 +41,7 @@ int vknown (const VC *V, int pc) {
 }
 
 /* where a way to 'pc' really goes: over tests whose result is known */
-int vthread (VC *V, int pc) {
+static int vthread (VC *V, int pc) {
   const VFrame *F = VF;
   if (pc <= F->scan->end && GET_OPCODE(F->code[pc]) == OP_TFORLOOP) {
     VR r = V->st.s[F->off + GETARG_A(F->code[pc]) + 3];
@@ -98,8 +86,9 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   VR r, f, guard;
   h = (const Table *)V->example[t];
   if (h == NULL || nodeof(h, key, n) != NULL) return vnamed(V, t, key, 0, 0);
-  if ((id = luaJ_givelid(V->R->L, (Table *)V->example[t])) == 0 ||
-      luaJ_lidlacks(V->R->L, h, key) != id ||  /* (it may be there with nil) */
+  id = luaJ_givelid(V->R->L, (Table *)V->example[t]);
+  if ((!isdummy(h) &&
+       (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id)) ||  /* (it may be there with nil) */
       (o = vmethodof(V, h->metatable, key, n)) == NULL)
     return (VR)!fail(V->R, "v:method");
   f = vconstint(V, (lua_Integer)(uintptr_t)clLvalue(o));
@@ -108,7 +97,11 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
     vnewspare(V, 0);  /* (as in 'vfound') */
     guard = TAGGED(VO_ATTAG, TY_NIL, WORLD(VO_FIND, TY_TAB, t, r, 0), 0, TY_NIL);
   }
-  else guard = WORLD(VO_LID, 0, t, 0, id);
+  else {
+    guard = 0;
+    if (id) guard = WORLD(VO_LID, 0, t, 0, id);
+    else if (!vlayout(V, t, &guard)) return 1;
+  }
   r = vconstint(V, (lua_Integer)(uintptr_t)h->metatable);
   guard = PURE(VO_IS, TY_INT, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, metatable), guard),
                r, 0);
@@ -121,7 +114,7 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
 
 /* the method 'key' of 't': by its layout; if that check failed, of its class with any
    layout; and if that failed too, or tier 1 saw several classes, whatever it has there */
-VR vmethod (VC *V, VR t, const TString *key) {
+static VR vmethod (VC *V, VR t, const TString *key) {
   const TRFact *f = vfact(V, VF->code + V->pc);
   int failed = f ? f->failed : 0, istab = (VI(t)->ty == TY_TAB);
   int onlyplace = f && f->types == 0 &&
@@ -140,7 +133,7 @@ VR vmethod (VC *V, VR t, const TString *key) {
 }
 
 /* (code) */
-Item *vleads (VC *V, const VIns *i) {
+static Item *vleads (VC *V, const VIns *i) {
   TR *R = V->R;
   const LClosure *cl = (const LClosure *)(uintptr_t)KINT(i->c);
   const Table *mt = (const Table *)(uintptr_t)KINT(i->a);
@@ -184,7 +177,7 @@ static const TValue *voutside (const VC *V, int pc) {
 
 /* does the instruction at 'pc' read the function 'error' to call it?  The region leaves
    there, which is no failure */
-int viserror (const VC *V, int pc) {
+static int viserror (const VC *V, int pc) {
   const TValue *o = voutside(V, pc);
   return o != NULL && ttislcf(o) && fvalue(o) == luaJ_error && viscalled(VF->scan->p, pc);
 }
@@ -192,7 +185,7 @@ int viserror (const VC *V, int pc) {
 /* Does the instruction at 'pc' read a global or a field of an upvalue that is there, but
    was never read here, though the region's function has been running?  Then this way was
    not taken yet: the region leaves there instead of having what follows */
-int vneverread (const VC *V, int pc) {
+static int vneverread (const VC *V, int pc) {
   lua_State *L = V->R->L;
   const TValue *o = V->frame == 0 && luaJ_threshold(L, 0) > 1 ? voutside(V, pc) : NULL;
   return o != NULL && !isempty(o) && GET_OPCODE(VF->code[pc]) != OP_GETUPVAL &&
@@ -225,7 +218,7 @@ static void vframes (VC *V, int end, int depth) {
 /* Is it known what the CALL at 'pc' calls: a compiled function, in '*q' (1), or the
    function of the region, which is entered at its start (2)?  With checks of that, and
    that there is room for its frame */
-int vdirect (VC *V, int pc, const Proto **q) {
+static int vdirect (VC *V, int pc, const Proto **q) {
   TR *R = V->R;
   Instruction i = VF->code[pc];
   int a = GETARG_A(i), b = GETARG_B(i), kind = 1;
@@ -271,7 +264,7 @@ static VR vextra (VC *V, lua_Integer n) {
 
 /* the extra argument 'key', an integer from 1 on, or their number if it is a string that
    begins with 'c'; 0: neither */
-VR vgetextra (VC *V, VR key, int c) {
+static VR vgetextra (VC *V, VR key, int c) {
   const VFrame *F = VF;
   int k;
   const CallInfo *ci = V->R->L->ci;
@@ -295,7 +288,7 @@ VR vgetextra (VC *V, VR key, int c) {
 
 /* 'select(n, ...)' with one result: the OP_VARARG at 'pc' and the call after it.  0: that
    is something else */
-VR vselect (VC *V, int pc) {
+static VR vselect (VC *V, int pc) {
   const Instruction *i = VF->code + pc;
   int a = GETARG_A(*i);
   VR fn, r;
@@ -310,7 +303,7 @@ VR vselect (VC *V, int pc) {
 }
 
 /* OP_VARARG in an inlined function */
-int vvarargs (VC *V, Instruction i) {
+static int vvarargs (VC *V, Instruction i) {
   const VFrame *F = VF;
   int k, to = F->off + GETARG_A(i), n = GETARG_C(i) - 1;
   if (F->nextra == 0) return fail(V->R, "v:vararg");
@@ -390,7 +383,7 @@ static unsigned char *vshortway (VC *V, const Proto *p) {
 
 /* The CALL of the function of this frame is made after all: again from there, where it
    is refused */
-void vnoway (VC *V) {
+static void vnoway (VC *V) {
   const VFrame *F = VF;
   VFrame *P = &V->frames[F->parent];
   VPend *p = vpend(V, F->parent, F->callpc, 0);
@@ -578,7 +571,7 @@ static int vispcall (VC *V, VCall *C) {
 }
 
 /* the call at 'pc'; if it is one of a Lua function, the walk goes on in that */
-int vcall (VC *V, int pc) {
+static int vcall (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
   VCall C = {.pc = pc, .a = GETARG_A(i), .b = GETARG_B(i), .want = GETARG_C(i) - 1,
@@ -639,7 +632,7 @@ int vlacks (VC *V, VR t, const TString *key, VR guard) {
 }
 
 /* checks that table 'x' has no metamethod 'e'; or 0 */
-int vnoevent (VC *V, VR x, TMS e) {
+static int vnoevent (VC *V, VR x, TMS e) {
   const Table *h = (const Table *)V->example[x];
   VR m, guard;
   if (h == NULL) return 0;
@@ -652,7 +645,7 @@ int vnoevent (VC *V, VR x, TMS e) {
 /* the metamethod 'fn' is called by the instruction at 'pc' with 'x', 'y' and, if that
    sets something, 'z'; a result is for register 'res'.  If it is a Lua function the
    walk goes on in that */
-int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
+static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
   const VFrame *F = VF;
   VCall C = {.pc = pc, .fn = fn, .a = F->scan->p->maxstacksize, .b = 3 + (z != 0), .mm = 1,
              .pcall = F->pcall ? 2 : 0, .res = F->off + res, .want = (z == 0)};
@@ -665,7 +658,7 @@ int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
 }
 
 /* the metamethod for 'x' and 'y', one of which is a table; or 0 */
-VR vbinevent (VC *V, VR x, VR y, TMS e) {
+static VR vbinevent (VC *V, VR x, VR y, TMS e) {
   VDECIDED(x);
   if (ISNUM(x)) {  /* (numbers have none) */
     VR g = vconstint(V, (lua_Integer)(uintptr_t)&G(V->R->L)->mt[LUA_TNUMBER]);
@@ -676,7 +669,7 @@ VR vbinevent (VC *V, VR x, VR y, TMS e) {
 }
 
 /* the operator before the MMBIN at 'pc', whose operands are no numbers */
-int vopcall (VC *V, int pc) {
+static int vopcall (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
   VR x = RD(GETARG_A(i)), y;
@@ -693,7 +686,7 @@ int vopcall (VC *V, int pc) {
 
 /* the '__index' function, or with 'v' the '__newindex' function, of table 't', which
    has no 'key'; or 0 */
-VR vindexer (VC *V, VR t, const TString *key, VR v) {
+static VR vindexer (VC *V, VR t, const TString *key, VR v) {
   const Table *h = (const Table *)V->example[t];
   TMS e = v ? TM_NEWINDEX : TM_INDEX;
   const TValue *o;
@@ -727,7 +720,7 @@ static int vcompared (VC *V, VR r) {
 
 /* the return at 'pc' of an inlined function.  (Its variables are no upvalues and not
    to be closed: that needs OP_CLOSURE or OP_TBC, or an iterator with more) */
-int vreturn (VC *V, int pc) {
+static int vreturn (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
   OpCode op = GET_OPCODE(i);
@@ -786,7 +779,7 @@ static int vpushto (VC *V, int f, int end) {
   return 1;
 }
 
-int vpush (VC *V, int f, int open) {
+static int vpush (VC *V, int f, int open) {
   int end = V->frames[f].off + V->frames[f].scan->p->maxstacksize;
   return vpushto(V, f, open > end && !luaJ_mutated("t2.pcall.open") ? open : end);  /* (open
                                                      results may lie above it) */
@@ -794,7 +787,7 @@ int vpush (VC *V, int f, int open) {
 
 /* (code) at the entry or in an era, with the exit 'sn': there is room for 'depth'
    frames and for values in memory */
-int vroom (VC *V, int depth, int sn) {
+static int vroom (VC *V, int depth, int sn) {
   TR *R = V->R;
   int more = V->nspill + V->nargs + VERIFYROOM + V->maxob;
   int size = V->top + more + 4;  /* (it pushes 4 values) */
@@ -812,5 +805,3 @@ int vroom (VC *V, int depth, int sn) {
       V->level) R->ref->nlack = T2_LACKS;  /* (the last call of a recursion lacks it) */
   return 1;
 }
-
-#endif

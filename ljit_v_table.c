@@ -16,24 +16,12 @@
 ** of the kinds that it may change ('vwrite', 'vtagged').
 */
 
-#define ljit_v_table_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 #define VAT_(f,pc)	((pc) - V->frames[f].scan->head)
 #define UPAT(op,ty,a,k)	vemit(V, op, ty, a, 0, 0, k, VK_UPAT, 0)
 #define VTMP	VSPARE	/* the first of these */
 
-VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
+static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
   VR neg = b && ty != TY_BOOL ? PURE(VO_NEG, TY_INT, b, 0, 0) : 0;
   return vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
 }
@@ -43,7 +31,7 @@ VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
 
 /* the loops around here change this, too: those that did not know it begin again.
    'which': 0: these kinds of memory; 1: these slots of the region's function */
-void vchanges (VC *V, int which, uint64_t m) {
+static void vchanges (VC *V, int which, uint64_t m) {
   int l;
   for (l = V->loop; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
@@ -55,7 +43,7 @@ void vchanges (VC *V, int which, uint64_t m) {
 }
 
 /* one that changes something: here, and no exit from before it is good after it */
-VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
+static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
   VBlock *B = &V->blocks[V->st.block];
   VR before = B->last, r = append(V, op, ty, a, b, c, k, V->st.block);
   if (B->store == 0) { B->store = r; B->before = before; B->osnap = V->st.snap; }
@@ -63,7 +51,7 @@ VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
   return r;
 }
 
-void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
+static void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
   VR r;
   vchanges(V, 0, VBIT(mem));
   r = veffect(V, op, ty, a, b, c, k);
@@ -72,7 +60,7 @@ void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
 }
 
 /* what was read of memory of kind 'mem' does not hold any more */
-void vclobber (VC *V, int mem) {
+static void vclobber (VC *V, int mem) {
   vchanges(V, 0, VBIT(mem));
   V->st.v[mem] = append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block);
 }
@@ -101,13 +89,13 @@ static int vplacemem (const VPlace *P, int ty) {
 /* where VO_ITEMN and VO_PUTNUM have the number at 'P' */
 #define VNUMAT(P)	((P)->kind == VP_ITEM ? -(P)->off / 8 : VFIELD + (P)->off)
 
-VPlace vitemat (VR arr, VR b, lua_Integer k, const TValue *seen) {
+static VPlace vitemat (VR arr, VR b, lua_Integer k, const TValue *seen) {
   VPlace P = {arr, b, (int)-k * 8, (int)(k - 1) + (int)sizeof(unsigned), VP_ITEM, seen, 0};
   return P;
 }
 
 /* the value at a + off; 'kind': that of its memory, or VP_UPV */
-VPlace vfieldat (VR a, int off, int kind, const TValue *seen) {
+static VPlace vfieldat (VR a, int off, int kind, const TValue *seen) {
   VPlace P = {a, 0, off, off + (int)offsetof(TValue, tt_), kind, seen, 0};
   return P;
 }
@@ -122,7 +110,7 @@ static VR vputop (VC *V, int op, int ty, const VPlace *P, VR c, VR d, int k, int
 
 /* The stores that put 'v' at 'P', where a 'ty' is; 0: any, or nothing yet.  'mem' -1: no
    exit has to know of them */
-VR vputat (VC *V, const VPlace *P, VR v, int ty, int mem) {
+static VR vputat (VC *V, const VPlace *P, VR v, int ty, int mem) {
   int to = VI(v)->ty;
   if (to == TY_MIX) return vputop(V, VO_PUTNUM, to, P, VI(v)->b, VI(v)->a, VNUMAT(P), mem);
   if (to == TY_WAYS) return vputop(V, VO_PUTNUM, to, P, v, 0, VNUMAT(P), mem);
@@ -164,7 +152,7 @@ static void vcheckat (VC *V, VPlace *P, int *ty) {
 }
 
 /* 'a' gets the object 'b': what the collector has to know; and more (VB_*) */
-void vbarrier (VC *V, VR a, VR b, int k) {
+static void vbarrier (VC *V, VR a, VR b, int k) {
   int ty = VI(k == VB_WATCH ? a : b)->ty;
   if (ISPTR(ty) && ty != TY_CFN && ty != TY_LUD)
     append(V, VO_BARR, 0, a, b, 0, k, V->st.block);
@@ -172,7 +160,7 @@ void vbarrier (VC *V, VR a, VR b, int k) {
 
 /* 't' has the keys of the table that was seen, at the same nodes, and no others.
    '*guard': what 't' needs, and then this check */
-int vlayout (VC *V, VR t, VR *guard) {
+static int vlayout (VC *V, VR t, VR *guard) {
   Table *h = (Table *)V->example[t];
   int id = 0;
   if (ISFRESH(t)) return 1;
@@ -185,7 +173,7 @@ int vlayout (VC *V, VR t, VR *guard) {
 }
 
 /* the metatable of 't', or 0 if there is none; '*guard': the check for that */
-VR vmeta (VC *V, VR t, VR *guard) {
+static VR vmeta (VC *V, VR t, VR *guard) {
   Table *h = (Table *)V->example[t];
   VR m;
   *guard = 0;
@@ -199,10 +187,10 @@ VR vmeta (VC *V, VR t, VR *guard) {
 
 /* the field 'key' of the table that was seen.  One that is absent is so in all tables of
    that layout; but not when the collector made a key dead (it had no value) */
-const TValue *vseenkey (VC *V, Table *h, const TString *key) {
+static const TValue *vseenkey (VC *V, Table *h, const TString *key) {
   const TValue *o = luaH_Hgetshortstr(h, (TString *)(uintptr_t)key);
   unsigned i;
-  if (isabstkey(o) && !luaJ_mutated("t2.val.deadkey"))
+  if (isabstkey(o) && !isdummy(h) && !luaJ_mutated("t2.val.deadkey"))
     for (i = 0; i < sizenode(h); i++)
       if (keyisdead(gnode(h, i))) V->R->why = "v:dead key";
   return o;
@@ -210,7 +198,7 @@ const TValue *vseenkey (VC *V, Table *h, const TString *key) {
 
 /* the metatable 'm' (0: none) has no metamethod 'e'.  One with too many keys for a layout
    says so by its 'flags', where any new key clears that */
-void vhasnt (VC *V, VR m, TMS e, VR guard) {
+static void vhasnt (VC *V, VR m, TMS e, VR guard) {
   Table *h = (Table *)V->example[m];
   if (m && h && e <= TM_EQ && !isdummy(h) && luaJ_givelid(V->R->L, h) == 0) {
     if (gfasttm(G(V->R->L), h, e) != NULL) V->R->why = "v:metamethod";  /* (it sets them) */
@@ -225,13 +213,13 @@ void vhasnt (VC *V, VR m, TMS e, VR guard) {
     V->R->why = "v:metamethod";
 }
 
-void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
+static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
   VR guard, m = vmeta(V, t, &guard);
   vhasnt(V, m, e, guard);
 }
 
 /* the object 'o', if it is one, is an example of the value 'r' */
-void vexof (VC *V, VR r, const TValue *o) {
+static void vexof (VC *V, VR r, const TValue *o) {
   if (iscollectable(o) || ttislcf(o)) V->example[r] = val_(o).p;
 }
 
@@ -256,7 +244,7 @@ static VR vnumberat (VC *V, const VPlace *P) {
 }
 
 /* the value of type 'ty' at 'P', whose tag was checked: 'P->guard' */
-VR vreadat (VC *V, const VPlace *P, int ty) {
+static VR vreadat (VC *V, const VPlace *P, int ty) {
   const TValue *o = P->seen;
   VR r;
   if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
@@ -269,7 +257,7 @@ VR vreadat (VC *V, const VPlace *P, int ty) {
 
 /* a counted loop around where 'x' is the index, or that plus ('*sub' -1: minus)
    something that it does not change ('*inv'), or 0 */
-int vinduct (VC *V, VR x, VR *inv, int *sub) {
+static int vinduct (VC *V, VR x, VR *inv, int *sub) {
   const VIns *i = VI(x);
   int l;
   *inv = 0; *sub = 1;
@@ -301,7 +289,7 @@ static int vkills (const VC *V, int l, int mem) {
 }
 
 /* what is index + k in the first turn of 'L', see 'vinduct', is the result plus 'kf' */
-VR vfirst (VC *V, const VLoop *L, VR inv, int sub, lua_Integer k, int *kf) {
+static VR vfirst (VC *V, const VLoop *L, VR inv, int sub, lua_Integer k, int *kf) {
   VR from = inv == 0 ? L->init : vintarith(V, sub > 0 ? VO_ADD : VO_SUB, inv, L->init);
   from = vbase(V, vaddk(V, from, k), &k);
   if (k > 128 || k < -127) { from = vaddk(V, from, k); k = 0; }
@@ -310,7 +298,7 @@ VR vfirst (VC *V, const VLoop *L, VR inv, int sub, lua_Integer k, int *kf) {
 }
 
 /* the item 'P' of table 't' exists and has type '*pty': its guard */
-void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
+static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   VR inv, b = P->index;
   lua_Integer k = -P->off / 8;
   const TRFact *far = VFACT;
@@ -354,13 +342,13 @@ static void vrawget (const Table *h, const TValue *k, TValue *o) {
 }
 
 /* did a value of any type have several types at this instruction? */
-int vseveral (VC *V) {
+static int vseveral (VC *V) {
   const TRFact *f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND));
   return f && (f->failed & FAILED_AGAIN);
 }
 
 /* 'r' as a value of any type, in a spare slot */
-VR vways (VC *V, VR r) {
+static VR vways (VC *V, VR r) {
   int ty;
   VR w;
   if (VI(r)->ty == TY_WAYS) return r;
@@ -419,7 +407,7 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
 }
 
 /* the item of a table that was seen */
-int vseen (VC *V, VR t, lua_Integer k, TValue *o) {
+static int vseen (VC *V, VR t, lua_Integer k, TValue *o) {
   Table *h = (Table *)V->example[t];
   if (h == NULL || h->asize == 0) return 0;
   if (l_castS2U(k) - 1u >= h->asize || tagisempty(*getArrTag(h, k - 1))) k = 1;
@@ -446,7 +434,7 @@ VR vtmp (VC *V, VR g, int at, int ty, VR sn) {
 
 /* the item b + k of 't' of type 'ty', or that with the key 'name', wherever it is: by
    way of a slot */
-VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
+static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
   VR sn = vsnapnow(V), g = append(V, VO_GET, 0, t, b, name, k, V->st.block), r;
   VI(g)->exit = sn;
   vnewspare(V, 0);
@@ -593,7 +581,7 @@ static VR vmanyitem (VC *V, VR t, VR b, lua_Integer k, int is, int ty, TValue *o
 }
 
 /* t[i], or 'v' is stored there */
-VR vitem (VC *V, VR t, VR i, VR v) {
+static VR vitem (VC *V, VR t, VR i, VR v) {
   TRFact *f = VFACT;
   TValue o;
   lua_Integer k;
@@ -646,7 +634,7 @@ VR vitem (VC *V, VR t, VR i, VR v) {
 }
 
 /* item 'i' of 't', which is there, and nil after that */
-VR vtake (VC *V, VR t, VR i) {
+static VR vtake (VC *V, VR t, VR i) {
   lua_Integer k;
   VR r = vitem(V, t, i, 0), b = vbase(V, i, &k);
   if (V->R->why || VI(r)->ty == TY_NIL) return (VR)!fail(V->R, "v:item type");
@@ -657,11 +645,11 @@ VR vtake (VC *V, VR t, VR i) {
 
 /* field 'key' of what does not have it, by its metatable 'm' (0: none), which
    'guard' says is there */
-VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
+static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
   const TString *ix = VEVENT(V, TM_INDEX);
   if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, (Table *)V->example[m], ix))) {
     m = vnamed(V, m, ix, 0, guard);
-    if (V->R->why || VI(m)->ty != TY_TAB || V->deep == 8) {
+    if (V->R->why || VI(m)->ty != TY_TAB || V->deep == VMAXINDEX) {
       if (V->R->why == NULL) V->R->why = "v:__index";
       return 1;
     }
@@ -695,9 +683,9 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
 }
 
 /* what 'key' of 'h' is, there or by its metatables ('*o'); 0: not known */
-int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
+static int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
   int i;
-  for (i = 0; h != NULL && i < 8; i++) {
+  for (i = 0; h != NULL && i < VMAXINDEX; i++) {
     const TValue *ix;
     setnilvalue(o);
     vrawget(h, key, o);
@@ -714,6 +702,14 @@ static int vnametypes (VC *V, const void *key, int types) {
   unsigned i = (unsigned)((uintptr_t)key >> 4) % 32u;
   if (V->names[i].key != key) { V->names[i].key = key; V->names[i].types = 0; }
   return V->names[i].types |= types;
+}
+
+/* Is this in a loop that has not begun, as the function of the region just begins?  Then what
+   is in the slots was left there by earlier calls, or others, and may be no example.  An
+   instruction that would have to do without one ends its way, once: the version for that
+   failure is made when all slots have their values */
+static int vtooearly (const VC *V) {
+  return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
 }
 
 /* does the slot that 't' comes from hold no table now? (a version made when it does is
@@ -764,6 +760,9 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
   VR r;
   if (!ISTAB(t)) return 1;
   seen = vfieldtypes(V, t, key, f, &o, &has) | vt1others(V);
+  if ((seen & ~(1 << TY_NIL)) == 0 && f == NULL && vtooearly(V)) {
+    V->R->why = "v:unseen"; return 1;
+  }
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0 && !vother(V, t))
     seen = ty;
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&
@@ -785,13 +784,13 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
 }
 
 /* the same for the field of this instruction, once its layout did not tell */
-VR vanynamed (VC *V, VR t, const TString *key) {
+static VR vanynamed (VC *V, VR t, const TString *key) {
   V->R->why = NULL;
   return vanyfield(V, t, vkname(V, key), VFACT);
 }
 
 /* rawget(t, key), a string, of tables of more than one layout */
-VR vrawany (VC *V, VR t, VR key) {
+static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = (const Table *)V->example[t];
   GCObject *ob = vseenobj(V, key);
   TRFact *f = VFACT;
@@ -838,7 +837,7 @@ static int vfixed (VC *V, VR t, const TString *key, const TRFact *f, int any) {
 
 /* field 'key' by the layout that was seen, unless that failed twice, or that one does not
    tell (a dead key) */
-VR vgetfield (VC *V, VR t, const TString *key) {
+static VR vgetfield (VC *V, VR t, const TString *key) {
   if (V->R->why || !ISTAB(t)) return 1;
   if (vfixed(V, t, key, VFACT,
              FAILED_PLACE | FAILED_AGAIN | FAILED_OTHER)) {
@@ -850,7 +849,7 @@ VR vgetfield (VC *V, VR t, const TString *key) {
 
 /* field 'key' of 't' becomes 'v': at its place, or by its name if that failed.
    (Names of metamethods: tier 1, if so) */
-void vsetfield (VC *V, VR t, const TString *key, VR v) {
+static void vsetfield (VC *V, VR t, const TString *key, VR v) {
   const TRFact *f = VFACT;
   if (V->R->why || !ISTAB(t)) return;
   if (VISEVENT(key) || vfixed(V, t, key, f, FAILED_PLACE)) {
@@ -944,7 +943,7 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
 }
 
 /* field 'key' of table 't', which the table that was seen has, without metamethods */
-VR vrawnamed (VC *V, VR t, const TString *key) {
+static VR vrawnamed (VC *V, VR t, const TString *key) {
   VPlace P;
   int ty;
   if (!vfieldplace(V, t, key, 0, &P)) return 1;
@@ -973,7 +972,7 @@ static int vupslot (const VC *V, int n, const TValue *o) {
 /* upvalue 'n': its value, or 'v' is stored.  (Two may be the same variable.)  That
    may be a slot of the region's function (of an inlined function, or by
    'debug.upvaluejoin'), which then is read and written itself */
-VR vupval (VC *V, int n, VR v) {
+static VR vupval (VC *V, int n, VR v) {
   const TValue *o = VF->cl->upvals[n]->v.p;
   int ty = vtypeof(o);
   VR a, r = 0;
@@ -1013,5 +1012,3 @@ VR vupval (VC *V, int n, VR v) {
   }
   return r;
 }
-
-#endif

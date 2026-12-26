@@ -12,18 +12,6 @@
 ** knows nothing of registers, and refuses where the collector has to run.
 */
 
-#define ljit_v_lib_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 /* log(x, b), as lmathlib.c computes it */
 static lua_Number flogb (lua_Number x, lua_Number b) {
@@ -343,7 +331,7 @@ static VR vrandom (VC *V, const VLibCall *c) {
 }
 
 /* x ^ y */
-VR vpow (VC *V, VR x, VR y) {
+static VR vpow (VC *V, VR x, VR y) {
   if (!ISNUM(x) || !ISNUM(y)) { V->R->why = "v:operand"; return 1; }
   x = vtoflt(V, x); y = vtoflt(V, y);
   if (ISK(y) && knum(V, y) == 2) return varith(V, VO_MUL, x, x);
@@ -360,7 +348,7 @@ VR vpow (VC *V, VR x, VR y) {
 ** =======================================================
 */
 
-VR vstrlen (VC *V, VR s) {
+static VR vstrlen (VC *V, VR s) {
   if (ISK(s)) return vconstint(V, (lua_Integer)tsslen((TString *)V->example[s]));
   return PURE(VO_LIB, TY_INT, s, 0, VL_LEN);
 }
@@ -465,7 +453,7 @@ static VR vsub (VC *V, const VLibCall *c) {
 }
 
 /* the 'n' values from slot 'a' on, joined */
-VR vconcat (VC *V, int a, int n) {
+static VR vconcat (VC *V, int a, int n) {
   VR arg[8];
   int j;
   if (n > 8) { V->R->why = "v:arguments"; return 1; }
@@ -495,7 +483,7 @@ static VR vmetaof (VC *V, int t) {
 }
 
 /* method 'key' of strings */
-VR vstrself (VC *V, const TString *key) {
+static VR vstrself (VC *V, const TString *key) {
   global_State *g = G(V->R->L);
   if (g->mt[LUA_TSTRING] == NULL) { V->R->why = "v:method"; return 1; }
   return vnamed(V, vnamed(V, vmetaof(V, LUA_TSTRING), g->tmname[TM_INDEX], 0, 0), key, 0, 0);
@@ -692,6 +680,7 @@ static VR vgetmeta (VC *V, const VLibCall *c) {
 static VR vsetmetatable (VC *V, const VLibCall *c) {
   VR t = c->arg[0], m = c->arg[1];
   uint32_t nc;
+  if (t == m && !luaJ_mutated("t2.val.ownmeta")) return (VR)fail(V->R, "v:metatable");
   if (VI(m)->ty == TY_NIL && VISOBJ(t) && vobmeta(V, t) == 0) return t;
   if (VISOBJ(m)) m = vreal(V, m);
   if (V->R->why) return 0;
@@ -800,7 +789,7 @@ static VR vassert (VC *V, const VLibCall *c) {
 }
 
 /* the C function 'r' as the constant that it is now (a check) */
-VR vconstfn (VC *V, VR r) {
+static VR vconstfn (VC *V, VR r) {
   VR k;
   if (ISK(r) || VI(r)->ty != TY_CFN) return r;
   k = vconstbits(V, TY_CFN, ADDR(V->example[r]));
@@ -810,7 +799,7 @@ VR vconstfn (VC *V, VR r) {
 
 /* a C function could be called here, whose arguments end before register 'end' of the
    frame: a real call would find a CallInfo and stack slots */
-void vccall (VC *V, int end) {
+static void vccall (VC *V, int end) {
   if (VF->off + end > V->calltop) V->calltop = VF->off + end;
   PURE(VO_ROOM, 0, 0, 0, VF->depth);
   PURE(VO_CCALLS, 0, 0, 0, 0);
@@ -831,7 +820,7 @@ static VR vconvert (VC *V, char lib, const char *name, VLibCall *c) {
 }
 
 /* the call of a C function at 'pc' with 'n' arguments */
-int vlibcall (VC *V, int pc, int n) {
+static int vlibcall (VC *V, int pc, int n) {
   Instruction i = VF->code[pc];
   TR *R = V->R;
   int a = GETARG_A(i), j, k;
@@ -887,7 +876,7 @@ int vlibcall (VC *V, int pc, int n) {
 */
 
 /* a random number to register 'd' */
-int vrandcode (VC *V, const VIns *i, int d) {
+static int vrandcode (VC *V, const VIns *i, int d) {
   TR *R = V->R;
   int a = vintreg(V, i->a, i->b ? 7 : ISCR), b;
   if (a < 0) return 0;
@@ -916,7 +905,7 @@ int vfloats (const VC *V, VR r) {
 }
 
 /* arguments 'at' and on of the next VO_FAST */
-int vargcode (VC *V, const VIns *i, int at) {
+static int vargcode (VC *V, const VIns *i, int at) {
   at += V->top + V->nspill;
   return vtoslot(V, i->a, at) && (!i->b || vtoslot(V, i->b, at + 1)) &&
          (!i->c || vtoslot(V, i->c, at + 2));
@@ -924,7 +913,7 @@ int vargcode (VC *V, const VIns *i, int at) {
 
 /* a function of values in slots; its result, a string, to register 'd'; or are there
    results (a boolean); or they stay where they are */
-int vfastcode (VC *V, VR r, int d) {
+static int vfastcode (VC *V, VR r, int d) {
   TR *R = V->R;
   const VIns *i = VI(r);
   int k = i->k & 0xff, n = i->k >> 8, to = V->top + V->nspill, it, a;
@@ -978,7 +967,7 @@ static int vbinary (VC *V, const VIns *i, int d) {
 }
 
 /* the operation of row k in register 'd' */
-int vlibcode (VC *V, VR r, int d) {
+static int vlibcode (VC *V, VR r, int d) {
   TR *R = V->R;
   const VIns *i = VI(r);
   const VLib *f = &vlib[i->k];
@@ -1027,6 +1016,3 @@ int vlibcode (VC *V, VR r, int d) {
 }
 
 /* }====================================================== */
-
-
-#endif

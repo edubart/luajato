@@ -4,19 +4,6 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_loop_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
-
 
 /* two ways meet: the state after it, in 'x' */
 static int vmeet (VC *V, VState *x, VState *y, int pc) {
@@ -92,7 +79,7 @@ VPend *vpend (VC *V, int frame, int pc, int cold) {
 }
 
 /* all ways to 'pc' */
-int varrive (VC *V, int pc) {
+static int varrive (VC *V, int pc) {
   int i, pass;
   if (!(V->ways >> (pc & 63) & 1)) return 1;  /* (most have none) */
   for (pass = 0; pass < 2; pass++)  /* (first the usual ones) */
@@ -122,7 +109,7 @@ int varrive (VC *V, int pc) {
 }
 
 /* the state and the size of the table, for 'vcut' */
-void vremember (VC *V, VLoop *L) {
+static void vremember (VC *V, VLoop *L) {
   L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop;
   L->nir = V->nir; L->nblocks = V->nblocks; L->nsnaps = V->nsnaps;
   L->nsnapslots = V->nsnapslots; L->nconsts = V->nconsts;
@@ -229,7 +216,7 @@ static void vcounters (VC *V, VLoop *L, int a) {
 /* the loop from 'head' on begins with the current state; 'a': its slots, if it
    is a counted one, or one over 'ipairs' whose items have the type 'run'.  The
    exit of what is put before it is in the block */
-int vopen (VC *V, int head, int a, int run) {
+static int vopen (VC *V, int head, int a, int run) {
   TR *R = V->R;
   VLoop *L;
   const VScan *S = VF->scan;
@@ -277,7 +264,7 @@ int vopen (VC *V, int head, int a, int run) {
 }
 
 /* cut the table back to where loop 'l' began (0: the call) */
-void vcut (VC *V, int l) {
+static void vcut (VC *V, int l) {
   VLoop *L = &V->loops[l];
   int i, b;
   for (i = V->nir - 1; i >= L->nir; i--) {
@@ -560,7 +547,7 @@ static int vclose (VC *V, int pc) {
 }
 
 /* the start of a counted loop at 'pc': its count, and the way without a turn */
-int vforprep (VC *V, int pc) {
+static int vforprep (VC *V, int pc) {
   Instruction i = VF->code[pc];
   int a = GETARG_A(i), s = VF->off + a, yes, no;
   VR init = RD(a), lim = RD(a + 1), step = RD(a + 2), by = step, c;
@@ -609,7 +596,7 @@ int vforprep (VC *V, int pc) {
 
 /* the call at 'pc' of 'ipairs' and the TFORPREP after it: the count of its items of
    one type, and the way without a turn; or see 'vlistturn' */
-int vipairs (VC *V, int pc) {
+static int vipairs (VC *V, int pc) {
   TR *R = V->R;
   const VFrame *F = VF;
   Instruction i = F->code[pc];
@@ -653,7 +640,7 @@ int vipairs (VC *V, int pc) {
    is no variable: a check in the turn would leave to the call that gets it, which leads
    here again.  (The loop's own slot of the table is another value than the one that the
    program reads, see 'L->tab') */
-int vinlist (VC *V, int a, int nvars) {
+static int vinlist (VC *V, int a, int nvars) {
   TR *R = V->R;
   VR t = RD(a + 1), i = RD(a + 3), guard;
   TValue o;
@@ -678,7 +665,7 @@ int vinlist (VC *V, int a, int nvars) {
 
 /* Loop 'l' once more, from its start: 'seen', or what it changes, is not as it was then.
    Its pc, or -1 */
-int vreopen (VC *V, int l) {
+static int vreopen (VC *V, int l) {
   const VLoop L = V->loops[l];
   VFrame *F = &V->frames[L.frame];
   int a = L.a < 0 ? -1 : L.a - F->off, k;
@@ -695,7 +682,7 @@ int vreopen (VC *V, int l) {
 
 /* the end of a turn, at 'pc', of the loop from 'head' to 'last'; 'a' and 'run' as for
    'vopen'.  Its new pc, or -1 */
-int vback (VC *V, int pc, int head, int last, int a, int run) {
+static int vback (VC *V, int pc, int head, int last, int a, int run) {
   VSeen *seen = &VF->seen[head - VF->scan->head];
   int res;
   if (seen->peel == PEEL_NOW || seen->peel == PEEL_CALL) {  /* here the loop begins */
@@ -713,7 +700,7 @@ int vback (VC *V, int pc, int head, int last, int a, int run) {
 }
 
 /* the end of a turn of a counted loop, at 'pc': its new pc, or -1 */
-int vturn (VC *V, int pc) {
+static int vturn (VC *V, int pc) {
   TR *R = V->R;
   const VFrame *F = VF;
   Instruction i = F->code[pc];
@@ -889,7 +876,7 @@ static VR vitemof (VC *V, VR t, VR q, int ty, const TValue *o, VR guard) {
 /* a way to the next entry in a loop over 'next' with the slots from 'a' on: from the
    TFORCALL at 'pc' or, before the first one, the TFORPREP; where to go on, or -1.  Slot
    a + 2, which has nil, remembers the node */
-int vnextturn (VC *V, int pc, int a, int first) {
+static int vnextturn (VC *V, int pc, int a, int first) {
   TR *R = V->R;
   const VFrame *F = VF;
   VR *ra = &V->st.s[F->off];
@@ -952,7 +939,7 @@ int vnextturn (VC *V, int pc, int a, int first) {
 }
 
 /* the same for a loop over 'ipairs' whose items may have any type ('veach') */
-int vlistturn (VC *V, int pc, int a, int first) {
+static int vlistturn (VC *V, int pc, int a, int first) {
   const VFrame *F = VF;
   VR *ra = &V->st.s[F->off];
   int call = first ? pc + 1 + GETARG_Bx(F->code[pc]) : pc;
@@ -980,7 +967,7 @@ int vlistturn (VC *V, int pc, int a, int first) {
 }
 
 /* the call of 'pairs' before a loop; 0: it is another function */
-int vpairs (VC *V, int a, int b) {
+static int vpairs (VC *V, int a, int b) {
   VR *ra = &V->st.s[VF->off];
   VR f = RD(a), t;
   const Table *h;
@@ -1004,7 +991,7 @@ int vpairs (VC *V, int a, int b) {
 }
 
 /* the region begins in a loop over 'next' */
-int vinpairs (VC *V, int a) {
+static int vinpairs (VC *V, int a) {
   VR *ra = V->st.s, t = RD(a + 1);
   TValue o[2];
   int ty[2];
@@ -1031,11 +1018,11 @@ static int vunseen (const VC *V, int pc) {
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
    function, as when it is in a loop of that, or in a metamethod: what is called may
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
-int vrefused (VC *V, int pc, int *isnew) {
+static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, f = V->frame;
   int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
-  if (V->refused && vunseen(V, pc)) {
+  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc]))))) {
     V->R->why = NULL; V->redo = V->refused = V->bad = 0;
     vdropway(V, pc, f);
     vcut(V, f == 0 ? 0 : VMAXLOOP + VF->depth);
@@ -1070,5 +1057,3 @@ int vrefused (VC *V, int pc, int *isnew) {
   *isnew = 1;
   return vreopen(V, p);  /* loops around it: once more */
 }
-
-#endif
