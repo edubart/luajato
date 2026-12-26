@@ -4,18 +4,6 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_regs_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 /* checked builds: LUA_JIT_T2REGS=N: at most N registers per class */
 #if defined(TR_CHECK)
@@ -37,7 +25,7 @@ static int maxregs (int n) {
 
 /* the operands of 'r' that its code reads (of a phi: one for each way), but for an index
    that is not decided yet ('vbycount') */
-int voperands (const VC *V, VR r, VR *o) {
+static int voperands (const VC *V, VR r, VR *o) {
   const VIns *i = VI(r);
   int uses = vopinfo[i->op].uses, n = 0;
   if (i->op == VO_LOAD && i->ty == TY_BOOL) uses = 1 | 2;
@@ -178,7 +166,7 @@ static void vbycount (VC *V, VR r) {
 }
 
 /* the exit that 'i' takes, or 0 */
-VR vexitof (const VIns *i) {
+static VR vexitof (const VIns *i) {
   return VHASX(i->op) && (i->op != VO_ITEMN || i->exact) ? i->exit : 0;
 }
 
@@ -459,5 +447,3 @@ int vregs (VC *V) {
   while (!vgive(V)) V->fewregs++;
   return vspills(V);
 }
-
-#endif

@@ -5,23 +5,11 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_learn_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 #define MAXINHERIT	16
 
 /* the value in slot 's' of the live frame, or NULL */
-const TValue *frameval (TR *R, int s) {
+static const TValue *frameval (TR *R, int s) {
   return R->base + s < R->L->stack_last.p ? s2v(R->base + s) : NULL;
 }
 
@@ -41,7 +29,7 @@ void freever (struct JitState *js, TRVer *v) {
   free(v);
 }
 
-TRSite siteof (const Instruction *pc, int part) {
+static TRSite siteof (const Instruction *pc, int part) {
   TRSite a; a.pc = pc; a.part = part; return a;
 }
 
@@ -168,7 +156,7 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
 }
 
 /* what failed checks have taught there, or NULL */
-TRFact *vfactat (const VC *V, TRSite at) {
+static TRFact *vfactat (const VC *V, TRSite at) {
   TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
   for (; f < e; f++) if (samesite(f->at, at)) return f;
   return NULL;
@@ -181,7 +169,7 @@ TRFact *vfact (const VC *V, const Instruction *pc) {
 
 /* the type to expect when 'ty' was seen: a number of either type if a check for
    that one failed before, or for floats: integers among them seldom are all */
-int vexpect (const TRFact *f, int ty) {
+static int vexpect (const TRFact *f, int ty) {
   return ISNUMTY(ty) && f != NULL && (f->failed & (1 << ty | FAILED_FLT)) ? TY_MIX : ty;
 }
 
@@ -202,7 +190,7 @@ static TRSite vslotsite (const VC *V, int sn, int s) {
 
 /* did the check fail again although it was changed (or it is a 'callee')?  Then the
    instruction runs as in tier 1, or nothing is taken for granted */
-int vnolearn (const TRFact *f) {
+static int vnolearn (const TRFact *f) {
   int isval = f->at.part == AT_VALUE;
   if (f->callee) return 1;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
@@ -224,7 +212,7 @@ int vnolearn (const TRFact *f) {
 
 /* the type that a slot has if it is no nil, when it had the types 'seen' and one of the
    first three is the only one beside nil; or 0 */
-int voptseen (int seen) {
+static int voptseen (int seen) {
   int ty;
   for (ty = TY_TAB; ty > 0 && seen != (1 << ty | 1 << TY_NIL); ty--) ;
   return ty;
@@ -270,7 +258,7 @@ static int vslotsaw (const VC *V, int sn, int s) {
 /* the type that is expected of slot 's' at the start of era 'e', and the object: as a
    failed check has taught ('*f'), as before it, or else as seen; 0: none.  TY_OPT: '*opt'
    or nil */
-int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt) {
+static int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt) {
   TR *R = V->R;
   TRFact *g;
   const TValue *o = frameval(R, s);  /* (an inlined function's:
@@ -318,7 +306,7 @@ int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt) {
 }
 
 /* 'r', of any type, goes to a new spare slot at the end of block 'b' */
-int vtospare (VC *V, VR r, int b) {
+static int vtospare (VC *V, VR r, int b) {
   int k = vnewspare(V, 1);
   if (k) vputspare(V, r, k, b);
   return k;
@@ -388,5 +376,3 @@ void luaJ_tr_free (struct JitState *js, JitT2Ref *r) {
     freever(js, v);
   }
 }
-
-#endif

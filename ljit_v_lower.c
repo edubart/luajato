@@ -4,18 +4,6 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_lower_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 void vexit (VC *V, int pc, int kind) {
   VBlock *b = &V->blocks[V->st.block];
@@ -1044,5 +1032,3 @@ int vbuild (VC *V) {
   vslotsfirst(V);
   return 1;
 }
-
-#endif

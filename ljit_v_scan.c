@@ -4,23 +4,11 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_scan_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 #define VSPAN(a,n)	((VBIT(n) - 1) << (a))
 
 /* the registers that 'i' reads */
-uint64_t vuses (Instruction i) {
+static uint64_t vuses (Instruction i) {
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i), b = getarg(i, POS_B, SIZE_B), c = getarg(i, POS_C, SIZE_C);
   uint64_t rc = GETARG_k(i) || c >= VSLOTS ? 0 : VBIT(c);  /* (C may be no register) */
@@ -92,7 +80,7 @@ static int vnlocal (const Proto *p, int pc) {
 }
 
 /* the slots of the variables at 'pc', and those of a loop that ends there */
-uint64_t vlocals (const VScan *S, int pc) {
+static uint64_t vlocals (const VScan *S, int pc) {
   const Proto *p = S->p;
   OpCode op = pc < p->sizecode ? GET_OPCODE(p->code[pc]) : OP_RETURN0;
   int n = (pc >= S->head && pc <= S->end + 1) ? S->nlocal[pc - S->head] : vnlocal(p, pc);
@@ -102,7 +90,7 @@ uint64_t vlocals (const VScan *S, int pc) {
 }
 
 /* can the loop from 'pc' to 'e' be left in the middle? */
-int vleft (const Instruction *code, int pc, int e) {
+static int vleft (const Instruction *code, int pc, int e) {
   int h = pc, t[2], n;
   for (; pc < e; pc++) {
     if ((n = vsuccs(code, pc, t)) == 0) return 1;
@@ -245,7 +233,7 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
 
 /* 'on': which slots of all frames are read after 'pc' of the frame, or in those around
    it */
-void vlive (const VC *V, int pc, unsigned char *on) {
+static void vlive (const VC *V, int pc, unsigned char *on) {
   const VFrame *F = VF;
   uint64_t l = 0;
   int s, end = V->top;
@@ -259,5 +247,3 @@ void vlive (const VC *V, int pc, unsigned char *on) {
     l = vlocals(V->frames[F->parent].scan, F->callpc); pc = F->callpc + 1;
   }
 }
-
-#endif

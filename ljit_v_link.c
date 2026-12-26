@@ -4,18 +4,6 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_link_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 int stencilnamed (const char *fmt, ...) {
   char buf[64], *b = buf;
@@ -201,7 +189,7 @@ static int resolveitem (TR *R, int it, Ref r) {
   }
 }
 
-Ref *holeref (Item *item, int h) {
+static Ref *holeref (Item *item, int h) {
   switch (h) {
     case JIT_HOLE_CONT: return &item->cont;
     case JIT_HOLE_TARGET: return &item->target;
@@ -309,5 +297,3 @@ unsigned char *finish (TR *R) {
   luaJ_codefree(G(R->L)->jit, blk, total);
   return NULL;
 }
-
-#endif

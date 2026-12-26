@@ -24,7 +24,7 @@
 /* memory that lives as long as the compilation; 'tmem': zeroed.  In chunks,
    each larger than those before; one of up to TR_KEEP bytes stays for the next
    compilation (new pages from the system cost more than what is done there) */
-void *tmemraw (TR *R, size_t n) {
+static void *tmemraw (TR *R, size_t n) {
   char *m;
   n = (n + 16) & ~(size_t)15;  /* (never 0) */
   if (n > R->left) {
@@ -42,13 +42,13 @@ void *tmemraw (TR *R, size_t n) {
   return m;
 }
 
-void *tmem (TR *R, size_t n) {
+static void *tmem (TR *R, size_t n) {
   void *m = tmemraw(R, n);
   return m ? memset(m, 0, n) : NULL;
 }
 
 /* a function whose code is in the region: it lives as long as that */
-int usesfn (TR *R, const Proto *p) {
+static int usesfn (TR *R, const Proto *p) {
   int k;
   for (k = 0; k < R->nfn; k++) if (R->fn[k] == p) return 1;
   if (R->nfn == TR_MAXFN) return fail(R, "too many functions");

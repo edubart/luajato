@@ -5,42 +5,30 @@
 ** See Copyright Notice in lua.h
 */
 
-#define ljit_v_ir_c
-
-#include "lprefix.h"
-
-#include "lua.h"
-
-#include "ljit.h"
-
-#if defined(LUA_USE_JIT)
-
-#include "ljit_v.h"
-
 
 /* is the integer 'i' exact as a float, as all others up to it? */
-int fitsf (lua_Integer i) {
+static int fitsf (lua_Integer i) {
   const lua_Unsigned m = (lua_Unsigned)1 << 53;
   return m + l_castS2U(i) <= 2 * m || luaJ_mutated("t2.cmp.fitk");
 }
 
-lua_Number knum (VC *V, VR r) {
+static lua_Number knum (VC *V, VR r) {
   lua_Number x; memcpy(&x, &V->consts[VI(r)->k], sizeof(x)); return x;
 }
 
-int vdom (const VC *V, int a, int b) {
+static int vdom (const VC *V, int a, int b) {
   while (b > a) b = V->blocks[b].idom;  /* (it is less) */
   return a == b;
 }
 
 /* the region cannot be compiled, nor if one instruction is left to tier 1: mostly a table
    has no more room */
-int vfull (VC *V, const char *why) {
+static int vfull (VC *V, const char *why) {
   V->full = 1;
   return fail(V->R, why);
 }
 
-int newblock (VC *V, int idom) {
+static int newblock (VC *V, int idom) {
   VBlock *b = &V->blocks[V->nblocks];
   if (V->nblocks >= VMAXBL - 1) return vfull(V, "v:blocks");
   memset(b, 0, sizeof(*b));
@@ -49,12 +37,12 @@ int newblock (VC *V, int idom) {
   return V->nblocks++;
 }
 
-void vfall (VC *V, int b, int to) {
+static void vfall (VC *V, int b, int to) {
   V->blocks[b].term = VT_FALL; V->blocks[b].succ[0] = (VR)to;
   V->blocks[to].pred[V->blocks[to].np++] = (VR)b;
 }
 
-void vwant (VC *V, VR r, int ty) {
+static void vwant (VC *V, VR r, int ty) {
   if (VGUESSED(r) && VI(r)->guess == 0) {
     VI(r)->ty = (unsigned char)ty; V->example[r] = NULL;
   }
@@ -67,12 +55,12 @@ void vwant (VC *V, VR r, int ty) {
 	                  (unsigned)(k)) * 2654435761u >> 24))
 
 /* the chain of value 'r' */
-VR *vchain (VC *V, VR r) {
+static VR *vchain (VC *V, VR r) {
   uint64_t b = VI(r)->op == VO_K ? V->consts[VI(r)->k] : 0;
   return &V->chain[VI(r)->op == VO_K ? VO_MAX + VKHASH(b) : VI(r)->op];
 }
 
-VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) {
+static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) {
   VIns *i = &V->ir[V->nir];
   VR *ch;
   if (V->nir >= VMAXIR - 1) return (VR)!vfull(V, "v:values");
@@ -108,15 +96,15 @@ VR vconstbits (VC *V, int ty, uint64_t b) {
 }
 
 /* the string 'key' */
-VR vkname (VC *V, const TString *key) {
+static VR vkname (VC *V, const TString *key) {
   VR r = vconstbits(V, TY_STR, ADDR(key));
   V->example[r] = (void *)(uintptr_t)key;
   return r;
 }
 
-VR vconstint (VC *V, lua_Integer i) { return vconstbits(V, TY_INT, (uint64_t)i); }
+static VR vconstint (VC *V, lua_Integer i) { return vconstbits(V, TY_INT, (uint64_t)i); }
 
-VR vconstflt (VC *V, lua_Number x) {
+static VR vconstflt (VC *V, lua_Number x) {
   uint64_t b; memcpy(&b, &x, 8); return vconstbits(V, TY_FLT, b);
 }
 
@@ -141,7 +129,7 @@ int vnewtype (TRFact *f, int tag) {
 }
 
 /* a constant; an object must not die before the region */
-VR vconstval (VC *V, const TValue *o) {
+static VR vconstval (VC *V, const TValue *o) {
   int ty = vtypeof(o);
   VR r = vconstbits(V, ty, ty == TY_NIL ? 0 : ty == TY_BOOL ? (uint64_t)ttistrue(o) :
                        l_castS2U(val_(o).i));
@@ -151,20 +139,20 @@ VR vconstval (VC *V, const TValue *o) {
 
 /* two numbers of either type meet at the start of a block: floats, and what says
    that they are integers */
-VR vphinum (VC *V, VR a, VR b, VR ta, VR tb, int blk) {
+static VR vphinum (VC *V, VR a, VR b, VR ta, VR tb, int blk) {
   if (a != b) a = append(V, VO_PHI, TY_FLT, a, b, 0, 0, blk);
   if (ta != tb) ta = append(V, VO_PHI, TY_INT, ta, tb, 0, 0, blk);
   return append(V, VO_NUM, TY_MIX, a, ta, 0, 0, blk);
 }
 
 /* the type that 'r' has if it is not nil, or 0: it may not be in a VO_OPT */
-int voptty (const VC *V, VR r) {
+static int voptty (const VC *V, VR r) {
   if (VI(r)->ty == TY_OPT) r = VI(r)->a;
   return VI(r)->ty <= TY_TAB ? VI(r)->ty : 0;
 }
 
 /* 'r', of type 'ty' or nil, or a VO_OPT: its value, and in 'is' if there is one */
-VR voptof (VC *V, VR r, int ty, VR *is) {
+static VR voptof (VC *V, VR r, int ty, VR *is) {
   VDECIDED(r);
   if (VI(r)->ty == TY_OPT) { *is = VI(r)->b; return VI(r)->a; }
   *is = vconstint(V, VI(r)->ty != TY_NIL);
@@ -172,7 +160,7 @@ VR voptof (VC *V, VR r, int ty, VR *is) {
 }
 
 /* 'u' and 'v', each of type 'ty' or nil, meet at the start of block 'blk' */
-VR vphiopt (VC *V, VR u, VR v, int ty, int blk) {
+static VR vphiopt (VC *V, VR u, VR v, int ty, int blk) {
   VR x, a, b;
   x = VI(u)->ty == TY_NIL ? v : u;
   x = VI(x)->ty == TY_OPT ? VI(x)->a : x;
@@ -184,7 +172,7 @@ VR vphiopt (VC *V, VR u, VR v, int ty, int blk) {
 }
 
 /* the current way is one where the VO_OPT 'r' has a value ('is'), or has none */
-VR vsettle (VC *V, VR r, int is) {
+static VR vsettle (VC *V, VR r, int is) {
   VR v = VI(r)->a;
   int s;
   if (!is) v = append(V, VO_NONE, TY_NIL, r, 0, 0, 0, V->st.block);
@@ -201,14 +189,14 @@ VR vsettle (VC *V, VR r, int is) {
 }
 
 /* the value of any type that 'r' is, or was before 'vsettle' or a check gave it one; or 0 */
-VR vanyof (const VC *V, VR r) {
+static VR vanyof (const VC *V, VR r) {
   if (VI(r)->op == VO_NUM) r = VI(r)->a;
   if (VI(r)->op == VO_TMP) r = VI(r)->a;
   return VI(r)->ty == TY_WAYS ? r : 0;
 }
 
 /* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0 */
-VR vunsettle (const VC *V, VR u, VR v) {
+static VR vunsettle (const VC *V, VR u, VR v) {
   VR r;
   if (u == 0 || v == 0 || u == VDEAD || v == VDEAD || ((u | v) & VLAZY)) return 0;
   if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
@@ -219,7 +207,7 @@ VR vunsettle (const VC *V, VR u, VR v) {
 }
 
 /* is 'r' in slot 's' of the memory, as in the whole era? */
-int vinslot (const VC *V, VR r, int s) {
+static int vinslot (const VC *V, VR r, int s) {
   if (VI(r)->op == VO_NUM) r = VI(r)->a;
   if (VI(r)->op == VO_OPT) r = VI(r)->b;  /* (a VO_SLOTV has this one with it) */
   return (VI(r)->op == VO_SLOT || VI(r)->op == VO_SLOTN || VI(r)->op == VO_SLOTIS ||
@@ -229,12 +217,12 @@ int vinslot (const VC *V, VR r, int s) {
 
 /* What a slot has to hold: a type, or, a step up from that, TY_MIX: an integer or a
    float; TY_OPT + a type: that or nil; TY_WAYS: anything */
-int vrange (const VC *V, VR r) {
+static int vrange (const VC *V, VR r) {
   return VI(r)->ty == TY_OPT ? TY_OPT + voptty(V, r) : VI(r)->ty;
 }
 
 /* the least one for both 'a' and 'b' (0: nothing) */
-int vjoin (int a, int b) {
+static int vjoin (int a, int b) {
   int x = a >= TY_OPT ? a - TY_OPT : a == TY_NIL ? 0 : a;
   int y = b >= TY_OPT ? b - TY_OPT : b == TY_NIL ? 0 : b;  /* (without the nil) */
   if (a == b || b == 0) return a;
@@ -379,7 +367,7 @@ static void vsnapslots (VC *V, VState *q, int lo, uint64_t l) {
 }
 
 /* an exit to 'pc' of the frame with the slots of 'q' */
-VR vsnap (VC *V, int pc, VState *q) {
+static VR vsnap (VC *V, int pc, VState *q) {
   const VFrame *F = VF;
   int at = V->nsnapslots, n = V->nsnaps, open = q->open == VOPENMEM ? 0 : q->open;
   uint64_t l = vlivemask(V, q, pc);
@@ -406,7 +394,7 @@ VR vsnapnow (VC *V) {
 }
 
 /* an exit to 'pc' where all is in its slot */
-VR vempty (VC *V, int pc) {
+static VR vempty (VC *V, int pc) {
   VState q;
   memset(&q, 0, sizeof(q));
   return vsnap(V, pc, &q);
@@ -500,21 +488,21 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
 }
 
 /* 'r' as another integer (0: none) plus the constant '*k' */
-VR vbase (VC *V, VR r, lua_Integer *k) {
+static VR vbase (VC *V, VR r, lua_Integer *k) {
   if (ISK(r)) { *k = KINT(r); return 0; }
   if (VI(r)->op == VO_ADD && ISK(VI(r)->b)) { *k = KINT(VI(r)->b); return VI(r)->a; }
   *k = 0;
   return r;
 }
 
-VR vaddk (VC *V, VR a, lua_Integer k) {
+static VR vaddk (VC *V, VR a, lua_Integer k) {
   lua_Integer ka;
   a = vbase(V, a, &ka);
   k = intop(+, k, ka);
   return a == 0 ? vconstint(V, k) : k == 0 ? a : PURE(VO_ADD, TY_INT, a, vconstint(V, k), 0);
 }
 
-VR vintarith (VC *V, int op, VR a, VR b) {
+static VR vintarith (VC *V, int op, VR a, VR b) {
   lua_Integer ka, kb;
   VR x, y;
   if (op == VO_ADD || op == VO_SUB) {  /* constants last */
@@ -560,7 +548,7 @@ VR vsome (VC *V, VR r) {
   return vsettle(V, r, 1);
 }
 
-VR vtoflt (VC *V, VR r) {
+static VR vtoflt (VC *V, VR r) {
   if (VI(r)->ty == TY_FLT) return r;
   if (VI(r)->ty == TY_MIX) return VI(r)->a;
   if (ISK(r)) return vconstflt(V, cast_num(KINT(r)));
@@ -568,7 +556,7 @@ VR vtoflt (VC *V, VR r) {
 }
 
 /* the same, for what an integer that is no float would change */
-VR vtoexact (VC *V, VR r) {
+static VR vtoexact (VC *V, VR r) {
   int mix = VI(r)->ty == TY_MIX;
   r = vtoflt(V, r);
   if (mix && !ISK(r)) VI(r)->exact = 1;
@@ -576,7 +564,7 @@ VR vtoexact (VC *V, VR r) {
 }
 
 /* a number as an integer of the same value (a check) */
-VR vtoint (VC *V, VR r) {
+static VR vtoint (VC *V, VR r) {
   lua_Integer n;
   if (VI(r)->ty == TY_INT) return r;
   if (ISK(r)) {
@@ -607,7 +595,7 @@ VR vfloatof (VC *V, VR r, VState *q, int pc, VR *tag) {
 }
 
 /* a number of either type is a float here (a check) */
-VR vonlyflt (VC *V, VR r) {
+static VR vonlyflt (VC *V, VR r) {
   if (VI(r)->ty != TY_MIX) return r;
   PURE(VO_IS, TY_INT, VI(r)->b, vconstint(V, LUA_VNUMFLT), 0);
   return VI(r)->a;
@@ -631,14 +619,14 @@ static VR vouter (VC *V, VR r, int want) {
 }
 
 /* are both numbers? */
-int vnumbers (VC *V, VR a, VR b) {
+static int vnumbers (VC *V, VR a, VR b) {
   if (!ISNUM(a)) vwant(V, a, ISNUM(b) && VI(b)->ty == TY_INT ? TY_INT : TY_FLT);
   if (!ISNUM(b)) vwant(V, b, ISNUM(a) && VI(a)->ty == TY_INT ? TY_INT : TY_FLT);
   VDECIDED(a); VDECIDED(b);
   return ISNUM(a) && ISNUM(b);
 }
 
-VR varith (VC *V, int op, VR a, VR b) {
+static VR varith (VC *V, int op, VR a, VR b) {
   if (V->R->why) return 1;
   if (!vnumbers(V, a, b)) { V->R->why = "v:operand"; return 1; }
   a = vouter(V, a, 0);
@@ -673,5 +661,3 @@ VR varith (VC *V, int op, VR a, VR b) {
   }
   return PURE(op, TY_FLT, a, b, 0);
 }
-
-#endif

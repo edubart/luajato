@@ -650,206 +650,63 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 #define vcheckref(V,i)	vfailref(V, (i)->exit, vcheckof(V, i))
 
 
-/* ljit_v.c */
-V_FUNC void *tmemraw (TR *R, size_t n);
-V_FUNC void *tmem (TR *R, size_t n);
-V_FUNC int usesfn (TR *R, const Proto *p);
-
-
 /* ljit_v_learn.c */
-V_FUNC const TValue *frameval (TR *R, int s);
 V_FUNC void freever (struct JitState *js, TRVer *v);
 V_FUNC TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g);
-V_FUNC TRFact *vfactat (const VC *V, TRSite at);
 V_FUNC TRFact *vfact (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
-V_FUNC int vexpect (const TRFact *f, int ty);
-V_FUNC TRSite siteof (const Instruction *pc, int part);
-V_FUNC int vnolearn (const TRFact *f);
-V_FUNC int voptseen (int seen);
-V_FUNC int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt);
-V_FUNC int vtospare (VC *V, VR r, int b);
 V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
 
 
 /* ljit_v_scan.c */
-V_FUNC uint64_t vuses (Instruction i);
 V_FUNC uint64_t vsets (Instruction i);
-V_FUNC uint64_t vlocals (const VScan *S, int pc);
-V_FUNC int vleft (const Instruction *code, int pc, int e);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
-V_FUNC void vlive (const VC *V, int pc, unsigned char *on);
 
 
 /* ljit_v_ir.c */
-V_FUNC int fitsf (lua_Integer i);
-V_FUNC lua_Number knum (VC *V, VR r);
-V_FUNC int vdom (const VC *V, int a, int b);
-V_FUNC int newblock (VC *V, int idom);
-V_FUNC void vfall (VC *V, int b, int to);
-V_FUNC void vwant (VC *V, VR r, int ty);
-V_FUNC VR *vchain (VC *V, VR r);
-V_FUNC VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block);
 V_FUNC VR vconstbits (VC *V, int ty, uint64_t b);
-V_FUNC VR vkname (VC *V, const TString *key);
-V_FUNC VR vconstint (VC *V, lua_Integer i);
-V_FUNC VR vconstflt (VC *V, lua_Number x);
 V_FUNC int vtypeof (const TValue *o);
 V_FUNC int vnewtype (TRFact *f, int tag);
-V_FUNC VR vconstval (VC *V, const TValue *o);
-V_FUNC VR vphinum (VC *V, VR a, VR b, VR ta, VR tb, int blk);
-V_FUNC int vfull (VC *V, const char *why);
-V_FUNC int voptty (const VC *V, VR r);
-V_FUNC int vrange (const VC *V, VR r);
-V_FUNC int vjoin (int a, int b);
-V_FUNC VR voptof (VC *V, VR r, int ty, VR *is);
-V_FUNC VR vphiopt (VC *V, VR u, VR v, int ty, int blk);
-V_FUNC VR vsettle (VC *V, VR r, int is);
-V_FUNC VR vanyof (const VC *V, VR r);
-V_FUNC VR vunsettle (const VC *V, VR u, VR v);
-V_FUNC int vinslot (const VC *V, VR r, int s);
 V_FUNC int vnewspare (VC *V, int n);
 V_FUNC VR vread (VC *V, VState *q, int s);
 V_FUNC VR vnotany (VC *V, int s);
-V_FUNC VR vsnap (VC *V, int pc, VState *q);
 V_FUNC VR vsnapnow (VC *V);
-V_FUNC VR vempty (VC *V, int pc);
 V_FUNC VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem,
                 VR guard);
 V_FUNC VR vhere (VC *V, int b);
-V_FUNC VR vbase (VC *V, VR r, lua_Integer *k);
-V_FUNC VR vaddk (VC *V, VR a, lua_Integer k);
-V_FUNC VR vintarith (VC *V, int op, VR a, VR b);
 V_FUNC VR vsome (VC *V, VR r);
-V_FUNC VR vtoflt (VC *V, VR r);
-V_FUNC VR vtoexact (VC *V, VR r);
-V_FUNC VR vtoint (VC *V, VR r);
 V_FUNC VR vfloatof (VC *V, VR r, VState *q, int pc, VR *tag);
-V_FUNC VR vonlyflt (VC *V, VR r);
-V_FUNC int vnumbers (VC *V, VR a, VR b);
-V_FUNC VR varith (VC *V, int op, VR a, VR b);
 
 
 /* ljit_v_table.c */
-V_FUNC VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard);
-V_FUNC void vchanges (VC *V, int which, uint64_t m);
-V_FUNC VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k);
-V_FUNC void vclobber (VC *V, int mem);
-V_FUNC void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem);
-V_FUNC VPlace vitemat (VR arr, VR b, lua_Integer k, const TValue *seen);
-V_FUNC VPlace vfieldat (VR a, int off, int kind, const TValue *seen);
-V_FUNC VR vputat (VC *V, const VPlace *P, VR v, int ty, int mem);
-V_FUNC void vbarrier (VC *V, VR a, VR b, int k);
-V_FUNC int vlayout (VC *V, VR t, VR *guard);
-V_FUNC VR vmeta (VC *V, VR t, VR *guard);
-V_FUNC const TValue *vseenkey (VC *V, Table *h, const TString *key);
-V_FUNC void vexof (VC *V, VR r, const TValue *o);
-V_FUNC void vhasnt (VC *V, VR m, TMS e, VR guard);
-V_FUNC void vnometa (VC *V, VR t, TMS e);
-V_FUNC VR vreadat (VC *V, const VPlace *P, int ty);
-V_FUNC int vinduct (VC *V, VR x, VR *inv, int *sub);
-V_FUNC VR vfirst (VC *V, const VLoop *L, VR inv, int sub, lua_Integer k, int *kf);
-V_FUNC void vitemchk (VC *V, VR t, VPlace *P, int *pty);
-V_FUNC int vseveral (VC *V);
-V_FUNC VR vways (VC *V, VR r);
-V_FUNC int vseen (VC *V, VR t, lua_Integer k, TValue *o);
 V_FUNC int vistab (VC *V, VR r);
 V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn);
-V_FUNC VR vany (VC *V, VR t, VR b, VR name, int k, int ty);
-V_FUNC VR vitem (VC *V, VR t, VR i, VR v);
-V_FUNC VR vtake (VC *V, VR t, VR i);
-V_FUNC VR vinheritm (VC *V, VR m, const TString *key, VR guard);
-V_FUNC int vlookup (VC *V, const Table *h, const TValue *key, TValue *o);
-V_FUNC VR vanynamed (VC *V, VR t, const TString *key);
-V_FUNC VR vgetfield (VC *V, VR t, const TString *key);
-V_FUNC void vsetfield (VC *V, VR t, const TString *key, VR v);
 V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
-V_FUNC VR vrawnamed (VC *V, VR t, const TString *key);
-V_FUNC VR vrawany (VC *V, VR t, VR key);
-V_FUNC VR vupval (VC *V, int n, VR v);
 
 
 /* ljit_v_obj.c */
 V_FUNC uint64_t vlivemask (const VC *V, const VState *q, int pc);
 V_FUNC uint64_t vlivearound (const VC *V, const VState *q, const VFrame *F);
-V_FUNC void vheld (VC *V, const VState *q, int pc, VHeld *h);
 V_FUNC VR vobvalue (VC *V, VR r, const TString *key, lua_Integer i);
 /* the metatable of object 'r', or 0 */
 #define vobmeta(V,r)	vobvalue(V, r, VMT, 0)
-V_FUNC void vsetmeta (VC *V, VR t, VR m, int now);
 V_FUNC VR vreal (VC *V, VR r);
-V_FUNC void vrealinstate (VC *V, VState *q, VR r);
-V_FUNC int vobevent (VC *V, VR r, TMS e);
-V_FUNC int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v);
-V_FUNC int vlowobj (VC *V, int pc);
-V_FUNC int vobmeet (VC *V, VState *x, VState *y, int pc);
-V_FUNC void vobwritten (VC *V, int l, uint64_t set, VHeld *h, unsigned char *w);
-V_FUNC void vobopen (VC *V, int l, VHeld *h, unsigned char *w);
-V_FUNC int vobclose (VC *V, VLoop *L);
 V_FUNC void vsnapobs (VC *V, VState *q, int at);
-V_FUNC int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top);
-V_FUNC int vnewcode (VC *V, VR r, int d);
 
 
 /* ljit_v_lib.c */
-V_FUNC VR vstrlen (VC *V, VR s);
-V_FUNC VR vconstfn (VC *V, VR r);
-V_FUNC void vccall (VC *V, int end);
-V_FUNC int vlibcall (VC *V, int pc, int n);
-V_FUNC VR vconcat (VC *V, int a, int n);
-V_FUNC VR vstrself (VC *V, const TString *key);
-V_FUNC VR vpow (VC *V, VR x, VR y);
-V_FUNC int vrandcode (VC *V, const VIns *i, int d);
 V_FUNC int vfloats (const VC *V, VR r);
-V_FUNC int vargcode (VC *V, const VIns *i, int at);
-V_FUNC int vfastcode (VC *V, VR r, int d);
-V_FUNC int vlibcode (VC *V, VR r, int d);
 
 
 /* ljit_v_call.c */
-V_FUNC int vknown (const VC *V, int pc);
-V_FUNC int vthread (VC *V, int pc);
-V_FUNC VR vmethod (VC *V, VR t, const TString *key);
-V_FUNC Item *vleads (VC *V, const VIns *i);
-V_FUNC int viserror (const VC *V, int pc);
-V_FUNC int vneverread (const VC *V, int pc);
-V_FUNC int vdirect (VC *V, int pc, const Proto **q);
 V_FUNC int vtop (VC *V, int to);
-V_FUNC VR vgetextra (VC *V, VR key, int c);
-V_FUNC VR vselect (VC *V, int pc);
-V_FUNC int vvarargs (VC *V, Instruction i);
-V_FUNC void vnoway (VC *V);
-V_FUNC int vcall (VC *V, int pc);
 V_FUNC VR vevent (VC *V, VR x, TMS e);
 V_FUNC int vlacks (VC *V, VR t, const TString *key, VR guard);
-V_FUNC int vnoevent (VC *V, VR x, TMS e);
-V_FUNC int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res);
-V_FUNC VR vbinevent (VC *V, VR x, VR y, TMS e);
-V_FUNC int vopcall (VC *V, int pc);
-V_FUNC VR vindexer (VC *V, VR t, const TString *key, VR v);
-V_FUNC int vreturn (VC *V, int pc);
-V_FUNC int vpush (VC *V, int f, int open);
-V_FUNC int vroom (VC *V, int depth, int sn);
 
 
 /* ljit_v_loop.c */
 V_FUNC VPend *vpend (VC *V, int frame, int pc, int cold);
-V_FUNC int varrive (VC *V, int pc);
-V_FUNC void vremember (VC *V, VLoop *L);
-V_FUNC int vopen (VC *V, int head, int a, int run);
-V_FUNC void vcut (VC *V, int l);
-V_FUNC int vforprep (VC *V, int pc);
-V_FUNC int vipairs (VC *V, int pc);
-V_FUNC int vinlist (VC *V, int a, int nvars);
-V_FUNC int vreopen (VC *V, int l);
-V_FUNC int vback (VC *V, int pc, int head, int last, int a, int run);
-V_FUNC int vturn (VC *V, int pc);
 V_FUNC VR vspare (VC *V, int k, const TValue *o);
-V_FUNC int vnextturn (VC *V, int pc, int a, int first);
-V_FUNC int vlistturn (VC *V, int pc, int a, int first);
-V_FUNC int vpairs (VC *V, int a, int b);
-V_FUNC int vinpairs (VC *V, int a);
-V_FUNC int vrefused (VC *V, int pc, int *isnew);
 
 
 /* ljit_v_lower.c */
@@ -875,8 +732,6 @@ V_FUNC int vbuild (VC *V);
 
 
 /* ljit_v_regs.c */
-V_FUNC int voperands (const VC *V, VR r, VR *o);
-V_FUNC VR vexitof (const VIns *i);
 V_FUNC int vneeds (VC *V);
 V_FUNC int vregs (VC *V);
 
@@ -914,7 +769,6 @@ V_FUNC uint32_t nodenc (const Table *t, const TValue *v);
 V_FUNC const TValue *nodeof (const Table *t, const void *k, uint32_t *nc);
 V_FUNC void bakenode (Item *t, int k, uint32_t nc);
 V_FUNC uint64_t seenat (TR *R);
-V_FUNC Ref *holeref (Item *item, int h);
 V_FUNC unsigned char *finish (TR *R);
 
 
