@@ -1,15 +1,16 @@
 -- fuzzgen_vlib.lua SEED: loops with calls of library functions in the value compiler
 -- (ljit_v_lib.c, luaJ_f_call): find, match, gsub, concat, tonumber, insert, remove,
--- several bytes, max and min; results that are nil on some ways, patterns, items and
+-- several bytes, max and min, raw functions, next, modf, move; results that are nil on some ways, patterns, items and
 -- tables that change their kind between the runs, errors
 local seed, R, pick, w, finish, chance, percent = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 w [[
 local W = {"abbc", "acd", "0x12", "bbb", "", "key = 42", " 7 ", "1e2", "- - -", ("no x "):rep(9), "12.5", "a.b"}
 local function str (n) local t = {} for i = 1, n do t[i] = "s" .. i % 7 end return t end
 local function mix (n) local t = {} for i = 1, n do t[i] = i % 3 == 0 and i * 0.5 or i end return t end
-local function all (t) local r = {} for i = 1, #t do r[i] = type(t[i]) == "table" and "T" or tostring(t[i]) end return table.concat(r, " ") end
+local function all (t) local r = {} for i = 1, #t do r[i] = type(t[i]) == "table" and "T" or tostring(t[i]) end return table.concat(r, " ") .. tostring(t.k) end
 local function word (s, p) return s:match(p) end
 local function at (s, p) return s:find(p, 1, true) end
+local O = {__tostring = function (o) return 'o' .. (o[1] or '') end}
 local function add (t, v) table.insert(t, v) return #t end
 local function top (t) return table.remove(t) end
 ]]
@@ -21,6 +22,7 @@ local function gen (f)
   local function N () return pick{I(), I(), "x1", "x2", "0.5", "3"} end
   local function V () return pick{N(), S()} end
   local function T () return pick{"A", "B", "A"} end
+  local function X () return pick{V(), "A[i % 9]", "B[1]", "nil", "i % 3 == 0", "A.k", "setmetatable({}, O)", "setmetatable({i}, O)"} end
   local function p () return pick(PAT) end
   local function lib ()
     local s = S()
@@ -47,6 +49,18 @@ local function gen (f)
       ("s%d = table.concat(%s, %s, 1, #%s < 5 and #%s or 5)"):format(R(3), "A", pick{"','", "''", "s1:sub(1, 1)"}, "A", "A"),
       ("c = c + #table.concat(%s)"):format(T()), ("c = c + (at(%s, %s) or 0)"):format(s, pick{"'b'", "s2"}),
       ("s%d = tostring(%s)"):format(R(3), N()), ("s%d = %s .. %s"):format(R(3), I(), pick{"','", "s1:sub(1, 9)"}),
+      ("c = (c + #tostring(%s) + #('%%s|%%4s'):format(%s, %s)) %% 1e6"):format(X(), X(), V()),
+      ("c = c + (tonumber(%s) and 2 or 1) + (tonumber(%s, 16) or 5) %% 97"):format(X(), S()),
+      ("s%d = ('%s'):format(%s)"):format(R(3), pick{"%q", "%5.2s", "%5.1s|", "<%s>", "%-7s"}, V()),
+      ("local a, b = math.modf(%s) x%d = b n%d = math.tointeger(a) or 1"):format(N(), R(2), R(2)),
+      ("rawset(%s, %s, %s)"):format(T(), pick{I(), I(), "#A + 1", "'k'", "s1", "x1", "#B"}, X()),
+      ("local v = rawget(%s, %s) if v then c = c + #tostring(v) end"):format(T(), pick{I(), N(), S(), "'k'", "#A"}),
+      ("c = c + rawlen(%s) + #%s"):format(T(), T()),
+      ("local k, v = next(%s, %s) c = c + (k or 7) + #tostring(v)"):format(pick{"L", "L", "L", "A"}, pick{"i % 4 + 1", "nil", "#L", "1"}),
+      ("if #s1 + #s2 + #s3 > 99 then s1, s2, s3 = 'x', 'b1', '5' end local t = %s table.insert(t, %s, %s)"):format(T(), pick{"1", "1", "#t + 1", "i % (#t + 1) + 1"}, V()),
+      ("local t = %s local v = table.remove(t, %s) %s"):format(T(), pick{"1", "1", "#t", "#t // 2 + 1", "i % (#t + 1) + 1"}, pick{"", "c = c + #tostring(v)", "s1 = tostring(v)"}),
+      ("table.move(%s, %s, %s, %s)"):format(T(), pick{"1", "2", "i & 3"}, pick{"3", "#B & 15", "#A & 15"}, pick{"1", "2", "3"}),
+      ("%s = table.move(%s, %s, %s, 1, {})"):format(T(), T(), pick{"1", "1", "2"}, pick{"#A", "#B", "3"}),
     }
   end
   local block
@@ -66,6 +80,7 @@ local function gen (f)
   end
   function block (n) for _ = 1, R(n) do stat() end end
   w("function f" .. f .. " (A, B, P, Q, n)")
+  w("local L = {5, 6.5, 7, '8'}")
   w("local C, c, j, n1, n2, x1, x2 = {}, 0, " .. R(3) .. ", 1, -3, 0.5, " .. pick{"2", "2.25", "1/0"})
   w("local s1, s2, s3 = 'abc', '12', " .. pick{"''", "'bb b'", "W[10]"})
   w "for i = 1, n do"
@@ -80,7 +95,7 @@ for f = 1, 3 do
   w(("do local A, B, P, Q = %s, %s, %s, '%%0-' for turn = 1, %d do"):format(pick{"str(9)", "mix(9)", "{}"},
      pick{"str(4)", "mix(4)", "{}"}, pick{"'%d'", "'b'", "'(b)(c)'", "'.-'"}, R(4, 9)))
   if percent(40) then w("if turn == " .. R(3, 6) .. " then " .. pick{"P = '('", "P = '()'", "Q = '%2'", "Q = {b = 'B', a = false}",
-    "A = setmetatable({5, 6, 7}, {__index = function (_, k) return k < 9 and k or nil end})", "B = str(3)", "A = mix(3)", "W[3] = 5", "A[2] = {}",
+    "A = setmetatable({5, 6, 7}, {__index = function (_, k) return k < 9 and k or nil end})", "B = str(3)", "A = mix(3)", "W[3] = 5", "A[2] = setmetatable({}, {__tostring = function () return 'obj' end})",
     "Q = function (x) if x == 'b' then return 'BB' end end", "string.match = string.find", "table.insert = function (t, v) t[1] = v end"} .. " end") end
   w(("print(turn, pcall(f%d, A, B, P, Q, %d)) print(pcall(all, A)) print(pcall(all, B)) end end"):format(f, R(20, 120)))
 end

@@ -14,9 +14,9 @@
 local calls = {
   t2_fcall1 = "keeps", t2_fmodp = "keeps", t2_vcall2 = "keeps",
   t2_vcallf = "keeps", t2_vcallm = "keeps", tm_grow = "keeps",
-  tm_vbaru = "keeps", tm_vfast = "keeps", tm_vgetw = "keeps",
+  tm_vbaru = "keeps", tm_vfast = "keeps", tm_vgetw = "keeps", tm_vgetwr = "keeps",
   tm_vset = "keeps", tm_vsets = "keeps", tm_vsetv = "keeps",
-  tm_vsetw = "keeps",
+  tm_vsetw = "keeps", tm_vsetwr = "keeps",
   tm_lid = "gives", tm_newt = "gives", tm_vlen = "gives", tm_vnextk = "gives", tm_vnode = "gives",
   tm_vanyeq = "gives",
   tm_vrunm = "gives", tm_vrunme = "gives", tm_vstreq = "gives", tm_vstrfn = "gives", tm_vstrtab = "gives", tm_vsub = "gives",

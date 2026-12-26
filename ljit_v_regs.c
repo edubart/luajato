@@ -252,10 +252,10 @@ static void vplaces (VC *V) {
   for (l = 1; l <= V->nloops; l++) {
     V->loops[l].slow = 0; V->loops[V->loops[l].outer].slow = 1;
   }
-  for (l = 0; l < 4; l++) {
-    static const unsigned char ops[] = {VO_FAST, VO_GET, VO_SET, VO_LIB};
+  for (l = 0; l < 6; l++) {
+    static const unsigned char ops[] = {VO_FAST, VO_GET, VO_SET, VO_CHANGE, VO_NEXTK, VO_LIB};
     for (r = V->chain[ops[l]]; r; r = VI(r)->prev)
-      if (l < 3 || VI(r)->k == VL_EQ || VI(r)->k == VL_LESS)
+      if (l < 5 || VI(r)->k == VL_EQ || VI(r)->k == VL_LESS)
         V->loops[V->blocks[VI(r)->block].loop].slow = 1;
   }
 }

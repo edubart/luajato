@@ -71,10 +71,11 @@ typedef struct VLib {
   const char *name;
   const char *args;  /* their types.  i, f, s, t: integer, float, string, table; n: any
                         number; k: one whose type is known (all are made floats, if the
-                        first one is one of these); #: a number or a string; ?: or a
-                        boolean; .: anything; o: also a table that is not made yet; w:
-                        also a value of which only a tag is known, at run time; +: more
-                        like the one before it */
+                        first one is one of these); #: a number or a string; *: any
+                        value but an object, as it is, or one of which only a tag is known, at
+                        run time; .: anything; o: also a table that is not made yet; w: also
+                        one of which only a tag is known; +: more like the one before it.
+                        (How argument j is read is said by the first row of a name) */
   unsigned char code, res;  /* C_*; type of the result */
   const char *st;
   FltFn f;
@@ -103,7 +104,8 @@ typedef struct VLib {
 
 static MakeFn vsame, vfloor, vdeg, vrad, vrem, vextreme, vmathtype, vrandom, vlenof, vonebyte,
   vtointeger, vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
-  vsetmetatable, vfieldof, vunpack, vinsert, vremove;
+  vsetmetatable, vfieldof, vunpack, vinsert, vremove, vmodf, vtonumber, vnonumber, vsizeof,
+  vrawset, vchange, vnextof, vformat;
 
 static const VLib vlib[] = {
   [VL_MOD] =    {0, "", "ff", OP_(C_MOD, TY_FLT, "t2_vcallm_5", luaJ_h_nummod)},
@@ -155,6 +157,8 @@ static const VLib vlib[] = {
   {'m', "atan", "nn",        CALL2(atan2)},
   {'m', "fmod", "ii",        OP_(C_REM, TY_INT, "t2_irem", 0), MAKE(vrem)},
   {'m', "fmod", "kk",        OP_(C_CALL, TY_FLT, "t2_vcallf_5", ffmod)},
+  {'m', "modf", "i",         MAKE(vmodf)},
+  {'m', "modf", "f",         ROUND("t2_ftrunc"), MAKE(vmodf)},
   {'m', "type", "w",         MAKESTR(vmathtype)},
   {'r', "", "",              MAKE(vrandom)},
   {'r', "", "i",             MAKE(vrandom)},
@@ -173,8 +177,9 @@ static const VLib vlib[] = {
   {'s', "reverse", "s",      NEWSTR(0)},
   {'s', "lower", "s",        NEWSTR(0)},
   {'s', "upper", "s",        NEWSTR(0)},
+  {'s', "format", "s*+",     .gives = "s", MAKE(vformat)},
+  {'s', "format", "s.+",     RESULTS("s", 0)},
   {'s', "format", "s",       NEWSTR(0)},
-  {'s', "format", "s#+",     NEWSTR(0)},
   {'s', "find", "s.+",       RESULTS("?iis", 0)},
   {'s', "match", "s.+",      RESULTS("?s", 0)},
   {'s', "gsub", "s.+",       RESULTS("si", 0)},
@@ -185,18 +190,26 @@ static const VLib vlib[] = {
   {'t', "unpack", "ti",      MAKE(vunpack)},
   {'t', "unpack", "tii",     MAKE(vunpack)},
   {'t', "insert", "t.",      MAKE(vinsert)},
+  {'t', "insert", "ti.",     MAKE(vchange)},
   {'t', "remove", "t",       MAKE(vremove)},
+  {'t', "remove", "ti",      MAKE(vchange)},
+  {'t', "move", "tiii",      MAKE(vchange)},
+  {'t', "move", "tiiit",     MAKE(vchange)},
 
-  {'b', "tonumber", "n",     MAKE(vsame)},
-  {'b', "tonumber", "s",     RESULTS("?n", luaJ_f_tonumber)},
-  {'b', "tostring", "?",     MAKESTR(vtostring)},
+  {'b', "tonumber", "*",     .gives = "?n", .f = (FltFn)luaJ_f_tonumber, MAKE(vtonumber)},
+  {'b', "tonumber", ".",     MAKE(vnonumber)},
+  {'b', "tonumber", "si",    RESULTS("?i", 0)},
+  {'b', "tostring", "*",     MAKESTR(vtostring)},
+  {'b', "next", "t*",        MAKE(vnextof)},
   {'b', "next", "t",         RESULTS("?..", luaJ_f_next)},
   {'b', "type", "w",         MAKESTR(vtype)},
   {'b', "assert", ".+",      MAKE(vassert)},
   {'b', "rawlen", "s",       MAKE(vlenof)},
   {'b', "getmetatable", "w", MAKE(vgetmeta)},
   {'b', "setmetatable", "oo", MAKE(vsetmetatable)},
-  {'b', "rawget", "ts",      MAKE(vfieldof)},
+  {'b', "rawlen", "t",       MAKE(vsizeof)},
+  {'b', "rawget", "t.",      MAKE(vfieldof)},
+  {'b', "rawset", "t..",     MAKE(vrawset)},
 };
 
 #define NVLIB	((int)(sizeof(vlib) / sizeof(vlib[0])))
@@ -217,8 +230,8 @@ static int visarg (const VC *V, VR r, char t) {
     case 't': return ty == TY_TAB;
     case 'n': return ISNUM(r);
     case 'k': return known;
-    case '#': return known || ty == TY_STR;
-    case '?': return known || ty == TY_STR || ty == TY_BOOL;
+    case '#': return ISNUM(r) || ty == TY_STR;
+    case '*': return ISNUM(r) || ty == TY_STR || ty == TY_BOOL || VMAYNIL(r);
     default: return 1;
   }
 }
@@ -232,6 +245,13 @@ static int vlibfits (const VC *V, int k, const VR *arg, int n) {
     if (t[1] != '+') t++;
   }
   return *t == '\0' || (t[1] == '+' && n > t - vlib[k].args);
+}
+
+/* the letter for argument 'j' in row 'k' */
+static char vletter (int k, int j) {
+  const char *t = vlib[k].args;
+  for (; j > 0 && t[0] != '\0' && t[1] != '+'; j--) t++;
+  return *t;
 }
 
 /* the first row of this name that takes them (n < 0: any row), or 0 */
@@ -264,6 +284,23 @@ static VR voperation (VC *V, const VLibCall *c) {
   return x;
 }
 
+/* the results of the call go to 'n' slots, where all are wanted */
+static int vallopen (VC *V, const VLibCall *c, int n) {
+  if (c->to + n == 0 && !luaJ_mutated("t2.val.noneopen"))
+    return fail(V->R, "v:list");  /* ('open' 0: none are open) */
+  V->st.open = (VR)(c->to + n);
+  return vtop(V, c->to + n);
+}
+
+/* the 'n' results of a call */
+static VR vresult (VC *V, const VLibCall *c, const VR *r, int n) {
+  int want = c->want < 0 ? n : c->want, j;
+  if (V->R->why || (c->want < 0 && !vallopen(V, c, want))) return 0;
+  for (j = 0; j < want; j++)
+    V->st.s[c->to + j] = j < n ? r[j] : vconstbits(V, TY_NIL, 0);
+  return 0;
+}
+
 static VR vsame (VC *V, const VLibCall *c) { UNUSED(V); return c->arg[0]; }
 
 static VR vdeg (VC *V, const VLibCall *c) {
@@ -271,6 +308,17 @@ static VR vdeg (VC *V, const VLibCall *c) {
 }
 static VR vrad (VC *V, const VLibCall *c) {
   return varith(V, VO_MUL, vtoflt(V, c->arg[0]), vconstflt(V, MATH_PI / 180.0));
+}
+
+/* math.modf: the integer part, and the rest as a float */
+static VR vmodf (VC *V, const VLibCall *c) {
+  VR x = c->arg[0], r[2];
+  r[0] = x; r[1] = vconstflt(V, 0);
+  if (VISFLT(x)) {  /* (the rest of -0.0 is 0.0) */
+    r[0] = voperation(V, c);
+    r[1] = varith(V, VO_ADD, varith(V, VO_SUB, x, vtoflt(V, r[0])), r[1]);
+  }
+  return vresult(V, c, r, 2);
 }
 
 static VR vrem (VC *V, const VLibCall *c) {
@@ -432,14 +480,6 @@ static VR vonebyte (VC *V, const VLibCall *c) {
   return vbyteopt(V, c, c->n > 1 ? c->arg[1] : vconstint(V, 1));
 }
 
-/* the results of the call go to 'n' slots, where all are wanted */
-static int vallopen (VC *V, const VLibCall *c, int n) {
-  if (c->to + n == 0 && !luaJ_mutated("t2.val.noneopen"))
-    return fail(V->R, "v:list");  /* ('open' 0: none are open) */
-  V->st.open = (VR)(c->to + n);
-  return vtop(V, c->to + n);
-}
-
 /* s:byte(i, i + some) */
 static VR vbytes (VC *V, const VLibCall *c) {
   lua_Integer x, y;
@@ -460,9 +500,11 @@ static VR vcharof (VC *V, const VLibCall *c) {
 }
 
 /* a string by row 'k' of 'n' values */
-static VR vfaststr (VC *V, int k, const VR *arg, int n) {
+static VR vfaststr (VC *V, int k, const VR *args, int n) {
   int j = (n - 1) / 3 * 3, i;
-  VR a = arg[j], b = j + 1 < n ? arg[j + 1] : 0, c = j + 2 < n ? arg[j + 2] : 0, r;
+  VR arg[10] = {0}, a, b, c, r;
+  for (i = 0; i < n; i++) arg[i] = VPAIR(args[i]) ? vways(V, args[i]) : args[i];
+  a = arg[j]; b = arg[j + 1]; c = arg[j + 2];
   if (n > V->nargs) V->nargs = n;
   k |= n << 8;
   if (n <= 3) {
@@ -496,7 +538,6 @@ static VR vconcat (VC *V, int a, int n) {
   if (n > 8) { V->R->why = "v:arguments"; return 1; }
   for (j = 0; j < n; j++) { arg[j] = RD(a + j); VDECIDED(arg[j]); }
   if (V->R->why) return 1;
-  for (j = 0; j < n; j++) arg[j] = vonlyflt(V, arg[j]);
   if (!vlibfits(V, VL_JOIN, arg, n)) { V->R->why = "v:concat"; return 1; }
   return vfaststr(V, VL_JOIN, arg, n);
 }
@@ -530,13 +571,37 @@ static VR vtostring (VC *V, const VLibCall *c) {
   VR x = c->arg[0], m;
   int isbool = (VI(x)->ty == TY_BOOL), id = 0;
   Table *mt = G(V->R->L)->mt[isbool ? LUA_TBOOLEAN : LUA_TSTRING];
-  if (ISNUM(x) || (isbool ? mt != NULL : mt == NULL || (id = luaJ_givelid(V->R->L, mt)) == 0 ||
-       luaJ_lidlacks(V->R->L, mt, luaJ_name(V->R->L, NM_TOSTRING)) != id))
+  if (isbool ? mt != NULL : VI(x)->ty != TY_STR || mt == NULL || (id = luaJ_givelid(V->R->L, mt)) == 0 ||
+       luaJ_lidlacks(V->R->L, mt, luaJ_name(V->R->L, NM_TOSTRING)) != id)
     return vnewstr(V, c);  /* (it may be there with nil: another value is no other layout) */
   m = vmetaof(V, isbool ? LUA_TBOOLEAN : LUA_TSTRING);
   if (isbool) return vnameat(V, NM_FALSE, PURE(VO_NEG, TY_INT, x, 0, 0));
   WORLD(VO_LID, 0, m, 0, id);
   return x;
+}
+
+/* tonumber of what is no number, and of what may be one */
+static VR vnonumber (VC *V, const VLibCall *c) {
+  UNUSED(c);
+  return vconstbits(V, TY_NIL, 0);
+}
+static VR vtonumber (VC *V, const VLibCall *c) {
+  VR x = c->arg[0];
+  int ty = VI(x)->ty;
+  if (ty == TY_STR || ty == TY_WAYS) return vresults(V, c);
+  return ISNUM(x) || (ty == TY_OPT && VI(VI(x)->a)->ty != TY_TAB) ? x : vnonumber(V, c);
+}
+
+/* string.format: by the library where 'f_format' knows no such conversion (%q, %c) */
+static VR vformat (VC *V, const VLibCall *c) {
+  VR f = c->arg[0];
+  const char *s = ISK(f) ? getstr((TString *)V->example[f]) : "";
+  while ((s = strchr(s, '%')) != NULL) {
+    s += 1 + strspn(s + 1, "-0123456789.");
+    if (*s == '\0' || strchr("%sdxfg", *s) == NULL) return vresults(V, c);
+    s++;
+  }
+  return vnewstr(V, c);
 }
 
 static VR vtype (VC *V, const VLibCall *c) {
@@ -594,6 +659,8 @@ static int vcallrow (const VC *V, const VLibCall *c) {
     int ty = VI(a[j])->ty;
     if (ty != TY_STR && (ISPTR(ty) || ty > TY_NIL)) return VL_CALL;
   }
+  if (vlib[c->k].lib == 'b')  /* (tonumber: a base out of range is an error) */
+    return ISK(a[1]) && KINT(a[1]) >= 2 && KINT(a[1]) <= 36 ? VL_SURE : VL_CALLS;
   if (!isfind) return VL_CALLS;
   if (c->n < 2 || c->n > 3 || !ISK(a[1]) || VI(a[1])->ty != TY_STR ||
       luaJ_istext((TString *)V->example[a[1]])) return VL_FINDS;
@@ -750,15 +817,20 @@ static VR vsetmetatable (VC *V, const VLibCall *c) {
   return (VR)fail(V->R, "v:metatable");
 }
 
-/* rawget(t, "name"), where the layout of 't' tells whether the field is there.  (An
-   operator's metamethod that calls it could not be compiled in place otherwise.)  Or once that
-   failed: wherever it is, a value of any type */
+/* rawget(t, key): an item; or a name, where the layout of 't' tells whether the field is there.
+   (An operator's metamethod that calls it could not be compiled in place otherwise.)  Or once
+   that failed, and with other keys: wherever it is, a value of any type */
 static VR vfieldof (VC *V, const VLibCall *c) {
   VR t = c->arg[0], key = c->arg[1], guard = 0;
   Table *h = vtable(V, t);
   const TString *s = (const TString *)V->example[key];
-  if (h && ISK(key) && strisshr(s) && vfact(V, VF->code + V->pc) == NULL &&
-      vlayout(V, t, &guard)) {
+  int first = (vfact(V, VF->code + V->pc) == NULL);
+  TValue item;
+  if (first && VI(key)->ty == TY_INT && vseen(V, t, 1, &item)) {  /* a list */
+    V->raw = 1; key = vitem(V, t, key, 0); V->raw = 0;
+    return key;
+  }
+  if (first && h && ISK(key) && VI(key)->ty == TY_STR && strisshr(s) && vlayout(V, t, &guard)) {
     const TValue *o = vseenkey(V, h, s);
     if (V->R->why == NULL && isabstkey(o)) return vconstbits(V, TY_NIL, 0);
     if (V->R->why == NULL && !ttisnil(o))
@@ -827,12 +899,35 @@ static VR vunpack (VC *V, const VLibCall *c) {
       if (!luaJ_mutated("t2.val.unpackmax")) PURE(VO_GE, 0, vconstint(V, 200), v, 0);
     }                                                    /* (more may be an error) */
   }
-  if (want < 0) want = (int)n;
-  for (j = 0; j < want; j++)
-    r[j] = j < n ? vitem(V, t, vaddk(V, i, j), 0) : vconstbits(V, TY_NIL, 0);
-  if (V->R->why || (c->want < 0 && !vallopen(V, c, want))) return 0;
-  memcpy(&V->st.s[c->to], r, (size_t)want * sizeof(VR));
-  return 0;
+  for (j = 0; j < n; j++)
+    r[j] = want < 0 || j < want ? vitem(V, t, vaddk(V, i, j), 0) : 0;
+  return vresult(V, c, r, (int)n);
+}
+
+static VR vsizeof (VC *V, const VLibCall *c) {
+  return vemit(V, VO_LEN, TY_INT, c->arg[0], 0, 0, 0, VK_TAGS, 0);
+}
+
+/* rawset(t, k, v) */
+static VR vrawset (VC *V, const VLibCall *c) {
+  VR t = c->arg[0], k = c->arg[1];
+  if (VI(k)->ty == TY_INT && vfact(V, VF->code + V->pc) == NULL) {
+    V->raw = 1; (void)vitem(V, t, k, c->arg[2]); V->raw = 0;
+  }
+  else vsetany(V, t, 0, vways(V, k), VRAW, c->arg[2]);
+  return t;
+}
+
+/* next(t, k), of any types */
+static VR vnextof (VC *V, const VLibCall *c) {
+  TValue o[2];
+  VR r[2];
+  int k, ty[2];
+  if (c->want < 0) return (VR)fail(V->R, "v:arguments");  /* (one or two) */
+  if (!ventries(V, c->arg[0], ty, o) ||
+      vnextkey(V, c->arg[0], vways(V, c->arg[1]), &k) == 0) return 0;
+  r[0] = vspare(V, k, &o[0]); r[1] = vspare(V, k + 1, &o[1]);
+  return vresult(V, c, r, 2);
 }
 
 /* table.insert(t, v) */
@@ -851,6 +946,31 @@ static VR vremove (VC *V, const VLibCall *c) {
   return vtake(V, t, vemit(V, VO_LEN, TY_INT, t, 0, 0, 0, VK_TAGS, 0));
 }
 
+/* what changes a list, by its function of ljit_r_lib.c: table.insert and table.remove with a
+   position (this gives one value), and table.move (this gives a table that it got) */
+static VR vchange (VC *V, const VLibCall *c) {
+  char how = vlib[c->k].name[0];
+  VR a[6] = {0}, sn;
+  int j, n = c->n, k = 0;
+  if ((how == 'i' && c->want != 0) || c->want < 0) return (VR)fail(V->R, "v:arguments");
+  for (j = 0; j < n; j++) a[j] = VPAIR(c->arg[j]) ? vways(V, c->arg[j]) : c->arg[j];
+  if (how == 'r' && c->want > 0 && (k = vnewspare(V, 1)) == 0) return 0;
+  if (V->nargs < n + 2) V->nargs = n + 2;
+  sn = vsnapnow(V);
+  j = (n - 1) / 3 * 3;
+  if (j > 0) append(V, VO_ARG, 0, a[0], a[1], a[2], 0, V->st.block);
+  vwrite(V, VO_CHANGE, 0, a[j], a[j + 1], a[j + 2], 0, c->k | n << 8, VK_ARR);
+  VI(V->st.v[VK_ARR])->exit = sn;
+  vitemsset(V, 0);
+  if (k) {
+    TValue o;
+    VI(append(V, VO_COPY, 0, 0, 0, 0, VSPARE | k, V->st.block))->d = (VR)(VSPARE | n);
+    if (!vseen(V, a[0], 1, &o)) setnilvalue(&o);
+    return vspare(V, k, &o);
+  }
+  return how == 'm' && n == 5 ? a[4] : a[0];
+}
+
 /* }====================================================== */
 
 
@@ -863,13 +983,9 @@ static VR vremove (VC *V, const VLibCall *c) {
 /* assert: all of its arguments, of which the first one must be true */
 static VR vassert (VC *V, const VLibCall *c) {
   VR x = c->arg[0];
-  int want = c->want < 0 ? c->n : c->want, j;
   if (VI(x)->ty == TY_NIL) return (VR)fail(V->R, "v:assert");
   if (VI(x)->ty == TY_BOOL) PURE(VO_IS, 0, x, vkbool(V, 1), 0);
-  if (c->want < 0 && !vallopen(V, c, want)) return 0;
-  for (j = 0; j < want; j++)
-    V->st.s[c->to + j] = j < c->n ? c->arg[j] : vconstbits(V, TY_NIL, 0);
-  return 0;
+  return vresult(V, c, c->arg, c->n);
 }
 
 /* the C function 'r' as the constant that it is now (a check) */
@@ -891,15 +1007,15 @@ static void vccall (VC *V, int end) {
 
 /* arguments of types that no row has: numbers of either type are floats, or for a function
    of strings integers.  One of 'math' takes the float for the integer, too: returns the tag */
-static VR vconvert (VC *V, char lib, const char *name, VLibCall *c) {
-  int j, toint = (lib == 's' && strcmp(name, "format") != 0);
+static VR vconvert (VC *V, char lib, VLibCall *c) {
+  int j;
   if (lib == 'm' && c->n == 1 && VI(c->arg[0])->ty == TY_MIX) {
     VR tag = VI(c->arg[0])->b;
     c->arg[0] = vtoexact(V, c->arg[0]);
     return tag;
   }
   for (j = 0; j < c->n; j++)
-    c->arg[j] = toint && ISNUM(c->arg[j]) ? vtoint(V, c->arg[j]) : vonlyflt(V, c->arg[j]);
+    c->arg[j] = lib == 's' && ISNUM(c->arg[j]) ? vtoint(V, c->arg[j]) : vonlyflt(V, c->arg[j]);
   return 0;
 }
 
@@ -922,15 +1038,17 @@ static int vlibcall (VC *V, int pc, int n) {
     return fail(R, "v:function");
   if (GET_OPCODE(i) == OP_TFORCALL || n < 0 || n > 8) return fail(R, "v:arguments");
   if ((k = vrow(V, lib, name, NULL, -1)) == 0) return fail(R, "v:library function");
+  if (vunseen(V, pc)) return fail(R, "v:call not seen");
   for (j = 0; j < n; j++) {
-    char t = vlib[k].args[0];
-    if (t == 'w' && VI(c.arg[j] = RDANY(a + 1 + j))->ty == TY_WAYS) continue;
-    c.arg[j] = RD(a + 1 + j); VDECIDED(c.arg[j]);
+    char t = vletter(k, j);
+    if (t == '*' || t == 'w') c.arg[j] = RDANY(a + 1 + j);
+    if (t != '*' && (t != 'w' || VI(c.arg[j])->ty != TY_WAYS)) c.arg[j] = RD(a + 1 + j);
+    VDECIDED(c.arg[j]);
     if (VISOBJ(c.arg[j]) && t != 'w' && t != 'o') c.arg[j] = vreal(V, c.arg[j]);
   }
   if (R->why) return 0;
   if ((c.k = vrow(V, lib, name, c.arg, n)) == 0) {
-    tag = vconvert(V, lib, name, &c);
+    tag = vconvert(V, lib, &c);
     if ((c.k = vrow(V, lib, name, c.arg, n)) == 0) return fail(R, "v:library function");
   }
   vccall(V, a + 1 + n);

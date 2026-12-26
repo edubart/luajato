@@ -99,6 +99,7 @@ OP(ATIS,    V_VAL | V_CHK,  U_AB)   /* 1, or 0 if a, which is a VO_FIND in table
                                        that it has type k otherwise) */
 OP(FAST,    V_VAL | V_CHK,  U_ABC)  /* function k & 255 of 'vlib', of k >> 8 & 255 values,
                                        a, b and c the last ones (a check, too) */
+OP(CHANGE,  V_RAND | V_EXIT, U_ABC)  /* the same for one that changes items */
 OP(ARG,     V_PUT,          U_ABC)  /* a, b and c are values k and on for the next
                                        VO_FAST */
 OP(RUN,     V_VAL | V_CHK,  U_AB,   "tm_vrun%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)

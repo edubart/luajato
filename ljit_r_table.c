@@ -533,8 +533,8 @@ static int hasdead (const Table *t, const TValue *key) {
 ** key goes into a free node, or where 'newfield' puts it.
 ** 'hres': HNOTFOUND if 't' is known to have no node for the key, else HOK
 */
-static int newitem (lua_State *L, Table *t, const TValue *key, const TValue *v,
-                    int hres) {
+__attribute__((noinline)) static int newitem (lua_State *L, Table *t,
+    const TValue *key, const TValue *v, int hres) {
   int name = ttisshrstring(key), small = (t->lsizenode <= 2), room = 0;
   if (ttisnil(key) || ttisfloat(key) ||
       isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
@@ -616,7 +616,7 @@ int luaJ_setitem (lua_State *L, Table *t, lua_Integer key, const TValue *v) {
   return 1;
 }
 
-/* the same for a key that is an object.  ('luaH_set' tells of a WATCHED table) */
+/* the same for a key that is no integer.  ('luaH_set' tells of a WATCHED table) */
 static int setobject (lua_State *L, Table *t, const TValue *key, const TValue *v) {
   TValue o;
   if (tagisempty(luaH_get(t, key, &o))) return newitem(L, t, key, v, HOK);
@@ -637,16 +637,22 @@ int luaJ_setkey (lua_State *L, Table *t, GCObject *key, const TValue *v, TValue 
   luaC_barrierback(L, obj2gco(t), v);
   return 1;
 }
-/* the same with keys of any type, and v = t[key]; or 0: tier 1 does it */
-int luaJ_setany (lua_State *L, Table *t, const TValue *key, const TValue *v) {
+/* the same with keys of any type, and v = t[key]; or 0: tier 1 does it.  'raw': as if 't'
+   had no metatable (nothing here looks at it for more than its events) */
+int luaJ_setany (lua_State *L, Table *t, const TValue *key, const TValue *v, int raw) {
+  Table *mt = t->metatable;
   lua_Integer i;
-  if (iscollectable(key)) return setobject(L, t, key, v);
-  return luaV_tointegerns(key, &i, F2Ieq) && ttisnumber(key) && luaJ_setitem(L, t, i, v);
+  int done;
+  if (raw) t->metatable = NULL;
+  if (ttisnumber(key) && luaV_tointegerns(key, &i, F2Ieq)) done = luaJ_setitem(L, t, i, v);
+  else done = setobject(L, t, key, v);
+  t->metatable = mt;
+  return done;
 }
-int luaJ_getany (Table *t, const TValue *key, TValue *v) {
+int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
   if (!tagisempty(luaH_get(t, key, v))) return 1;
   setnilvalue(v);
-  return t->metatable == NULL || luaJ_mutated("t2.val.getanymt");
+  return raw || t->metatable == NULL || luaJ_mutated("t2.val.getanymt");
 }
 /* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
    names, integers and objects are looked for by their hash, others in all nodes */
@@ -854,13 +860,24 @@ uintptr_t luaJ_h_tabbarrier (lua_State *L, CallInfo *ci, StkId base,
 }
 
 
-/* an array part for 't', which has none */
-static void newarray (lua_State *L, Table *t, unsigned na) {
-  Value *a = cast(Value *, luaM_malloc_(L, ARRBYTES(na), 0));
+/* an array part for 't', which has none, if there is memory */
+static int newarray (lua_State *L, Table *t, unsigned na) {
+  Value *a = cast(Value *, tplalloc(G(L), NULL, 0, ARRBYTES(na)));
+  if (a == NULL) return 0;
+  G(L)->GCdebt -= (l_mem)ARRBYTES(na);
   t->array = a + na;  /* between values and tags */
   *lenhint(t) = na / 2u;
   memset(getArrTag(t, 0), LUA_VEMPTY, na);
   t->asize = na;
+  return 1;
+}
+
+/* the array part that 't', without items, gets when the 'n' items of 'from' after the first
+   'f' are stored there one by one: false if that is not simple */
+int luaJ_newlist (lua_State *L, Table *t, const Table *from, lua_Unsigned f, lua_Unsigned n) {
+  return (isdummy(t) || luaJ_mutated("t1.newlist.dummy")) && n <= (1u << 24) &&
+         (manyfull(getArrTag(from, f), (unsigned)n) || luaJ_mutated("t1.newlist.nils")) &&
+         newarray(L, t, 1u << luaO_ceillog2((unsigned)n));
 }
 
 /*
@@ -873,8 +890,8 @@ void luaJ_h_growlist (lua_State *L, Table *t, unsigned na) {
   if ((t->asize == 0 || luaJ_mutated("t1.list.size")) &&
       (t->lsizenode == 0 || luaJ_mutated("t1.list.hash")) &&
       (!keyisinteger(gnode(t, 0)) || luaJ_mutated("t1.list.int")))
-    newarray(L, t, na);
-  else luaH_resizearray(L, t, na);
+    if (newarray(L, t, na)) return;
+  luaH_resizearray(L, t, na);
 }
 
 /*
@@ -885,7 +902,7 @@ void luaJ_h_newtable (lua_State *L, StkId ra, unsigned nh, unsigned na) {
   Table *t = luaH_new(L);  /* memory allocation */
   sethvalue2s(L, ra, t);
   if (nh > 0) luaH_resize(L, t, na, nh);  /* idem */
-  else if (na > 0) newarray(L, t, na);
+  else if (na > 0 && !newarray(L, t, na)) luaH_resizearray(L, t, na);
 }
 
 

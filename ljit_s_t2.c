@@ -22,7 +22,7 @@
 **   t2_idivk, t2_imodk, t2_imods _<d>  Id // k, Id % k (s: which is probably small)
 **   t2_fmov, t2_imov _<d>_<s|k>, t2_fneg, t2_ineg _<d>, t2_fcvt_<d>_<i>
 **   t2_ftoi_<d>_7  Id = F7, which has an integer value (else X0)
-**   t2_ffloor, t2_fceil _<d>_7  Id = the integer below or above F7
+**   t2_ffloor, t2_fceil, t2_ftrunc _<d>_7  Id = the integer below or above F7, or towards 0
 **   t2_fmin, t2_fmax _7_<s|k|m>, t2_imin, t2_imax _<d>_<s>
 **   t2_fcmp_<c>_7_<s|k|m>, t2_icmp_<c>_<a|k>_<s|k>  c: lt le eq (TARGET when
 **     true), nlt nle neq (when false)
@@ -220,6 +220,16 @@ T2_STENCIL(f##nm##_##d##_7) {  \
   T2_GOTO(X0); }
 #define FROUND_D(d)	FROUND(floor, d, >, --) FROUND(ceil, d, <, ++)
 T2_ID(FROUND_D)
+/* Id = F7 towards zero, the same */
+#define FTRUNC(d)  \
+T2_STENCIL(ftrunc_##d##_7) {  \
+  lua_Integer n_;  \
+  JIT_F2IGO(n_, F(7), out);  \
+  I(d) = n_; T2_NEXT();  \
+ out:  \
+  if (JIT_MUTATED("t2.bi.truncrange")) { I(d) = 0; T2_NEXT(); }  \
+  T2_GOTO(X0); }
+T2_ID(FTRUNC)
 
 /* I5 = F7 as an integer (X0 when it is none) */
 #define FTOI(d)  \

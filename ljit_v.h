@@ -549,6 +549,7 @@ typedef struct VC {
   int redo;            /* a loop to begin again: it changes more than was known */
   int refused;         /* the last instruction needs a VO_T1 */
   int full;            /* no more room in one of the tables: nothing else helps */
+  int raw;             /* 'vitem' is for 'rawget' or 'rawset': no metamethod counts */
 
   /* registers and code: of 'vneeds', 'vregs' and what comes after */
   unsigned char *need; /* [nir] 1: only in exits; 2: in the code */
@@ -634,7 +635,7 @@ static const char vmt = 0;
 #define VS_OBJ	0xffff	/* (in an exit) what follows is an object to make */
 
 /* of a value of two parts: what the second one is for its slot */
-#define VRAW	1	/* k of a VO_GET by name: without metatables */
+#define VRAW	1	/* k of a VO_GET or VO_SET by a key: without metatables */
 #define VPAIR(r)	(VI(r)->ty == TY_MIX ? VTAGOF : VI(r)->ty == TY_OPT ? VISOF : 0)
 
 /* the spare slot of 'i', a VO_ANY or VO_SLOTA; the slot that the VO_TMP 'i' reads */
@@ -792,7 +793,10 @@ V_FUNC int vlacks (VC *V, VR t, const TString *key, VR guard);
 
 /* ljit_v_loop.c */
 V_FUNC VPend *vpend (VC *V, int frame, int pc, int cold);
+V_FUNC int ventries (VC *V, VR t, int *ty, TValue *o);
 V_FUNC VR vspare (VC *V, int k, const TValue *o);
+V_FUNC int vunseen (const VC *V, int pc);
+V_FUNC VR vnextkey (VC *V, VR t, VR q, int *k);
 
 
 /* ljit_v_lower.c */

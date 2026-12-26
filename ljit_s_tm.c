@@ -409,17 +409,18 @@ JIT_STENCIL(nm##_5_##t) {  \
   if (done) JIT_NEXT();  \
   JIT_GOTO(X1); }
 /* the same for the key in slot RB, of any type */
-#define VANYKEY(t)  \
-JIT_STENCIL(vgetw_##t) {  \
+#define VANYKEY_(t,r,raw)  \
+JIT_STENCIL(vgetw##r##_##t) {  \
   int done;  \
-  T2_KEEP(done = luaJ_getany(PH(t), JIT_vRB, JIT_vRA))  \
+  T2_KEEP(done = luaJ_getany(PH(t), JIT_vRB, JIT_vRA, raw))  \
   if (jit_likely(done)) JIT_NEXT();  \
   JIT_GOTO(X0); }  \
-JIT_STENCIL(vsetw_##t) {  \
+JIT_STENCIL(vsetw##r##_##t) {  \
   int done;  \
-  T2_KEEP(done = luaJ_setany(L, PH(t), JIT_vRB, JIT_vRA))  \
+  T2_KEEP(done = luaJ_setany(L, PH(t), JIT_vRB, JIT_vRA, raw))  \
   if (jit_likely(done)) JIT_NEXT();  \
   JIT_GOTO(X1); }
+#define VANYKEY(t)	VANYKEY_(t, , 0) VANYKEY_(t, r, 1)  /* (without metatables) */
 T2_IR(VANYKEY)
 #define VSETV(t)  \
   VSETV_(vsets, t, (TValue *)(uintptr_t)t_hgetstr(h, (const TString *)(const void *)key))  \
@@ -752,6 +753,7 @@ JIT_STENCIL(vnextk_5_##t) {  \
   int more;  \
   T2_KEEP(more = luaJ_nextkey(L, PH(t), JIT_vRA, (StkId)(void *)JIT_vRB))  \
   if (jit_unlikely(more < 0)) JIT_GOTO(X0);  \
+  if (!more) { setnilvalue(JIT_vRB); setnilvalue(JIT_vRB + 1); }  \
   I(5) = more; JIT_NEXT(); }  \
 JIT_STENCIL(vnode_5_##t) {  \
   const Table *h = PH(t);  \

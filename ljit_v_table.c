@@ -215,7 +215,9 @@ static void vhasnt (VC *V, VR m, TMS e, VR guard) {
 }
 
 static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
-  VR guard, m = vmeta(V, t, &guard);
+  VR guard, m;
+  if (V->raw) return;
+  m = vmeta(V, t, &guard);
   vhasnt(V, m, e, guard);
 }
 
@@ -460,6 +462,14 @@ static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
   return vtmp(V, g, 0, ty, sn);
 }
 
+/* any items may have changed by the last store to VK_ARR, to values of type 'ty' (0: any) */
+static void vitemsset (VC *V, int ty) {
+  int j;
+  vtagged(V, 0, ty, V->st.v[VK_ARR]);
+  for (j = VK_ITEM(TY_INT); j <= VK_ITEM(TY_TAB); j++) vclobber(V, j);
+  vclobber(V, VK_KEYS);
+}
+
 /* that item becomes 'v', by way of a slot, too */
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   int mix = VI(v)->ty == TY_MIX, j;
@@ -469,13 +479,11 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   if (mix) append(V, VO_PUT, 0, VI(v)->b, 0, 0, VTAGOF | VTMP, V->st.block);
   vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
   VI(V->st.v[VK_ARR])->exit = sn;
-  vtagged(V, 0, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty, V->st.v[VK_ARR]);
-  for (j = VK_ITEM(TY_INT); j <= VK_ITEM(TY_TAB); j++) vclobber(V, j);
+  vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
   if (name) {  /* (a new key may move the nodes) */
     if (!luaJ_mutated("t2.val.setvworld")) vclobber(V, VK_WORLD);
     for (j = VK_FIELD0; j < 64; j++) vclobber(V, j);
   }
-  vclobber(V, VK_KEYS);
 }
 
 /* the item b + k of 't' becomes 'v'; 'ty': what was there, TY_NIL: that or nil, or
@@ -794,7 +802,7 @@ static VR vanynamed (VC *V, VR t, const TString *key) {
   return vanyfield(V, t, vkname(V, key), VFACT);
 }
 
-/* rawget(t, key), a string, of tables of more than one layout */
+/* rawget(t, key) of tables of more than one layout, or where 'key' is no string */
 static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
@@ -808,6 +816,7 @@ static VR vrawany (VC *V, VR t, VR key) {
     vrawget(h, &k, &o);
     seen |= 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
+  else seen |= vtier1saw(VF->scan->p, V->pc);
   if (f && f->tag) {
     TValue u;
     settt_(&u, cast_byte(f->tag));
@@ -815,7 +824,7 @@ static VR vrawany (VC *V, VR t, VR key) {
   }
   if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
   if (f) f->types = seen;
-  r = vany(V, t, 0, key, VRAW, ty);
+  r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
   vexof(V, ty >= TY_OPT && ty != TY_WAYS ? VI(r)->a : r, &o);
   if (ty == TY_WAYS) V->itemty[r] = (unsigned char)vtypeof(&o);
   return r;

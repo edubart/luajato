@@ -807,7 +807,7 @@ static int vturn (VC *V, int pc) {
 
 /* what a loop over 'next' finds in table 't': the types of its keys and values, and
    the first ones; TY_WAYS: several.  Tables with both parts are refused */
-static int ventries (VC *V, VR t, int *ty, TValue *o) {
+int ventries (VC *V, VR t, int *ty, TValue *o) {
   const Table *h = vtable(V, t);
   unsigned i, n;
   if (vfact(V, VF->code + V->pc)) ty[0] = ty[1] = TY_WAYS;  /* (others had other types) */
@@ -895,7 +895,7 @@ static int vonturn (VC *V, int head, int call, int first) {
 
 /* the entry of 't' after that with the key 'q'; that is in spare slot '*k' then, its value
    in the next.  For tables with both parts, or if slots have all values */
-static VR vnextkey (VC *V, VR t, VR q, int *k) {
+VR vnextkey (VC *V, VR t, VR q, int *k) {
   VR sn = vsnapnow(V);
   if (V->R->why || (*k = vnewspare(V, 2)) == 0) return 0;
   q = append(V, VO_NEXTK, TY_INT, t, q, 0, *k, V->st.block);
@@ -1070,7 +1070,7 @@ static int vinpairs (VC *V, int a) {
 
 /* Did tier 1 never see what the call at 'pc' gives?  Then this way was not taken yet, and
    what it would make unknown where it meets others stays known */
-static int vunseen (const VC *V, int pc) {
+int vunseen (const VC *V, int pc) {
   Instruction i = VF->code[pc];
   return GET_OPCODE(i) == OP_CALL && GETARG_C(i) != 1 && luaJ_t1saw(VF->scan->p, pc) == 0 &&
          luaJ_threshold(V->R->L, 0) > 1 && vfact(V, &VF->code[pc]) == NULL &&

@@ -385,10 +385,13 @@ LUAJ_FUNC int luaJ_setkey (lua_State *L, Table *t, GCObject *key, const TValue *
                            TValue *at);
 LUAJ_FUNC const Node *luaJ_nodeof (const Table *t, const TValue *k);
 LUAJ_FUNC int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out);
-LUAJ_FUNC int luaJ_getany (Table *t, const TValue *key, TValue *v);
-LUAJ_FUNC int luaJ_setany (lua_State *L, Table *t, const TValue *key, const TValue *v);
+LUAJ_FUNC int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw);
+LUAJ_FUNC int luaJ_setany (lua_State *L, Table *t, const TValue *key, const TValue *v,
+                           int raw);
 LUAJ_FUNC int luaJ_append (lua_State *L, const TValue *o, lua_Integer key,
                            const TValue *v, int region);
+LUAJ_FUNC int luaJ_newlist (lua_State *L, Table *t, const Table *from, lua_Unsigned f,
+                            lua_Unsigned n);
 LUAJ_FUNC TString *luaJ_newlstr (lua_State *L, const char *s, size_t l);
 LUAJ_HELPER int luaJ_h_join (lua_State *L, StkId ra, unsigned int n, StkId to);
 LUAJ_FUNC int luaJ_f_concat (lua_State *L, StkId a, int n);

@@ -195,7 +195,7 @@ static int vnolearn (const TRFact *f) {
   if (f->callee) return 1;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
   if (isval && !(f->failed & FAILED_STUCK)) switch (GET_OPCODE(*f->at.pc)) {
-    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but keys that are no integers) */
+    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and new float keys) */
     case OP_GETFIELD: case OP_GETTABUP: case OP_SELF:  /* ('vanyfield') */
     case OP_GETTABLE: case OP_GETI:  /* ('vitem' gives a TY_WAYS) */
     case OP_SETFIELD: case OP_SETTABUP:  /* (one of any type, 'vnamed') */

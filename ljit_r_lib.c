@@ -395,6 +395,10 @@ static int f_remove (lua_State *L, StkId a, int n) {
   if (t == NULL) return REFUSE;
   size = l_castU2S(luaH_getn(L, t));
   optint("remove.pos", 1, size, pos);
+  if (pos > size && pos - 1 == size) {  /* nothing there, nothing to do */
+    setnilvalue(s2v(L->top.p)); L->top.p++;
+    return 1;
+  }
   if (!ok("remove.array", l_castS2U(size) <= t->asize) ||
       !ok("remove.range", l_castS2U(pos) - 1u < l_castS2U(size)))
     return REFUSE;
@@ -419,16 +423,17 @@ static int f_insert (lua_State *L, StkId a, int n) {
   Table *t = rawtable(a, n);
   if (t == NULL || !ok("insert.n", n == 2 || n == 3)) return REFUSE;
   pos = e = luaH_getn(L, t);  /* first empty element */
-  /* a full array grows (the table is left in the dead slot) */
-  if (e == t->asize && ok("insert.append", n == 2))
-    return luaJ_append(L, s2v(a), l_castU2S(e) + 1, v, 0) ? 0 : REFUSE;
-  if (!ok("insert.room", e < t->asize)) return REFUSE;
   if (n == 3) {
     lua_Integer p;
     optint("insert.pos", 1, 0, p);
     pos = l_castS2U(p) - 1u;
     if (!ok("insert.range", pos <= e)) return REFUSE;
   }
+  if (e == t->asize) {  /* a full array grows (the dead slot is left alone) */
+    if (!luaJ_append(L, s2v(a), l_castU2S(e) + 1, v, 0)) return REFUSE;
+    if (pos == e) return 0;
+  }
+  else if (!ok("insert.room", e < t->asize)) return REFUSE;
   if (!luaJ_mutated("t1.lib.dead.len"))  /* (what 'luaL_len' leaves) */
     setivalue(s2v(L->top.p), l_castU2S(e));
   if (pos < e) {
@@ -447,7 +452,7 @@ static int f_insert (lua_State *L, StkId a, int n) {
 }
 
 
-/* table.move (a1, f, e, t [, a2]) inside of the array parts */
+/* table.move (a1, f, e, t [, a2]) inside of the array parts, or to a new table */
 static int f_move (lua_State *L, StkId a, int n) {
   Table *from = rawtable(a, n), *to = from;
   lua_Integer f, e;
@@ -461,7 +466,9 @@ static int f_move (lua_State *L, StkId a, int n) {
   if (e >= f) {
     m = l_castS2U(e) - l_castS2U(f) + 1u;
     if (!ok("move.from", f >= 1 && e <= (lua_Integer)from->asize) ||
-        !ok("move.to", p < to->asize && m <= to->asize - p)) return REFUSE;
+        !(ok("move.to", p < to->asize && m <= to->asize - p) ||
+          (to->asize == 0 && p == 0 && luaJ_newlist(L, to, from, l_castS2U(f) - 1u, m))))
+      return REFUSE;
     memmove(getArrTag(to, p), getArrTag(from, f - 1), m);
     memmove(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
     if (isblack(to) && !luaJ_mutated("t1.lib.move.barrier"))
@@ -794,12 +801,15 @@ int luaJ_f_next (lua_State *L, StkId a, int n) {
   return 1;
 }
 
-/* tonumber of a string, in its place */
+/* tonumber of any value, in its place */
 int luaJ_f_tonumber (lua_State *L, StkId a, int n) {
-  const TString *ts = tsvalue(s2v(a));
   TValue o;
   UNUSED(L); UNUSED(n);
-  if (luaO_str2num(getstr(ts), &o) == tsslen(ts) + 1) { setobj2s(L, a, &o); }
+  if (ttisnumber(s2v(a))) return 1;
+  if (ttisstring(s2v(a)) &&
+      luaO_str2num(getstr(tsvalue(s2v(a))), &o) == tsslen(tsvalue(s2v(a))) + 1) {
+    setobj2s(L, a, &o);
+  }
   else setnilvalue(s2v(a));
   return 1;
 }
@@ -852,8 +862,17 @@ static int plainstrings (lua_State *L) {
 }
 
 
+/* what 'tostring' makes of nil or a boolean, or NULL: a metatable may say it */
+static const char *constname (lua_State *L, const TValue *o, size_t *l) {
+  const char *s = ttisnil(o) ? "nil" : ttistrue(o) ? "true" : "false";
+  if (!ok("name.type", ttisnil(o) || ttisboolean(o)) ||
+      !ok("name.meta", G(L)->mt[ttype(o)] == NULL)) return NULL;
+  *l = strlen(s);
+  return s;
+}
+
 /*
-** string.format (f, ...): '%%'; '%[-][width]s' of a string or a number;
+** string.format (f, ...): '%%'; '%[-][width]s' of no object but a string;
 ** '%[-|0][width]' and 'd' or 'x' of an integer, '[.digits]f' or 'g' of a number.
 ** The library makes a string of a number for '%s', and a box for '%f' but
 ** at the start of the result (it asks for a whole buffer); this does not.
@@ -884,8 +903,10 @@ static int f_format (lua_State *L, StkId a, int n) {
     if (*f == 's') {
       if (ttisnumber(o) && ok("fmt.nmeta", G(L)->mt[LUA_TNUMBER] == NULL))
         { l = luaJ_num2str(o, num); s = num; }
+      else if (!ttisstring(o)) {
+        if ((s = constname(L, o, &l)) == NULL) return REFUSE;
+      }
       else {
-        if (!ok("fmt.s", ttisstring(o))) return REFUSE;
         if (strs++ == 0 && !ok("fmt.meta", plainstrings(L))) return REFUSE;
         s = getlstr(tsvalue(o), l);
       }
@@ -950,18 +971,18 @@ static int f_format (lua_State *L, StkId a, int n) {
 }
 
 
-/* tostring (v), a string or a number without '__tostring' */
+/* tostring (v) of no object but a string, without '__tostring' */
 static int f_tostring (lua_State *L, StkId a, int n) {
+  const char *s;
+  size_t l;
   if (!ok("tostr.n", n >= 1)) return REFUSE;
   if (ttisnumber(s2v(a)) && ok("tostr.nmeta", G(L)->mt[LUA_TNUMBER] == NULL)) {
     char buf[LUA_N2SBUFFSZ];
     return pushstr(L, buf, luaJ_num2str(s2v(a), buf));
   }
-  if (ttisboolean(s2v(a)) && ok("tostr.bmeta", G(L)->mt[LUA_TBOOLEAN] == NULL))
-    return ttistrue(s2v(a)) ? pushstr(L, "true", 4) : pushstr(L, "false", 5);
-  if (!ok("tostr.s", ttisstring(s2v(a))) ||
-      !ok("tostr.smeta", plainstrings(L)))
-    return REFUSE;
+  if (!ttisstring(s2v(a)))
+    return (s = constname(L, s2v(a), &l)) != NULL ? pushstr(L, s, l) : REFUSE;
+  if (!ok("tostr.smeta", plainstrings(L))) return REFUSE;
   setobjs2s(L, L->top.p, a);
   if (!luaJ_mutated("t1.lib.dead.tostr")) setnilvalue(s2v(L->top.p + 1));
   L->top.p++;
