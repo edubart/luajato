@@ -94,11 +94,11 @@ static unsigned char *vregion (TR *R) {
       !(F->seen = (VSeen *)tmem(R, (size_t)(s - R->head + 1) * sizeof(VSeen))) ||
       !(V->tier1 = (unsigned char *)tmem(R, (size_t)(s - R->head + 1)))) return NULL;
   for (s = R->head; s <= F->scan->end; s++) {
-    uint64_t d = vsets(F->code[s]);
+    VSet d = vsets(F->code[s]);
     OpCode op = GET_OPCODE(F->code[s]);
     if (op == OP_CLOSURE) V->alias = 2;
     if (VNEEDST1(op)) vsettier1(V, s, 1);
-    V->written |= GET_OPCODE(F->code[s]) == OP_CALL ? VFROM(GETARG_A(F->code[s])) : d;
+    V->written |= GET_OPCODE(F->code[s]) == OP_CALL ? VSFROM(GETARG_A(F->code[s])) : d;
   }
   V->itemty = (unsigned char *)tmemraw(R, (size_t)VMAXIR);
   V->hash = (unsigned char *)tmemraw(R, (size_t)VMAXIR);

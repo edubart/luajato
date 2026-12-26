@@ -354,7 +354,7 @@ static int vnoreg (VC *V, VR r) {
    only in the tag there) */
 static void vtomem (VC *V, VR v) {
   const VIns *i = VI(v);
-  V->loc[v] = (i->op == VO_SLOT && i->ty != TY_BOOL && i->k < 64 &&  /* (more: of an inlined
+  V->loc[v] = (i->op == VO_SLOT && i->ty != TY_BOOL && i->k < VSETBITS &&  /* (more: of an inlined
                                                                        function) */
                !(V->written >> i->k & 1)) ? (short)(-1 - i->k) : VSPILL;
 }

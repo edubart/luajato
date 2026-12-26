@@ -21,25 +21,25 @@
 
 
 /* the registers of the frame that are read from 'pc' on, in the state 'q' */
-uint64_t vlivemask (const VC *V, const VState *q, int pc) {
+VSet vlivemask (const VC *V, const VState *q, int pc) {
   const VFrame *F = VF;
   const Proto *p = F->scan->p;
-  uint64_t l = VBIT(q->open && q->open != VOPENMEM ? q->open - F->off : p->maxstacksize) - 1;
+  VSet l = VSBIT(q->open && q->open != VOPENMEM ? q->open - F->off : p->maxstacksize) - 1;
   int s;
   if (pc >= F->scan->head && pc <= F->scan->end) return l & F->scan->live[pc - F->scan->head];
   l &= vlocals(F->scan, pc);
   for (s = 0; s < p->maxstacksize; s++)  /* (what is no variable is not read there) */
-    if (q->s[F->off + s] == VDEAD) l &= ~VBIT(s);
+    if (q->s[F->off + s] == VDEAD) l &= ~VSBIT(s);
   return l;
 }
 
 /* those of the frame around 'F' that are read after the call, or can be seen */
-uint64_t vlivearound (const VC *V, const VState *q, const VFrame *F) {
+VSet vlivearound (const VC *V, const VState *q, const VFrame *F) {
   const VFrame *P = &V->frames[F->parent];
   int a = VFUNC(F) - P->off;
-  uint64_t l = P->scan->live[F->callpc + 1 - P->scan->head] | vlocals(P->scan, F->callpc);
-  if (F->result < P->off + a && q->s[F->result] == VDEAD) l &= ~VBIT(F->result - P->off);
-  return l & ~VFROM(a);
+  VSet l = P->scan->live[F->callpc + 1 - P->scan->head] | vlocals(P->scan, F->callpc);
+  if (F->result < P->off + a && q->s[F->result] == VDEAD) l &= ~VSBIT(F->result - P->off);
+  return l & ~VSFROM(a);
 }
 
 /* which names count in the state 'q' at 'pc', and how often each object is held */
@@ -55,7 +55,7 @@ static void vholds (VC *V, const VState *q, VR r, VHeld *h) {
     }
 }
 
-static void vheldin (VC *V, const VState *q, int lo, uint64_t l, VHeld *h) {
+static void vheldin (VC *V, const VState *q, int lo, VSet l, VHeld *h) {
   for (; l != 0; l >>= 1, lo++)
     if (l & 1) { h->on[lo] = 1; vholds(V, q, q->s[lo], h); }
 }
@@ -66,7 +66,7 @@ static void vheld (VC *V, const VState *q, int pc, VHeld *h) {
   vheldin(V, q, F->off, vlivemask(V, q, pc), h);
   for (; F->parent >= 0; F = &V->frames[F->parent]) {
     vheldin(V, q, V->frames[F->parent].off, vlivearound(V, q, F), h);
-    vheldin(V, q, VFUNC(F), VBIT(F->nextra + 1) - 1, h);
+    vheldin(V, q, VFUNC(F), VSBIT(F->nextra + 1) - 1, h);
   }
 }
 
@@ -307,7 +307,7 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
     if (o->n == VMAXKEYS) return 0;
     j = o->n;
     o->f[j].key = key; o->f[j].i = i;
-    o->f[j].name = (unsigned char)vnewname(V);
+    o->f[j].name = (VR)vnewname(V);
     if (V->R->why) return 1;
     o->n++;
   }
@@ -400,7 +400,7 @@ static int vlowobj (VC *V, int pc) {
   VR *ra = &V->st.s[VF->off];
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i), b = getarg(i, POS_B, SIZE_B), s;
-  uint64_t u;
+  VSet u;
   VR r = 0;
   if (op == OP_NEWTABLE) {
     const JitTpl *t = luaJ_t1select(VF->scan->p)[pc].tpl;
@@ -487,7 +487,7 @@ static VR vcopyob (VC *V, const VState *q, VR r) {
   for (w->n = j = 0; j < o->n; j++) {
     if (q->s[o->f[j].name] == 0) continue;
     w->f[w->n] = o->f[j];
-    w->f[w->n++].name = (unsigned char)vnewname(V);
+    w->f[w->n++].name = (VR)vnewname(V);
   }
   w->from = r;
   return p;
@@ -539,18 +539,15 @@ static VR vobtwice (VC *V, const VHeld *h, VR r) {
 
 /* names that loop 'l' sets, 'set' of its registers: in 'w'.  First 'real' (before
    it): objects there that somebody else has, too */
-static void vobwritten (VC *V, int l, uint64_t set, VHeld *h, unsigned char *w) {
+static void vobwritten (VC *V, int l, VSet set, VHeld *h, unsigned char *w) {
   const VLoop *L = &V->loops[l];
   int s, k, j;
-  set &= VBIT(VF->scan->p->maxstacksize) - 1;
  again:
   if (V->R->why) return;
   memset(w, 0, VNAMES);
   vheld(V, &V->st, L->head, h);
-  for (s = 0; s < VSLOTS; s++) {
-    w[VF->off + s] = (unsigned char)(set >> s & 1);
-    if (L->up >> s & 1) w[s] = 1;
-  }
+  for (s = 0; s < VF->scan->p->maxstacksize; s++) w[VF->off + s] = (unsigned char)(set >> s & 1);
+  for (s = 0; L->up >> s; s++) if (L->up >> s & 1) w[s] = 1;
   for (k = 0; k < V->nobjs; k++)
     for (j = 0; h->n[k] > 0 && j < V->objs[k].n; j++)
       w[V->objs[k].f[j].name] = (L->kill & VKEYS(&V->objs[k].f[j])) != 0;

@@ -98,7 +98,7 @@ VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
    objects that no code reads again too, as they are not collected before that */
 void vstoreall (VC *V, VState *q, int pc, int all) {
   VBlock *B = &V->blocks[q->block];
-  uint64_t set = 0;  /* slots below 64 that have another value now */
+  VSet set = 0;  /* slots below VSETBITS that have another value now */
   unsigned char on[VFLD];
   int s;
   vlive(V, pc, on);
@@ -109,7 +109,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     int any = r != VDEAD && !(r & VLAZY) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && !(r & VLAZY) && (any || ISPTR(VI(r)->ty)))) continue;
-    if (any && VI(r)->k < 64 && !(set >> VI(r)->k & 1) &&
+    if (any && VI(r)->k < VSETBITS && !(set >> VI(r)->k & 1) &&
         V->blocks[VI(r)->block].era == q->era) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
@@ -124,7 +124,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     }
     else append(V, VO_PUT, 0, r, 0, 0, s, q->block);
    stored:
-    if (s < 64) set |= (uint64_t)1 << s;
+    if (s < VSETBITS) set |= VSBIT(s);
     if (B->store == 0) {
       B->store = before ? VI(before)->next : B->first;
       B->before = before; B->osnap = q->snap;
@@ -133,7 +133,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
 }
 
 /* an era begins in block 'b', at 'pc'; slots of 'set' have new values */
-int vnewera (VC *V, int b, int pc, int call, uint64_t set) {
+int vnewera (VC *V, int b, int pc, int call, VSet set) {
   VEra *E;
   VState *q = &V->st;
   unsigned char on[VFLD];

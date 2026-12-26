@@ -221,7 +221,7 @@ static int vopen (VC *V, int head, int a, int run) {
   VLoop *L;
   const VScan *S = VF->scan;
   int s, l, pre = V->st.block, off = VF->off;
-  uint64_t set = S->set[head - S->head];
+  VSet set = S->set[head - S->head];
   VHeld h;
   unsigned char w[VNAMES];
   VR mk;
@@ -246,7 +246,7 @@ static int vopen (VC *V, int head, int a, int run) {
   memset(L->phiof, 0, sizeof(L->phiof));
   L->run = 0; L->index = 0;
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
-  if (a >= 0 && !run) set &= ~VBIT(a + 1);  /* (its step) */
+  if (a >= 0 && !run) set &= ~VSBIT(a + 1);  /* (its step) */
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);
   if (L->mem) vstoreall(V, &V->st, head, 0);

@@ -246,9 +246,9 @@ int vtop (VC *V, int to) {
 }
 
 /* 'n' values from slot 'to' on are open, in a frame from 'off' on.  (The sets of a
-   frame's slots have 64 bits) */
+   frame's slots have VSETBITS bits) */
 static int vopened (VC *V, int off, int to, int n) {
-  if (to + n - off > 63 && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
+  if (to + n - off >= VSETBITS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
   V->st.open = (VR)(to + n);
   return vtop(V, to + n);
 }
@@ -417,7 +417,7 @@ static const char *vnoinline (const VC *V, const VCall *C, const Proto *p) {
   if (F->way && !luaJ_mutated("t2.val.wayeffect")) return "v:effect";  /* (it may not
                                                                           begin one) */
   if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > LUAJ_MAXDEPTH ||
-      (va && (C->mm || C->b + C->cm > 62 || p->numparams > 61)))  /* (62: 'vopened') */
+      (va && (C->mm || C->b + C->cm > VSETBITS - 2 || p->numparams > VSETBITS - 3)))  /* (as in 'vopened') */
     return "v:callee";
   for (k = 1; k < V->nframes; k++) size += V->frames[k].scan->p->sizecode;
   if (size > luaJ_t2_stats(G(V->R->L)->jit)->max.inl) return "v:size";

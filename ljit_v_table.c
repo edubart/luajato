@@ -31,13 +31,15 @@ static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
 
 /* the loops around here change this, too: those that did not know it begin again.
    'which': 0: these kinds of memory; 1: these slots of the region's function */
-static void vchanges (VC *V, int which, uint64_t m) {
+static void vchanges (VC *V, int which, VSet m) {
   int l;
   for (l = V->loop; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
+    const VScan *S = V->frames[L->frame].scan;
+    int at = VAT_(L->frame, L->head);
     if (L->mem || (m & ~(which ? L->up : L->kill)) == 0) continue;
-    (which ? V->frames[L->frame].scan->up :
-             V->frames[L->frame].scan->kill)[VAT_(L->frame, L->head)] |= m;
+    if (which) S->up[at] |= m;
+    else S->kill[at] |= (uint64_t)m;
     V->redo = l; V->R->why = "v:again";
   }
 }
@@ -987,8 +989,8 @@ static VR vupval (VC *V, int n, VR v) {
     if (s >= 0) {
       UPAT(VO_UPS, 0, a, s);
       if (v == 0) return RDS(s);
-      vchanges(V, 1, VBIT(s));
-      V->written |= VBIT(s);
+      vchanges(V, 1, VSBIT(s));
+      V->written |= VSBIT(s);
       V->st.s[s] = v; V->st.snap = 0;
       return 0;
     }

@@ -241,8 +241,8 @@ static int vexitcode (VC *V, Exit *x) {
     t->pc0 = ADDR(u + 1); t->a = (uint32_t)luaP_isIT(*u);
     if (x->due && !t->a && !luaJ_mutated("t2.val.littertop")) {
       const VScan *S = V->frames[s->frame].scan;  /* (dead ones may hold what it waits for) */
-      uint64_t l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
-      t->a = 65 - (uint32_t)__builtin_clzll(l);  /* its registers in use */
+      VSet l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
+      for (t->a = 1; l != 0; l >>= 1) t->a++;  /* its registers in use */
     }
     t->x0 = t->cont = ref(K_ITEM, R->nitems);
     if (x->kind != EX_INTERP) {
