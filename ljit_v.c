@@ -17,7 +17,6 @@
 #include "ljit_v.h"
 
 
-#define TR_MAXPC	1200	/* longest region (instructions) */
 #define TR_CHUNK	((size_t)64 << 10)
 #define TR_KEEP		((size_t)1 << 20)
 
@@ -87,7 +86,7 @@ static unsigned char *vregion (TR *R) {
 #endif
   if (R->ver->nfact > VMAXFACTS) { R->why = "v:facts"; return NULL; }
   if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
-  V->R = R; F = &V->frames[0];
+  V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values; F = &V->frames[0];
   V->top = R->p->maxstacksize; V->nframes = 1; V->alias = valiases(R->p);
   F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
   s = R->end + (VISCMP(GET_OPCODE(R->p->code[R->end])));  /* (with its jump) */
@@ -101,19 +100,19 @@ static unsigned char *vregion (TR *R) {
     if (VNEEDST1(op)) vsettier1(V, s, 1);
     V->written |= GET_OPCODE(F->code[s]) == OP_CALL ? VFROM(GETARG_A(F->code[s])) : d;
   }
-  V->itemty = (unsigned char *)tmemraw(R, VMAXIR);
-  V->hash = (unsigned char *)tmemraw(R, VMAXIR);
-  V->sib = (VR *)tmemraw(R, VMAXIR * sizeof(VR));
-  V->objs = (VOb *)tmemraw(R, VMAXOB * sizeof(VOb));
-  V->ir = (VIns *)tmemraw(R, VMAXIR * sizeof(VIns));
-  V->example = (void **)tmemraw(R, VMAXIR * sizeof(void *));
-  V->consts = (uint64_t *)tmemraw(R, VMAXIR * sizeof(uint64_t));
-  V->blocks = (VBlock *)tmemraw(R, VMAXBL * sizeof(VBlock));
-  V->loops = (VLoop *)tmemraw(R, (VMAXLOOP + VMAXDEPTH + 1) * sizeof(VLoop));
-  V->snaps = (VSnap *)tmemraw(R, VMAXSN * sizeof(VSnap));
-  V->snapslots = (VSlot *)tmemraw(R, VMAXSE * sizeof(VSlot));
-  V->eras = (VEra *)tmemraw(R, VMAXER * sizeof(VEra));
-  V->pend = (VPend *)tmemraw(R, VMAXPEND * sizeof(VPend));
+  V->itemty = (unsigned char *)tmemraw(R, (size_t)VMAXIR);
+  V->hash = (unsigned char *)tmemraw(R, (size_t)VMAXIR);
+  V->sib = (VR *)tmemraw(R, (size_t)VMAXIR * sizeof(VR));
+  V->objs = (VOb *)tmemraw(R, LUAJ_MAXOBJECTS * sizeof(VOb));
+  V->ir = (VIns *)tmemraw(R, (size_t)VMAXIR * sizeof(VIns));
+  V->example = (void **)tmemraw(R, (size_t)VMAXIR * sizeof(void *));
+  V->consts = (uint64_t *)tmemraw(R, (size_t)VMAXIR * sizeof(uint64_t));
+  V->blocks = (VBlock *)tmemraw(R, (size_t)VMAXBL * sizeof(VBlock));
+  V->loops = (VLoop *)tmemraw(R, (LUAJ_MAXLOOPS + LUAJ_MAXDEPTH + 1) * sizeof(VLoop));
+  V->snaps = (VSnap *)tmemraw(R, (size_t)VMAXSN * sizeof(VSnap));
+  V->snapslots = (VSlot *)tmemraw(R, (size_t)VMAXSE * sizeof(VSlot));
+  V->eras = (VEra *)tmemraw(R, (size_t)VMAXER * sizeof(VEra));
+  V->pend = (VPend *)tmemraw(R, (size_t)VMAXPEND * sizeof(VPend));
   if (R->why) return NULL;
   if (vbuild(V) && vneeds(V) &&
       vlint(V) &&
@@ -158,8 +157,8 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     R->mem->next = NULL; *kept = NULL;
     R->top = (char *)(R->mem + 1); R->left = R->mem->size;
   }
-  if (R->end - R->head + 1 > TR_MAXPC || p->maxstacksize > 250) R->why = "too large";
-  else if (r->owner->work >= T2_MAXWORK && !luaJ_mutated("t2.work"))
+  if (p->maxstacksize > 250) R->why = "too large";
+  else if (r->owner->work >= LUAJ_MAXWORK && !luaJ_mutated("t2.work"))
     R->why = "too many regions";
   else {
     r->owner->work += (uint32_t)p->sizecode;

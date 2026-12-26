@@ -172,6 +172,8 @@ else
   step dumpcheck dumpcheck
   step suite "$HERE/run.sh" --stock "$STOCK" --mode "$([ $FULL = 1 ] && echo off,dflt,def,tier1,thr0,exit || echo off,dflt,tier1,thr0)" "$HERE/suite"
   step cases "$HERE/run.sh" --stock "$STOCK" --mode off,dflt,def,tier1,thr0,exit --out "$HERE/.build/cases" "$HERE/cases"
+  step limits "$HERE/run.sh" --stock "$STOCK" --mode small,large --out "$HERE/.build/limits" "$HERE/suite" \
+    $([ $FULL = 1 ] && echo "$HERE/cases")
   # what the region compiler believes, against memory (without two that print the stack's size)
   step vcheck "$HERE/run.sh" --stock "$STOCK" --mode thr0 --lua "$HERE/.build/check/lua" --out "$HERE/.build/vcheck" \
     $(ls "$HERE"/cases/*.lua | grep -vE '/(call_tailn|tr_inl_ci)\.lua$')

@@ -364,7 +364,7 @@ void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   if (g->tried) return;
   notefailed(ci, g);
   if (++g->n < worthwhile(L, r, g) || g->n * 32 < r->nentry || r->state != T2S_ON ||
-      (r->size >= T2_MAXCODE && !luaJ_mutated("t2.ver.cap"))) return;
+      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
   g->tried = 1;
   (void)costof(2, luaJ_tr_compile(L, ci, r, g));
 }

@@ -62,19 +62,14 @@ JIT_FINGERPRINT(JIT_FPCHK)
 ** =======================================================
 */
 
-/* tier 2 waits longer for a region: compiling one costs far more, which runs
-   of a few milliseconds do not get back.  'worthwhile' (ljit_v_learn.c)
-   says how long a failing guard waits, by the size of its version.  (Both measured
-   on 109 programs and on short runs of 50 of them) */
-#define JIT_DEF_THRESHOLD	64
-#define JIT_DEF_T2REGION	1024
-#define JIT_DEF_T2GUARD		256
-
-/* one arena per state, all of them near the executable: the largest
-   benchmark needs 1.1 MB of code */
-#define ARENA_CODE	((size_t)24 << 20)	/* code part (RX) */
-#define ARENA_DATA	((size_t)8 << 20)	/* data part (RW) */
-#define ARENA_SIZE	(ARENA_CODE + ARENA_DATA)
+/* one arena per state, all of them near the executable */
+#define ARENA_CODE	(js->maxcode)	/* code part (RX) */
+#define ARENA_SIZE	(ARENA_CODE + ((ARENA_CODE / 3 + 0x1fffff) & ~(size_t)0x1fffff))
+						/* and data part (RW) */
+#define ARENA_MANY	((size_t)24 << 20)	/* the code part when there are many */
+#define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
+/* the largest LUAJ_MAXCODE: calls and jumps reach all of twice ARENA_SIZE */
+#define MAXMAXCODE	(JIT_ARCH_CALLRANGE < ((int64_t)1 << 30) ? 32 : 512)
 #define ARENA_SHIFT	((size_t)4 << 20)	/* see 'mapnear' */
 #define ARENA_PAGE	jit_os_pagesize()
 /* Allocation unit of both parts.  64 bytes (a cache line, and the
@@ -98,6 +93,8 @@ typedef struct JitState {
   const char *dump; /* LUA_JIT_DUMP: directory for code dumps, or NULL */
   short st[NUM_OPCODES];  /* default stencil of each opcode, 'jit_st_<OPNAME>' */
   unsigned char *arena;  /* NULL until the first compilation */
+  size_t maxcode;
+  int full;         /* there was no room for what was compiled last */
   unsigned nwant;   /* how often one was wanted */
   void *helpers[JIT_NHELPERS + 1];
   int own;          /* 'luaJ_own' was made */
@@ -155,9 +152,10 @@ unsigned luaJ_threshold (lua_State *L, int guard) {
   return (unsigned)(guard ? js->t2guard : js->t2region);
 }
 
-static int threshold (int def) {
-  int n = envint("LUA_JIT_THRESHOLD", def);
-  return (n < 0) ? 0 : n;
+/* a limit from the environment, or as it was given to the build */
+static int limit (const char *name, int def, int min, int max) {
+  int n = envint(name, def);
+  return n < min ? min : n > max ? max : n;
 }
 
 
@@ -174,9 +172,13 @@ void luaJ_initstate (lua_State *L) {
     return;  /* JIT off */
   js->on = 1; js->hint.changes = 1;
   luaJ_libinit(js->libtab);
-  js->threshold = threshold(JIT_DEF_THRESHOLD);
-  js->t2region = threshold(JIT_DEF_T2REGION);
-  js->t2guard = threshold(JIT_DEF_T2GUARD);
+  js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, 0, INT_MAX);
+  js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, 0, INT_MAX);
+  js->t2guard = limit("LUA_JIT_THRESHOLD", LUAJ_HOTFAIL, 0, INT_MAX);
+  js->maxcode = (size_t)limit("LUA_JIT_MAXCODE", LUAJ_MAXCODE, 1, MAXMAXCODE) << 20;
+  js->t2.max.region = limit("LUA_JIT_MAXREGION", LUAJ_MAXREGION, 0, 0xffff);
+  js->t2.max.inl = limit("LUA_JIT_MAXINLINE", LUAJ_MAXINLINE, 0, 0xffff);
+  js->t2.max.values = limit("LUA_JIT_MAXVALUES", LUAJ_MAXVALUES, 0, 32000);
   {
     const char *s = getenv("LUA_JIT_STRESS");
     js->stress = (s != NULL && strcmp(s, "exit") == 0);
@@ -265,9 +267,8 @@ void luaJ_initproto (lua_State *L, Proto *p) {
 /* Not a multiple of 16 MB from the text: Intel's branch predictor knows a
    branch by the low 24 bits of its address, so jumps of compiled code and of
    the C functions it calls threw each other out (up to 20% of the time). */
-static unsigned char *mapnear (const void *anchor) {
-  uintptr_t a = ((uintptr_t)anchor & ~(((uintptr_t)2 << 20) - 1)) + ARENA_SHIFT;
-  uintptr_t reach = JIT_ARCH_NEAR - ((uintptr_t)16 << 20);
+static unsigned char *mapnear (JitState *js, uintptr_t reach) {
+  uintptr_t a = ((uintptr_t)&luaV_execute & ~(((uintptr_t)2 << 20) - 1)) + ARENA_SHIFT;
   uintptr_t d;
   int above;
   if (JIT_ARCH_NEAR == 0)
@@ -314,7 +315,11 @@ static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
 static int arenainit (JitState *js) {
   size_t off;
   int i;
-  js->arena = mapnear((const void *)&luaV_execute);
+  js->arena = mapnear(js, 8 * ARENA_SIZE < MAXREACH ? 8 * ARENA_SIZE : MAXREACH);
+  if (js->arena == NULL && JIT_ARCH_NEAR != 0) {
+    if (ARENA_CODE > ARENA_MANY) ARENA_CODE = ARENA_MANY;
+    js->arena = mapnear(js, MAXREACH);
+  }
   if (js->arena == NULL)
     return 0;
   /* probe W^X transitions on the code part */
@@ -351,12 +356,14 @@ static int arenainit (JitState *js) {
 
 /* allocate 'size' bytes (rounded up to CODE_ALIGN) in the code or the data
    part: the first place that is large enough; returns the arena offset, or
-   0 when there is none */
+   0 when there is none.  Regions ('iscode' 2) leave some room: what gets no code
+   from tier 1 runs in the interpreter */
 static uint32_t heapalloc (JitState *js, int iscode, size_t size) {
   unsigned char *map = js->arena + ARENA_CODE;
   unsigned char *p = map + (iscode ? 2 * ARENA_PAGE : ARENA_CODE + ARENA_MAP) /
                            CODE_ALIGN;
-  unsigned char *end = map + (iscode ? ARENA_CODE : ARENA_SIZE) / CODE_ALIGN;
+  unsigned char *end = map + (iscode == 2 ? ARENA_CODE / 8 * 7 :
+                              iscode ? ARENA_CODE : ARENA_SIZE) / CODE_ALIGN;
   size_t n = alignup(size) / CODE_ALIGN;
   while ((p = (unsigned char *)memchr(p, 0, (size_t)(end - p))) != NULL &&
          (size_t)(end - p) >= n) {
@@ -367,6 +374,7 @@ static uint32_t heapalloc (JitState *js, int iscode, size_t size) {
     }
     p = q;
   }
+  js->full = 1;
   return 0;
 }
 
@@ -1057,7 +1065,7 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
   memset(jp->saw, 0, (size_t)n * sizeof(uint32_t));
   /* pass 2: copy and patch (from here on to the end: the pages of the code are
      not executable meanwhile) */
-  jp->code = luaJ_codealloc(L, codesize);
+  jp->code = luaJ_codealloc(L, codesize, 1);
   if (jp->code == NULL) goto done;
   jp->codesize = (uint32_t)codesize;
   ok = 1;
@@ -1098,7 +1106,7 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 /*
 ** Compile 'p' if it is not compiled yet.  Never throws, never runs the
 ** GC, never allocates through lua_Alloc.  On failure the prototype is
-** never tried again, unless there was only no room for an arena.
+** never tried again, unless there was only no room for it or for an arena.
 */
 static int compileproto (lua_State *L, Proto *p) {
   JitState *js = G(L)->jit;
@@ -1111,8 +1119,9 @@ static int compileproto (lua_State *L, Proto *p) {
       return 0;
     }
   }
-  if (!costof(1, compile(L, js, p))) {
-    p->jithot = JIT_HOT_NEVER;
+  js->full = 0;
+  if (!costof(1, compile(L, js, p))) {  /* (other code may be freed) */
+    p->jithot = js->full ? 1 << 14 : JIT_HOT_NEVER;
     return 0;
   }
   costadd(1, p->jit->codesize);
@@ -1273,10 +1282,10 @@ const JitStencil *luaJ_stencil (int st) {
   return &jit_stencils[st];
 }
 
-unsigned char *luaJ_codealloc (lua_State *L, size_t size) {
+unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
   JitState *js = G(L)->jit;
   uint32_t off;
-  off = heapalloc(js, 1, size);
+  off = heapalloc(js, tier, size);
   if (off == 0) return NULL;
   if (!opencode(js, off, size)) {
     heapfree(js, off, size);

@@ -74,7 +74,7 @@ static void vheld (VC *V, const VState *q, int pc, VHeld *h) {
 static VR vnewob (VC *V, const VOb *like) {
   VOb *o = &V->objs[V->nobjs];
   VR r;
-  if (V->nobjs == VMAXOB) { V->R->why = "v:objects"; return 1; }
+  if (V->nobjs == LUAJ_MAXOBJECTS) { V->R->why = "v:objects"; return 1; }
   if (like) *o = *like;
   else memset(o, 0, sizeof(*o));
   o->loop = o->from = 0;
@@ -676,7 +676,7 @@ static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
 
 /* those of the slots in the exit from 'at' on */
 void vsnapobs (VC *V, VState *q, int at) {
-  unsigned char done[VMAXOB] = {0};
+  unsigned char done[LUAJ_MAXOBJECTS] = {0};
   int j, from = V->nsnapslots;
   for (j = at; j < from; j++) vsnapob(V, q, V->snapslots[j].v, done);
   if (V->nsnapslots - from > V->maxob) V->maxob = V->nsnapslots - from;

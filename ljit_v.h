@@ -243,18 +243,18 @@ typedef struct TR {
 
 #define BARE(nc)	((nc) & ~ONENODE)
 typedef unsigned short VR;  /* the number of a value */
-#define VMAXIR	4000
-#define VMAXBL	500
-#define VMAXLOOP	32
 #define VSLOTS	60	/* of a frame */
 #define VFLD	124	/* names below: slots of all frames; from it on: fields of objects */
 #define VNAMES	220
-#define VMAXOB	60
 #define VMAXFR	64	/* frames */
-#define VMAXPEND	100
-#define VMAXSN	800
-#define VMAXER	200
-#define VMAXSE	6000
+
+/* the sizes of the tables, by that of 'ir' */
+#define VMAXIR	(V->max)
+#define VMAXBL	(V->max / 8)
+#define VMAXPEND	(V->max / 40)
+#define VMAXSN	(V->max / 5)
+#define VMAXER	(V->max / 20)
+#define VMAXSE	(V->max + V->max / 2)
 #define VMAXSPARE	64	/* slots of VO_ANY */
 #define VDEAD	0xffff	/* a slot that is not read any more */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
@@ -316,6 +316,7 @@ typedef struct VBlock {
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
   unsigned char cut;   /* 'vcut' takes some of it away */
+  unsigned char on;    /* 'vunmade': 1: the object comes there, 2: it is made there */
 } VBlock;
 
 typedef struct VState {
@@ -383,7 +384,7 @@ typedef struct VOb {   /* an object */
   VObField f[VMAXKEYS];
 } VOb;
 
-typedef struct VHeld { unsigned char on[VNAMES], n[VMAXOB]; } VHeld;
+typedef struct VHeld { unsigned char on[VNAMES], n[LUAJ_MAXOBJECTS]; } VHeld;
 
 /* the first turn of a loop, compiled apart from the others */
 enum {
@@ -435,7 +436,7 @@ typedef struct VFrame {
 
 typedef struct VC {
   TR *R;
-  VIns *ir; int nir;
+  VIns *ir; int nir, max;  /* max: the room for them */
   void **example;      /* [nir] of a pointer: the object that was seen there; of a
                           number in an outer variable: the variable */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
@@ -498,7 +499,6 @@ typedef struct VC {
 #define VISLAST(op)	((op) >= OP_TAILCALL && (op) <= OP_RETURN1)
 #define VFROM(a)	(~(uint64_t)0 << (a))  /* register a and all after it */
 #define VBIT(s)	((uint64_t)1 << (s))
-#define VMAXDEPTH	4	/* (tr_room_4) */
 #define VMAXINDEX	16	/* tables that follow each other by '__index' */
 
 /*

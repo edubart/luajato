@@ -582,22 +582,21 @@ static int vroomcode (VC *V, const VIns *i) {
 }
 
 /* may object 'r' come to the end of block 'to' without being made? */
-static int vunmade (const VC *V, VR r, int to) {
-  unsigned char on[VMAXBL + 1];  /* 1: it comes there, 2: it is made there */
+static int vunmade (VC *V, VR r, int to) {
   int b = VI(r)->block, k;
   VR t;
-  memset(on, 0, sizeof(on));
+  for (k = 0; k <= to; k++) V->blocks[k].on = 0;
   for (t = V->chain[VO_NEW]; t; t = VI(t)->prev)
     if (VI(t)->k == VI(r)->k && (V->need[t] || luaJ_mutated("t2.val.litterneed")))
-      on[VI(t)->block] = 2;
-  for (on[b] |= 1; b < to; b++) {
+      V->blocks[VI(t)->block].on = 2;
+  for (V->blocks[b].on |= 1; b < to; b++) {
     const VBlock *B = &V->blocks[b];
-    if (on[b] != 1) continue;
+    if (B->on != 1) continue;
     if (B->term == VT_LAST) return 1;
     for (k = 0; k < 2; k++)
-      if (B->succ[k] > b && B->succ[k] <= to) on[B->succ[k]] |= 1;
+      if (B->succ[k] > b && B->succ[k] <= to) V->blocks[B->succ[k]].on |= 1;
   }
-  return on[to] == 1;
+  return V->blocks[to].on == 1;
 }
 
 /* VO_LITTER: the tables that are not made, and the strings.  Loops that count their turns

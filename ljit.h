@@ -22,6 +22,10 @@
 **                         check there before it compiles again (0: at once;
 **                         default 64, 1024 and 256; the last one times the
 **                         size of the region: 'luaJ_h_trdeopt')
+**   LUA_JIT_MAXCODE=n     MB for the code of the state
+**   LUA_JIT_MAXREGION=n   bytecodes of a region, of the functions inlined
+**   LUA_JIT_MAXINLINE=n   into it, and values in it: ljit_limits.h has the
+**   LUA_JIT_MAXVALUES=n   defaults, and limits that only the build can set
 **   LUA_JIT_STRESS=exit   leave to the driver before every instruction
 **                         (re-enter through the pcmap; with a hook set
 **                         since the last poll, go on): tests only

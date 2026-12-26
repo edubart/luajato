@@ -115,7 +115,7 @@ static void vremember (VC *V, VLoop *L) {
   L->nsnapslots = V->nsnapslots; L->nconsts = V->nconsts;
   L->npend = V->npend; L->nframes = V->nframes; L->neras = V->neras;
   L->room = V->room; L->nobjs = V->nobjs; L->nobnames = V->nobnames; L->tmp = V->tmp;
-  if (L == V->loops || L >= V->loops + VMAXLOOP) L->nloops = V->nloops;
+  if (L == V->loops || L >= V->loops + LUAJ_MAXLOOPS) L->nloops = V->nloops;
 }
 
 /* the step of the counted loop from 'head' on, in slot 'a': as the constant of the
@@ -226,7 +226,7 @@ static int vopen (VC *V, int head, int a, int run) {
   unsigned char w[VNAMES];
   VR mk;
   int mem = (S->kill[head - S->head] == ~(uint64_t)0);
-  if (V->nloops >= VMAXLOOP - 1) return vfull(V, "v:loops");
+  if (V->nloops >= LUAJ_MAXLOOPS - 1) return vfull(V, "v:loops");
   if (mem && run) vlistvars(V, head, a, RD(a + 3));
   if (mem) { a = -1; run = 0; }
   if (V->blocks[pre].snap == 0) {
@@ -1025,7 +1025,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
   if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc]))))) {
     V->R->why = NULL; V->redo = V->refused = V->bad = 0;
     vdropway(V, pc, f);
-    vcut(V, f == 0 ? 0 : VMAXLOOP + VF->depth);
+    vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
     vexit(V, pc, EX_GUARD); V->dead = 1;
     return pc + 1;
   }
@@ -1049,7 +1049,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
     if (V->loops[l].frame == 0 && !V->loops[l].mem) p = l;
   vdropway(V, pc, p < 0 ? V->frame : 0);
   if (p < 0) {
-    vcut(V, V->frame == 0 ? 0 : VMAXLOOP + VF->depth);
+    vcut(V, V->frame == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }

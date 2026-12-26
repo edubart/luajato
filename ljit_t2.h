@@ -22,7 +22,7 @@
 ** saw; they are only a guess: each is checked where the code depends on it.  When
 ** checks keep failing, the region gets another VERSION, which knows what they saw (its
 ** facts) and is entered from then on; this run goes on in tier 1.  A fact only makes
-** the place that failed less typed, so a chain of versions ends by itself; T2_MAXCODE
+** the place that failed less typed, so a chain of versions ends by itself; LUAJ_MAXVERSIONS
 ** limits its memory and the time to compile it.
 ** A candidate that cannot become a region loses its probe for good
 ** (luaJ_t2_unprobe).
@@ -41,17 +41,12 @@
 #include "lobject.h"
 #include "lstate.h"
 
+#include "ljit_limits.h"
+
 /* region states */
 #define T2S_NEW		0	/* not compiled yet */
 #define T2S_ON		1	/* compiled and enabled */
 #define T2S_OFF		2	/* rejected or disabled */
-
-/* a region whose versions have so many bytes of code gets no more */
-#define T2_MAXCODE	(768 * 1024)
-/* compiling a region costs time in proportion to its whole function: when
-   the instructions looked at add up to this (0.1 s), a function with
-   thousands of loops gets no more regions */
-#define T2_MAXWORK	(1u << 25)
 
 /* where tier-1 code was sent to a probe: the 'hole' references of an
    item (ljit.c) */
@@ -90,7 +85,7 @@ typedef struct JitT2Proto {
   Proto *p;
   int n;
   struct JitState *js;  /* (luaJ_t2_unprobe) */
-  uint32_t work;        /* see T2_MAXWORK */
+  uint32_t work;        /* see LUAJ_MAXWORK */
   JitT2Ref r[1];  /* [n] */
 } JitT2Proto;
 
@@ -115,6 +110,7 @@ typedef struct JitT2Stats {
   unsigned long ninlcomp, ninlent;  /* regions with an inlined body: compiled,
                                        entries */
   int off;  /* LUA_JIT_TIER=1: no region is compiled */
+  JitLimits max;
   void *mem;  /* kept from one compilation to the next (ljit_v.c), or NULL */
 } JitT2Stats;
 

@@ -216,7 +216,7 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   for (j = 0; j < V->nscans; j++)
     if (V->scans[j].p == p && V->scans[j].head == h && V->scans[j].end == e) return &V->scans[j];
   if (p->maxstacksize > VSLOTS - 4 || p->sizelineinfo == 0 ||
-      n > 601 || V->nscans >= VMAXFR) { R->why = "v:size"; return NULL; }
+      (int)n > luaJ_t2_stats(G(R->L)->jit)->max.region + 1 || V->nscans >= VMAXFR) { R->why = "v:size"; return NULL; }
   S = &V->scans[V->nscans];
   S->p = p; S->head = h; S->end = e;
   S->live = (uint64_t *)tmem(R, n * 4 * sizeof(uint64_t));

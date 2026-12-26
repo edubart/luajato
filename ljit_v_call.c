@@ -12,7 +12,6 @@
 */
 
 
-#define VMAXINL		900	/* instructions of inlined functions */
 #define VMAXSELF	25	/* the size of a region's function that is inlined into itself */
 
 /* is what 'pc' gets called?  (Its arguments, without jumps, are above it) */
@@ -227,7 +226,7 @@ static int vdirect (VC *V, int pc, const Proto **q) {
   const TRFact *f = vfact(V, VF->code + pc);
   if ((f != NULL && vnolearn(f)) || b == 0 || fn == 0 || fn == VDEAD ||
       (fn & VLAZY) || VI(fn)->ty != TY_FN ||
-      (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= VMAXDEPTH ||
+      (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= LUAJ_MAXDEPTH ||
       R->nfn == TR_MAXFN || luaJ_t2_depsof(R->L, cl->p) == NULL) return 0;
   *q = cl->p;
   (void)visproto(V, fn, cl, 0);
@@ -417,11 +416,11 @@ static const char *vnoinline (const VC *V, const VCall *C, const Proto *p) {
   if (C->b < 1 || (C->tail && V->frame == 0)) return "v:tail call";
   if (F->way && !luaJ_mutated("t2.val.wayeffect")) return "v:effect";  /* (it may not
                                                                           begin one) */
-  if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > VMAXDEPTH ||
+  if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > LUAJ_MAXDEPTH ||
       (va && (C->mm || C->b + C->cm > 62 || p->numparams > 61)))  /* (62: 'vopened') */
     return "v:callee";
   for (k = 1; k < V->nframes; k++) size += V->frames[k].scan->p->sizecode;
-  if (size > VMAXINL) return "v:size";
+  if (size > luaJ_t2_stats(G(V->R->L)->jit)->max.inl) return "v:size";
   if (C->pcall && (p->sizep > 0 || va || (F->pcall && C->pcall == 1 && !C->tail)))
     return "v:pcall";  /* (its slots move: 'luaJ_h_pushpcall') */
   return NULL;

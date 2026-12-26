@@ -227,7 +227,7 @@ unsigned char *finish (TR *R) {
     codesize += luaJ_stencil(R->items[it].st)->csize;
   }
   total = (poolsize + codesize + 15) & ~(size_t)15;
-  blk = luaJ_codealloc(R->L, total);
+  blk = luaJ_codealloc(R->L, total, 2);
   if (blk == NULL) { R->why = "no code space"; return NULL; }
   if (R->npool > 0) memcpy(blk, R->pool, (size_t)R->npool * 8);
   code = blk + poolsize;
