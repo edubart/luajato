@@ -67,6 +67,7 @@ t2.isk no region uses the template
 t2.ldn.tag no region uses the template
 t2.pcall.top every exit there sets L->top after it (tr_settop)
 t2.val.item no test is known in which a region begins at an item that has just changed
+t2.val.node a turn begins at a key that is there, and the next step refuses tables with an array itself
 "
 # Decision mutants: points whose mutant changes what the JIT decides, not
 # how a program behaves; caught when decide.sh's pinned decisions change, or a

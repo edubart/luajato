@@ -2045,6 +2045,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
       case J_CALL:  /* 'ci' is a prepared Lua callee */
         goto startfunc;
       case J_CONT:  /* stopped at an instruction boundary of 'ci' */
+        luaJ_testtop(L, ci);
         if (L->hookmask == 0) {
           trap = 0;
           goto returning;  /* may re-enter compiled code */

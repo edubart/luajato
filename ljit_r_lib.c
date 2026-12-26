@@ -303,7 +303,7 @@ TString *makestr (lua_State *L, const char *s, size_t l, unsigned h) {
   ts = (TString *)(*g->frealloc)(g->ud, NULL, LUA_TSTRING, sz);
   if (l_unlikely(ts == NULL)) return NULL;
   g->GCdebt -= (l_mem)sz;
-  ts->marked = luaC_white(g); ts->next = g->allgc; g->allgc = obj2gco(ts);
+  ts->marked = luaC_white(g); ts->next = g->allgc; g->allgc = cast(GCObject *, ts);
   ts->hash = h; ts->extra = 0;
   if (isshort) {
     ts->tt = LUA_VSHRSTR; ts->shrlen = cast(ls_byte, l);

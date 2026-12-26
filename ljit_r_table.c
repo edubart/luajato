@@ -618,6 +618,23 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v) {
   setnilvalue(v);
   return t->metatable == NULL || luaJ_mutated("t2.val.getanymt");
 }
+/* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
+   names, integers and objects are looked for by their hash, others in all nodes */
+const Node *luaJ_nodeof (const Table *t, const TValue *k) {
+  const unsigned size = sizenode(t), m = (size - 1u) | 1u;
+  const Node *n = gnode(t, 0), *e = n + size;
+  int chain = 1;
+  if (ttisshrstring(k)) n += lmod(tsvalue(k)->hash, size);
+  else if (ttisinteger(k)) n += l_castS2U(ivalue(k)) % m;
+  else if (iscollectable(k) && !ttisstring(k)) n += point2uint(gcvalue(k)) % m;
+  else chain = 0;
+  while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
+    if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;
+    n += chain ? gnext(n) : 1;
+  }
+  return n;
+}
+
 /* 'luaH_next' (the entry after 'key' goes to 'out') that raises no error: it gives -1 */
 int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
   unsigned asize = t->asize, size = sizenode(t), i = 0;

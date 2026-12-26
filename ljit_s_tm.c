@@ -736,10 +736,9 @@ JIT_STENCIL(vnextk_5_##t) {  \
   I(5) = more; JIT_NEXT(); }  \
 JIT_STENCIL(vnode_5_##t) {  \
   const Table *h = PH(t);  \
-  const TValue *k = JIT_vRA;  \
-  const Node *n = gnode(h, 0), *e = gnode(h, sizenode(h));  \
-  while (n < e && (keytt(n) != rawtt(k) || keyval(n).i != k->value_.i)) n++;  \
-  T2_X0IF(n == e || h->asize != 0, "t2.val.node")  \
+  const Node *n;  \
+  T2_KEEP(n = luaJ_nodeof(h, JIT_vRA))  \
+  T2_X0IF(n == NULL || h->asize != 0, "t2.val.node")  \
   I(5) = (lua_Integer)(uintptr_t)n; JIT_NEXT(); }
 T2_IR(VNEXT)
 

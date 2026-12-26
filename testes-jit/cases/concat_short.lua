@@ -91,7 +91,7 @@ case("dead", function ()
   return dump(f, "a", "b", "c", "d"), dump(f, "a", "", "c", ""), dump(f, "", "b", "", "d"), dump(f, "a", "b", "", "d"),
          dump(f, "a", 1, 2.0, "d"), dump(f, rep("a", 30), "b", rep("c", 9), ""), dump(g, "a", "b"),
          dump(g, "", "b"), dump(g, "a", ""), dump(g, "a", 5)
-end)
+end, "dead")
 -- numbers, which are written straight into the result: around 40 bytes
 -- (t1.concat.len), with empty strings, and before what has a metamethod
 case("numbers", function ()

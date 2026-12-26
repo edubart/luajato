@@ -149,6 +149,11 @@ l_sinline int ordered (lua_State *L, int x, int y) {
     luaJ_execute(L, ci);
     L->nCcalls -= nyci;
   }
+  else if (l_unlikely(ttisnil(f))) {  /* 'debug.setlocal' in the last call */
+    L->top.p = func;
+    lua_unlock(L);
+    return lua_compare(L, x, y, LUA_OPLT);
+  }
   else luaD_callnoyield(L, func, 1);
   lua_unlock(L);
   L->top.p--;
@@ -246,6 +251,9 @@ static int fast_sort (lua_State *L) {
                     : aux_getn(L, 1, TAB_RW);
     if (n > 1) {
       luaL_argcheck(L, n < INT_MAX, 1, "array too big");
+      if (!lua_isnil(L, 2))  /* (a '__len' may have changed it) */
+        luaL_checktype(L, 2, LUA_TFUNCTION);
+      lua_settop(L, 2);  /* (nothing else stays alive) */
       lua_settop(L, S_Y);
       sortcalls(L, 1, (IdxT)n, 0);
       lua_settop(L, 2);  /* (idem) */
