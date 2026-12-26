@@ -180,7 +180,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   else {
     JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
-    costadd(2, R->v->size);
+    costadd(2, R->ver->size);
     t->ncompiled++; t->ninlcomp += (R->nfn > 0);
     r->entry = code; luaJ_t2_relink(r, code);
   }
