@@ -1,5 +1,5 @@
--- decide: compiled 26,
--- a check that fails for a number of the other type teaches all reads of the same list and
+-- decide: compiled 29,
+-- a check that fails for a float, but met an integer, teaches all reads of the same list and
 -- all fields of the same name: versions of these loops do not learn each of them alone
 local function list (p, n)
   local s = 0
@@ -12,7 +12,7 @@ local function dot (a, b, n)
   return s
 end
 local function show (v) return math.type(v) .. " " .. string.format("%.14g", v) end
-local lists = {{1, 2, 3, 4}, {1.5, 2.5, 3.5, 4.5}, {1, 2.5, 3, 4.5}, {0.5, 2, 3.5, 4}}
+local lists = {{1, 2.5, 3, 4.5}, {1.5, 2.5, 3.5, 4.5}, {0.5, 2, 3.5, 4}, {1, 2, 3, 4}}
 for k = 1, 60 do
   local p = lists[k % 4 + 1]
   local r = list(p, 40)

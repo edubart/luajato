@@ -570,7 +570,9 @@ static int vitemtype (VC *V, VR t, VR b, lua_Integer k, int store, TValue *o) {
   if (store && ty == 0 && V->read.t == t && V->read.b == b && V->read.k == k)
     ty = V->read.ty;
   ty = vexpect(f, ty);
-  if (f && ty == TY_MIX) V->itemty[t] = TY_MIX;  /* (then others are not all of one type) */
+  if (f && (f->failed & FAILED_FLT) && ty == TY_MIX)
+    V->itemty[t] = TY_MIX;  /* (integers among floats are anywhere; a float among integers
+                               often is only the first item) */
   else if (ISNUMTY(ty) && V->itemty[t] == TY_MIX) ty = TY_MIX;
   if (!store && ty == 0 && f == NULL) {
     ty = vonetype(vtier1saw(VF->scan->p, V->pc));
