@@ -52,7 +52,7 @@ Steps (quick / `--full`):
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
 | dumpcheck | runs the release build on the programs of `bench/cases/classic`, `numeric` and `runtime` and of `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
 | suite, cases | `run.sh`: the Lua tests (below) under stock Lua against the release binary: `suite/` in modes off, tier1, thr0 and dflt (`--full`: def and exit too), `cases/` in all six |
-| limits | `suite/` in modes small and large (`--full`: `cases/` too) |
+| limits | `suite/` and mem_code_full in modes small and large (`--full`: `cases/` too) |
 | vcheck | the cases in the `check` build, with its checks (`ljit_v_test.c`, below) |
 | run-ltests | `run.sh --self`: the same files under the ltests build (lua_assert on, the test library T: external strings, and a `luai_userstateyield` that checks where it is called), whose limits are not stock's: def, thr0 and exit against its own LUA_JIT=0 (`--full` adds run-asan: the same under the asan build) |
 | decide | `decide.sh`: JIT decisions pinned by cases. Each `-- decide: TEXT` line of a case must be a substring of its tier-2 statistics line under `LUA_JIT_THRESHOLD=0 LUA_JIT_STATS=1` (e.g. `t2_luaout`: its loops get regions with their calls inlined). mutate.sh runs it for the decision mutants listed in its `DECIDE` (mutants that change what is compiled and not what it does, such as `t2.ver.cap`: how much code the versions of a region may have) |
@@ -154,6 +154,7 @@ line prints its rerun command.
   The zero generator (`fuzzgen_zero.lua`) has arrays with items at 0 and below and moves items between the array part and the hash part.  About one seed in 400 is RARE: stock chooses the border of a table with holes by its string-hash seed.
 
   The carry generator (`fuzzgen_carry.lua`) writes loops that read the item stored one turn before, with other stores, conditions and jumps in between and steps other than 1.
+  The fields generator (`fuzzgen_fields.lua`) does the same with fields, items at a fixed place, outer variables and globals.
   The sum generator (`fuzzgen_sum.lua`) writes loops whose sums start as integers and go on as floats on some ways only, or are too large or nil.
 
   The hof generator (`fuzzgen_hof.lua`) writes helpers with loops that call functions made at the call, kept or joined to other variables.  The iter generator (`fuzzgen_iter.lua`) writes `for ... in` loops over iterators written in Lua: closures with state, functions of state and control, with several results, errors and yields.

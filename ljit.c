@@ -64,9 +64,9 @@ JIT_FINGERPRINT(JIT_FPCHK)
 
 /* one arena per state, all of them near the executable */
 #define ARENA_CODE	(js->maxcode)	/* code part (RX) */
-#define ARENA_SIZE	(ARENA_CODE + ((ARENA_CODE / 3 + 0x1fffff) & ~(size_t)0x1fffff))
-						/* and data part (RW) */
-#define ARENA_MANY	((size_t)24 << 20)	/* the code part when there are many */
+#define ARENA_SIZE	((ARENA_CODE + ARENA_CODE / 3 + 0xffffff) & ~(size_t)0xffffff)
+				/* and data part (RW); of 16 MB each, see 'mapnear' */
+#define ARENA_MANY	((size_t)12 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
 /* the largest LUAJ_MAXCODE: calls and jumps reach all of twice ARENA_SIZE */
 #define MAXMAXCODE	(JIT_ARCH_CALLRANGE < ((int64_t)1 << 30) ? 32 : 512)
@@ -178,7 +178,7 @@ void luaJ_initstate (lua_State *L) {
   js->maxcode = (size_t)limit("LUA_JIT_MAXCODE", LUAJ_MAXCODE, 1, MAXMAXCODE) << 20;
   js->t2.max.region = limit("LUA_JIT_MAXREGION", LUAJ_MAXREGION, 0, 0xffff);
   js->t2.max.inl = limit("LUA_JIT_MAXINLINE", LUAJ_MAXINLINE, 0, 0xffff);
-  js->t2.max.values = limit("LUA_JIT_MAXVALUES", LUAJ_MAXVALUES, 0, 32000);
+  js->t2.max.values = limit("LUA_JIT_MAXVALUES", LUAJ_MAXVALUES, 400, 32000);
   {
     const char *s = getenv("LUA_JIT_STRESS");
     js->stress = (s != NULL && strcmp(s, "exit") == 0);
@@ -315,7 +315,7 @@ static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
 static int arenainit (JitState *js) {
   size_t off;
   int i;
-  js->arena = mapnear(js, 8 * ARENA_SIZE < MAXREACH ? 8 * ARENA_SIZE : MAXREACH);
+  js->arena = mapnear(js, 4 * ARENA_SIZE < MAXREACH ? 4 * ARENA_SIZE : MAXREACH);
   if (js->arena == NULL && JIT_ARCH_NEAR != 0) {
     if (ARENA_CODE > ARENA_MANY) ARENA_CODE = ARENA_MANY;
     js->arena = mapnear(js, MAXREACH);
@@ -457,6 +457,7 @@ typedef struct Comp {
   int *probe;    /* [n] item index of the t2_probe of a back-edge pc, or
                     -1 (NULL: no tier-2 candidates) */
   size_t ksize;  /* bytes of the constant pool in the data block */
+  size_t hotend, coldend;  /* ends of the hot and of the cold parts of the code */
 } Comp;
 
 
@@ -498,18 +499,28 @@ static Selector familyof (OpCode op) {
 }
 
 
+/* where the instruction at 'pc' may jump to (a comparison: with the JMP after it), or -1 */
+int luaJ_target (const Instruction *code, int pc) {
+  Instruction i = code[pc];
+  switch (GET_OPCODE(i)) {
+    case OP_JMP: return pc + 1 + GETARG_sJ(i);
+    case OP_FORPREP: return pc + 2 + GETARG_Bx(i);
+    case OP_FORLOOP: case OP_TFORLOOP: return pc + 1 - GETARG_Bx(i);
+    case OP_TFORPREP: return pc + 1 + GETARG_Bx(i);
+    default: return iscmp(GET_OPCODE(i)) ? pc + 2 + GETARG_sJ(code[pc + 1]) : -1;
+  }
+}
+
+
 /* selection order: family selector, 'jit_st_<OPNAME>', exit stub */
 static int selectst (Comp *C, int pc) {
-  Instruction i = C->J.code[pc];
-  OpCode op = GET_OPCODE(i);
+  OpCode op = GET_OPCODE(C->J.code[pc]);
   Selector sel = familyof(op);
   int st = JIT_ST_NONE;
   if (sel != NULL)
     st = sel(&C->J, pc);
-  else if (op == OP_JMP) {
-    int sj = getarg(i, POS_sJ, SIZE_sJ) - OFFSET_sJ;
-    st = (sj < 0) ? JIT_ST_JMP__back : JIT_ST_JMP;
-  }
+  else if (op == OP_JMP)
+    st = luaJ_target(C->J.code, pc) <= pc ? JIT_ST_JMP__back : JIT_ST_JMP;
   if (st == JIT_ST_NONE)
     st = C->js->st[op];
   if (st == JIT_ST_NONE)
@@ -529,31 +540,13 @@ static int validate (const Proto *p) {
     if (iscmp(op) && next != OP_JMP) return 0;
     if (usesextra(i) && next != OP_EXTRAARG) return 0;
     if (op == OP_TFORPREP) {
-      int t = pc + 1 + getarg(i, POS_Bx, SIZE_Bx);
+      int t = luaJ_target(p->code, pc);
       if (t + 1 >= n || GET_OPCODE(p->code[t]) != OP_TFORCALL ||
           GET_OPCODE(p->code[t + 1]) != OP_TFORLOOP)
         return 0;
     }
   }
   return 1;
-}
-
-
-/* branch target of the instruction at 'pc' (-1 if none) */
-static int branchtarget (const Proto *p, int pc) {
-  Instruction i = p->code[pc];
-  int bx = getarg(i, POS_Bx, SIZE_Bx);
-  switch (GET_OPCODE(i)) {
-    case OP_JMP: return pc + 1 + getarg(i, POS_sJ, SIZE_sJ) - OFFSET_sJ;
-    case OP_FORPREP: return pc + bx + 2;
-    case OP_FORLOOP: case OP_TFORLOOP: return pc + 1 - bx;
-    case OP_TFORPREP: return pc + 1 + bx;
-    default:
-      if (isarith(GET_OPCODE(i))) return pc + 1;  /* MMBIN: slow path */
-      if (iscmp(GET_OPCODE(i)))  /* the consumed JMP's target */
-        return pc + 2 + getarg(p->code[pc + 1], POS_sJ, SIZE_sJ) - OFFSET_sJ;
-      return -1;
-  }
 }
 
 
@@ -564,7 +557,8 @@ int luaJ_t1target (const Proto *p, int pc, int h) {
     case JIT_HOLE_CONT:
       return isarith(GET_OPCODE(i)) ? pc + 2 : pc + 1 + usesextra(i);
     case JIT_HOLE_SKIP: return pc + 2 + usesextra(i);
-    case JIT_HOLE_TARGET: case JIT_HOLE_XT: return branchtarget(p, pc);
+    case JIT_HOLE_TARGET: case JIT_HOLE_XT:  /* (arithmetic: MMBIN*, the slow path) */
+      return isarith(GET_OPCODE(i)) ? pc + 1 : luaJ_target(p->code, pc);
     case JIT_HOLE_X0: return pc;
     case JIT_HOLE_X1: return pc + 1;
     case JIT_HOLE_X2: return pc + 2;
@@ -615,7 +609,7 @@ static int coderef (Comp *C, const Item *it, int h, int *rpc) {
     return R_PC;
   }
   if (it->role == I_MAIN && h == JIT_HOLE_TARGET &&
-      iscmp(GET_OPCODE(p->code[pc])) && branchtarget(p, pc) <= pc) {
+      iscmp(GET_OPCODE(p->code[pc])) && luaJ_target(p->code, pc) <= pc) {
     *rpc = pc + 1;  /* a backward jump: its own stencil polls the trap */
     return R_PC;
   }
@@ -957,143 +951,162 @@ void luaJ_t1forget (const Proto *p, int pc) {
     p->jit->saw[(pc - p->sizecode) * JIT_NCACHE_N + k] = JIT_NONODE;
 }
 
-static int compile (lua_State *L, JitState *js, Proto *p) {
-  int n = p->sizecode;
-  int pc, it, entryit, ok = 0;
-  int *from;
-  size_t codesize, hotend, coldend, datasize, ksize;
-  JitProto *jp = NULL;
-  Comp C;
-  memset(&C, 0, sizeof(C));
-  if (n <= 0 || !validate(p))
-    return 0;
-  C.js = js;
-  C.J.L = L; C.J.p = p; C.J.code = p->code; C.J.sizecode = n;
-  C.J.js = js;
-  C.maxitems = 6 * n + 4;  /* (stencil, POST, t1_saw, two stubs,
-                              tier-2 probe) */
-  C.items = (Item *)malloc((size_t)C.maxitems * sizeof(Item));
-  C.first = (int *)malloc(sizeof(int) * 6 * (size_t)n);
-  jp = (JitProto *)calloc(1, sizeof(JitProto));
-  if (!C.items || !C.first || !jp) goto done;
-  C.J.pcinfo = jp->pi = (JitPcInfo *)calloc((size_t)n, sizeof(JitPcInfo));
-  if (jp->pi == NULL) goto done;
-  C.postit = C.first + n; C.xstub = C.first + 2 * n; C.xcstub = C.first + 3 * n;
-  C.sawit = C.first + 4 * n;
-  for (pc = 0; pc < 5 * n; pc++) C.first[pc] = -1;
-  /* selection */
-  C.J.from = from = C.first + 5 * n;
+/* the template of each instruction, and what the code of tier 2 needs */
+static void selectall (Comp *C) {
+  Proto *p = C->J.p;
+  int pc, n = p->sizecode, *from = C->first + 5 * n;  /* (J.from) */
   for (pc = 0; pc < n; pc++) from[pc] = n;
   for (pc = 0; pc < n; pc++) {
-    int t = branchtarget(p, pc);
-    C.J.pcinfo[pc].post = JIT_ST_NONE;
+    int t = luaJ_t1target(p, pc, JIT_HOLE_TARGET);
+    C->J.pcinfo[pc].post = JIT_ST_NONE;
     if (t >= 0 && (t <= pc || from[t] > pc)) from[t] = (t > pc) ? pc : -1;
-    if (usesextra(p->code[pc])) C.J.pcinfo[pc + 1].flags |= PF_DEAD;
+    if (usesextra(p->code[pc])) C->J.pcinfo[pc + 1].flags |= PF_DEAD;
   }
   for (pc = 0; pc < n; pc++) {
     OpCode op = GET_OPCODE(p->code[pc]);
-    if (C.J.pcinfo[pc].flags & PF_DEAD) continue;
-    C.J.pcinfo[pc].st = (short)selectst(&C, pc);
-    if ((isarith(op) || iscmp(op)) && C.J.pcinfo[pc].st != JIT_ST_exit)
-      C.J.pcinfo[pc + 1].flags |= PF_CONSUMED;  /* MMBIN*, JMP */
+    if (C->J.pcinfo[pc].flags & PF_DEAD) continue;
+    C->J.pcinfo[pc].st = (short)selectst(C, pc);
+    if ((isarith(op) || iscmp(op)) && C->J.pcinfo[pc].st != JIT_ST_exit)
+      C->J.pcinfo[pc + 1].flags |= PF_CONSUMED;  /* MMBIN*, JMP */
   }
-  jp->tpls = C.J.tpls;
-  jp->t2 = C.J.t2 = luaJ_t2_select(&C.J);  /* tier-2 back-edges */
-  /* layout: prologue, hot stream, out-of-line stream, stubs */
-  entryit = additem(&C, JIT_ST_entry, 0, I_ENTRY);
+}
+
+/* the items in their order: the entry, the instructions, those that others consume, stubs */
+static int layout (Comp *C) {
+  const Proto *p = C->J.p;
+  int pc, it, n = p->sizecode;
+  additem(C, JIT_ST_entry, 0, I_ENTRY);
   for (pc = 0; pc < n; pc++) {
-    JitPcInfo *pi = &C.J.pcinfo[pc];
+    JitPcInfo *pi = &C->J.pcinfo[pc];
     if (pi->flags & (PF_DEAD | PF_CONSUMED)) continue;
-    C.first[pc] = it = additem(&C, pi->st, pc, I_MAIN);
-    if (pi->st == JIT_ST_exit) C.xstub[pc] = it;
-    if (pi->post != JIT_ST_NONE)
-      C.postit[pc] = additem(&C, pi->post, pc, I_POST);
-    if (saws(p->code[pc]))
-      C.sawit[pc] = additem(&C, JIT_ST_t1_saw, pc, I_SAW);
+    C->first[pc] = it = additem(C, pi->st, pc, I_MAIN);
+    if (pi->st == JIT_ST_exit) C->xstub[pc] = it;
+    if (pi->post != JIT_ST_NONE) C->postit[pc] = additem(C, pi->post, pc, I_POST);
+    if (saws(p->code[pc])) C->sawit[pc] = additem(C, JIT_ST_t1_saw, pc, I_SAW);
   }
   for (pc = 0; pc < n; pc++) {
-    JitPcInfo *pi = &C.J.pcinfo[pc];
+    JitPcInfo *pi = &C->J.pcinfo[pc];
     if (!(pi->flags & PF_CONSUMED)) continue;
-    C.first[pc] = it = additem(&C, pi->st, pc, I_OOL);
-    if (pi->st == JIT_ST_exit) C.xstub[pc] = it;
+    C->first[pc] = it = additem(C, pi->st, pc, I_OOL);
+    if (pi->st == JIT_ST_exit) C->xstub[pc] = it;
   }
-  if (C.J.t2 != NULL && !t2probes(&C)) goto done;
-  if (C.nitems >= C.maxitems || !needstubs(&C, 0, C.nitems))
-    goto done;
+  if (C->J.t2 != NULL && !t2probes(C)) return 0;
+  if (C->nitems >= C->maxitems || !needstubs(C, 0, C->nitems)) return 0;
   for (pc = 0; pc < n; pc++) {  /* EXTRAARG: re-enter at its owner */
-    if (C.J.pcinfo[pc].flags & PF_DEAD) C.first[pc] = C.first[pc - 1];
-    lua_assert(C.first[pc] >= 0);
+    if (C->J.pcinfo[pc].flags & PF_DEAD) C->first[pc] = C->first[pc - 1];
+    lua_assert(C->first[pc] >= 0);
   }
-  /* pass 1: sizes and offsets */
-  codesize = 0;
-  for (it = 0; it < C.nitems; it++) {
-    const JitStencil *s = &jit_stencils[C.items[it].st];
-    C.items[it].off = (uint32_t)codesize;
-    C.items[it].size = s->size - (strippable(&C, it) ? JIT_ARCH_JUMPSIZE : 0u);
-    codesize += C.items[it].size;
+  return 1;
+}
+
+/* the place of each item: the hot parts, then the cold ones on their own line */
+static void placeall (Comp *C) {
+  size_t size = 0;
+  int it;
+  for (it = 0; it < C->nitems; it++) {
+    const JitStencil *s = &jit_stencils[C->items[it].st];
+    C->items[it].off = (uint32_t)size;
+    C->items[it].size = s->size - (strippable(C, it) ? JIT_ARCH_JUMPSIZE : 0u);
+    size += C->items[it].size;
   }
-  hotend = codesize;
-  codesize = alignup(codesize);  /* cold part on its own line */
-  for (it = 0; it < C.nitems; it++) {  /* cold parts after the hot code */
-    C.items[it].coff = (uint32_t)codesize;
-    codesize += jit_stencils[C.items[it].st].csize;
+  C->hotend = size;
+  size = alignup(size);
+  for (it = 0; it < C->nitems; it++) {
+    C->items[it].coff = (uint32_t)size;
+    size += jit_stencils[C->items[it].st].csize;
   }
-  coldend = codesize;
-  codesize = alignup(codesize);
-  ksize = ((size_t)p->sizek + 1) * sizeof(TValue);
-  C.ksize = ksize;  /* the NCACHE slots follow the constant pool */
-  datasize = ksize + (size_t)n * (JIT_NCACHE_N + 1) * sizeof(uint32_t);
-  datasize = alignup(datasize);
-  if (codesize > UINT32_MAX / 2 || datasize > UINT32_MAX / 2) goto done;
-  jp->pcmap = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)n);
-  if (jp->pcmap == NULL) goto done;
-  jp->postmap = (uint32_t *)calloc((size_t)n, sizeof(uint32_t));
-  if (jp->postmap == NULL) goto done;
-  jp->dataoff = heapalloc(js, 0, datasize);
-  if (jp->dataoff == 0) goto done;
-  jp->datasize = (uint32_t)datasize;
-  if (JIT_OS_COMMITS && !setprot(js, jp->dataoff, datasize, JIT_OS_RW))
-    goto done;
+  C->coldend = size;
+}
+
+/* the data block: the constants (and a nil), the places in the caches, and what 't1_saw' notes */
+static int makedata (Comp *C, JitProto *jp) {
+  JitState *js = C->js;
+  const Proto *p = C->J.p;
+  size_t n = (size_t)p->sizecode, ksize = ((size_t)p->sizek + 1) * sizeof(TValue);
+  size_t size = alignup(ksize + n * (JIT_NCACHE_N + 1) * sizeof(uint32_t)), k;
+  uint32_t *nc;
+  if (size > UINT32_MAX / 2) return 0;
+  jp->dataoff = heapalloc(js, 0, size);
+  if (jp->dataoff == 0) return 0;
+  jp->datasize = (uint32_t)size;
+  if (JIT_OS_COMMITS && !setprot(js, jp->dataoff, size, JIT_OS_RW)) return 0;
   jp->data = js->arena + jp->dataoff;
-  /* data block: constant pool (+ dummy), NCACHE slots */
   if (p->sizek > 0)  /* p->k may be NULL */
     memcpy(jp->data, p->k, (size_t)p->sizek * sizeof(TValue));
   setnilvalue((TValue *)jp->data + p->sizek);
-  for (it = 0; it < n * JIT_NCACHE_N; it++)
-    ((uint32_t *)(void *)(jp->data + ksize))[it] = JIT_NONODE;
-  jp->saw = (uint32_t *)(void *)(jp->data + ksize) + n * JIT_NCACHE_N;
-  memset(jp->saw, 0, (size_t)n * sizeof(uint32_t));
-  /* pass 2: copy and patch (from here on to the end: the pages of the code are
-     not executable meanwhile) */
-  jp->code = luaJ_codealloc(L, codesize, 1);
-  if (jp->code == NULL) goto done;
-  jp->codesize = (uint32_t)codesize;
-  ok = 1;
-  for (it = 0; it < C.nitems && ok; it++)
-    ok = patchitem(&C, jp, it);
+  C->ksize = ksize;
+  nc = (uint32_t *)(void *)(jp->data + ksize);
+  for (k = 0; k < n * JIT_NCACHE_N; k++) nc[k] = JIT_NONODE;
+  jp->saw = nc + n * JIT_NCACHE_N;
+  memset(jp->saw, 0, n * sizeof(uint32_t));
+  return 1;
+}
+
+/* copy and patch (meanwhile the pages of the code are not executable) */
+static int makecode (Comp *C, JitProto *jp) {
+  size_t size = alignup(C->coldend);
+  int it, ok = 1;
+  jp->code = luaJ_codealloc(C->J.L, size, 1);
+  if (jp->code == NULL) return 0;
+  jp->codesize = (uint32_t)size;
+  for (it = 0; it < C->nitems && ok; it++)
+    ok = patchitem(C, jp, it);
   /* fill the gap before the cold parts and the tail */
-  memset(jp->code + hotend, JIT_ARCH_PAD, C.items[0].coff - hotend);
-  memset(jp->code + coldend, JIT_ARCH_PAD, codesize - coldend);
-  ok = luaJ_codeseal(L, jp->code, codesize) && ok;
-  if (!ok) goto done;
-  for (pc = 0; pc < n; pc++)
-    jp->pcmap[pc] = C.items[C.first[pc]].off;
-  for (it = 1; it < C.nitems; it++) {
-    int q = C.items[it].pc;
-    if (q >= 0 && q < n && C.J.pcinfo[q].post != JIT_ST_NONE &&
-        C.items[it].st == C.J.pcinfo[q].post)
-      jp->postmap[q] = C.items[it].off;
+  memset(jp->code + C->hotend, JIT_ARCH_PAD, C->items[0].coff - C->hotend);
+  memset(jp->code + C->coldend, JIT_ARCH_PAD, size - C->coldend);
+  return luaJ_codeseal(C->J.L, jp->code, size) && ok;
+}
+
+/* where the code of each instruction is, where calls return to, and where the function starts */
+static void makemaps (Comp *C, JitProto *jp) {
+  int pc, it, n = C->J.sizecode;
+  for (pc = 0; pc < n; pc++) {
+    jp->pcmap[pc] = C->items[C->first[pc]].off;
+    if (C->postit[pc] >= 0) jp->postmap[pc] = C->items[C->postit[pc]].off;
   }
   jp->start = jp->pcmap[0];
-  if (C.probe != NULL) {
-    t2probed(&C, jp);
-    if (C.probe[n - 1] >= 0 && !isvararg(p))
-      jp->start = C.items[C.probe[n - 1]].off;
-  }
-  if (js->dump) dumpcode(&C, jp, coldend);
+  if (C->probe == NULL) return;
+  t2probed(C, jp);
+  it = C->probe[n - 1];
+  if (it >= 0 && !isvararg(C->J.p)) jp->start = C->items[it].off;
+}
+
+static int compile (lua_State *L, JitState *js, Proto *p) {
+  size_t n = (size_t)p->sizecode, k;
+  int ok = 0;
+  JitProto *jp;
+  Comp C;
+  if (p->sizecode <= 0 || !validate(p))
+    return 0;
+  memset(&C, 0, sizeof(C));
+  C.js = C.J.js = js;
+  C.J.L = L; C.J.p = p; C.J.code = p->code; C.J.sizecode = p->sizecode;
+  C.maxitems = 6 * p->sizecode + 4;  /* (stencil, POST, t1_saw, two stubs,
+                                        tier-2 probe) */
+  C.items = (Item *)malloc((size_t)C.maxitems * sizeof(Item));
+  C.first = (int *)malloc(6 * n * sizeof(int));
+  jp = (JitProto *)calloc(1, sizeof(JitProto));
+  if (!C.items || !C.first || !jp) goto done;
+  jp->pi = (JitPcInfo *)calloc(n, sizeof(JitPcInfo));
+  jp->pcmap = (uint32_t *)malloc(n * sizeof(uint32_t));
+  jp->postmap = (uint32_t *)calloc(n, sizeof(uint32_t));
+  if (!jp->pi || !jp->pcmap || !jp->postmap) goto done;
+  C.J.pcinfo = jp->pi;
+  C.postit = C.first + n; C.xstub = C.first + 2 * n; C.xcstub = C.first + 3 * n;
+  C.sawit = C.first + 4 * n; C.J.from = C.first + 5 * n;
+  for (k = 0; k < 5 * n; k++) C.first[k] = -1;
+  selectall(&C);
+  jp->tpls = C.J.tpls;
+  jp->t2 = C.J.t2 = luaJ_t2_select(&C.J);  /* tier-2 back-edges */
+  if (!layout(&C)) goto done;
+  placeall(&C);
+  if (C.coldend > UINT32_MAX / 2 || !makedata(&C, jp) || !makecode(&C, jp)) goto done;
+  makemaps(&C, jp);
+  if (js->dump) dumpcode(&C, jp, C.coldend);
   p->jit = jp;
-  p->jit_entry = jp->code + C.items[entryit].off;
+  p->jit_entry = jp->code + C.items[0].off;
   jp = NULL;
+  ok = 1;
  done:
   if (jp != NULL) freejp(js, jp);
   free(C.items);

@@ -322,43 +322,42 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   i->prev = *p; *p = r;
   for (p = &V->blocks[L->first].phi; *p > r; p = &VI(*p)->next) ;
   i->next = *p; *p = r;
-  i->op = VO_PHI; i->a = a; i->b = b; i->c = 0; i->k = 0; i->mem = 0; i->block = L->first;
+  i->op = VO_PHI; i->a = a; i->b = b; i->c = i->d = 0; i->k = 0; i->mem = 0;
+  i->block = L->first;
 }
 
-/* An item that each turn of the counted loop 'l' stores, and the next one loads: it is
-   loaded before the loop, and then a value of the loop.  Only where that is all that
-   the loop stores of its kind, in every turn (else a marker is its last version), and
-   all items were checked before it */
-static void vcarry (VC *V, int l, int ty) {
+/* A number that the last store of kind 'm' in each turn of the loop 'l' leaves where the
+   next turn loads it (the same place, or the next item): it is loaded before the loop, and
+   then a value of the loop.  Only if every turn comes to that store (else a marker is the
+   last version), and what makes the load safe was checked before the loop */
+static void vcarry (VC *V, int l, int m) {
   VLoop *L = &V->loops[l];
-  int m = VK_ITEM(ty), sub, kf;
-  VR s = V->st.v[m], r, prev, t, q, inv, from;
-  const VIns *S = VI(s);
-  if (!(L->kill >> m & 1) || (L->kill >> VK_TAG(ty) & 1) || S->op != VO_STORE ||
-      S->mem != L->mark || S->b == 0 ||
-      VI(S->a)->op != VO_PTR || !vdom(V, VI(S->a)->block, L->pre) ||
-      vinduct(V, S->b, &inv, &sub) != l) return;
-  t = VI(S->a)->a;
-  for (r = V->chain[VO_LOAD]; r >= L->nir; r = prev) {
-    const VIns *i = VI(r);
-    prev = i->prev;
-    if (i->a != S->a || i->b != S->b || i->mem != S->mem || i->ty != ty ||
-        (i->k != S->k + 8 * sub * L->step && !luaJ_mutated("t2.val.carry"))) continue;
-    from = vfirst(V, L, inv, sub, -i->k / 8, &kf);
-    for (q = V->chain[VO_ALL]; q; q = VI(q)->prev) {
-      const VIns *c = VI(q);
-      if (c->a == t && c->b == from && c->c == L->count && c->ty == ty &&
-          c->k == VALLK(kf, sub * L->step) && c->mem == V->st.v[VK_TAG(ty)] &&
-          vdom(V, c->block, L->pre)) break;
-    }
-    if (q) {
-      VState st = V->st;
-      V->st = L->in; V->loop = L->outer; V->st.block = L->pre;
-      from = vload(V, ty, S->a, from, -8 * kf, m, 0);
-      V->loop = l; V->st = st;
-      vtophi(V, L, r, from, S->c);
-    }
-    return;
+  const VIns *S = VI(V->st.v[m]), *i;
+  int ty = S->ty, sub = 0, k = S->k, n;
+  VR r, inv = 0, b = S->b, from;
+  if (S->op != VO_STORE || !ISNUMTY(ty) || !vdom(V, VI(S->a)->block, L->pre) ||
+      (L->kill >> (VISUP(m) ? VK_UPTAG : VK_TAG(ty)) & 1)) return;
+  if (!vdom(V, VI(b)->block, L->pre)) {
+    if (vinduct(V, b, &inv, &sub) != l) return;
+    k += 8 * sub * L->step;
+  }
+  for (r = V->chain[VO_LOAD]; r >= L->nir; r = i->prev) {
+    i = VI(r);
+    if (i->a == S->a && i->b == b && i->mem == L->mark && i->ty == ty &&
+        (i->k == k || luaJ_mutated("t2.val.carry"))) break;
+  }
+  if (r < L->nir || i->d == 0 ||
+      (!vdom(V, VI(i->d)->block, L->pre) && !luaJ_mutated("t2.val.carrychk"))) return;
+  for (n = 0, from = V->blocks[L->first].phi; from != 0; from = VI(from)->next)
+    n += (VI(from)->ty == ty);
+  if (n >= 6) return;  /* (one more has no register) */
+  {
+    VState st = V->st;
+    V->st = L->in; V->loop = L->outer; V->st.block = L->pre;
+    if (sub) { b = vfirst(V, L, inv, sub, -k / 8, &k); k *= -8; }
+    from = vload(V, ty, S->a, b, k, m, 0);
+    V->loop = l; V->st = st;
+    vtophi(V, L, r, from, S->c);
   }
 }
 
@@ -448,8 +447,8 @@ static int vfieldcopies (VC *V, const VLoop *L) {
 static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
   int i, s, again = 0;
   for (i = 0; i < L->nphi; i++) {
-    VR p = L->phiof[s = L->slots[i]], v = V->st.s[s] == VDEAD ? p : RDS(s);
-    if (VISOBJ(v)) { vreal(V, v); v = RDS(s); }
+    VR p = L->phiof[s = L->slots[i]], v = V->st.s[s] == VDEAD ? p : RDSLOT(s);
+    if (VISOBJ(v)) { vreal(V, v); v = RDSLOT(s); }
     VDECIDED(v);
     if (vjoin(vrange(V, p), vrange(V, v)) != vrange(V, p)) {
       vwiden(V, L, s, p, v); again = 1;
@@ -460,7 +459,7 @@ static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
   vcopies(V, L);
   for (i = 0; i < L->nphi; i++) {
     VR p = L->phiof[s = L->slots[i]];
-    vtonext(V, p, V->st.s[s] == VDEAD ? p : RDS(s), pc, poll);
+    vtonext(V, p, V->st.s[s] == VDEAD ? p : RDSLOT(s), pc, poll);
   }
   return V->R->why == NULL;
 }
@@ -513,7 +512,7 @@ static int vclose (VC *V, int pc) {
     vheld(V, &V->st, to, &h);
     for (s = 0; s < V->nobnames; s++)
       if (V->st.s[s] != VDEAD && (V->st.s[s] & 0x80ff) == (VLAZY | V->loop))
-        V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDS(s) : VDEAD;
+        V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDSLOT(s) : VDEAD;
   }
   if (L->a >= 0 && L->index == 0) {  /* its step is no constant */
     s = L->a + 2;
@@ -521,8 +520,8 @@ static int vclose (VC *V, int pc) {
   }
   if (R->why) return 0;
   if ((i = vnextvals(V, L, pc, poll)) <= 0) return i;
-  if (L->a >= 0 && !L->mem) {
-    vcarry(V, V->loop, TY_INT); vcarry(V, V->loop, TY_FLT);
+  if (!L->mem) {
+    for (i = 0; i < 64; i++) if (L->kill >> i & 1) vcarry(V, V->loop, i);
     if (R->why) return 0;
   }
   b = V->st.block;
@@ -576,7 +575,7 @@ static int vforprep (VC *V, int pc) {
     VState st = V->st;
     V->st.block = (VR)no;
     V->st.s[s] = V->st.s[s + 1] = V->st.s[s + 2] = VDEAD;
-    vgoto(V, FORPREPTO(pc, i), 1);
+    vgoto(V, luaJ_target(VF->code, pc), 1);
     V->st = st;
   }
   if (yes == 0) { V->dead = 1; return V->R->why == NULL; }
@@ -706,7 +705,7 @@ static int vturn (VC *V, int pc) {
   Instruction i = F->code[pc];
   VR *ra = &V->st.s[F->off];
   int run = (GET_OPCODE(i) == OP_TFORCALL), a = GETARG_A(i), last = pc + run, yes, no;
-  int head = last + 1 - GETARG_Bx(F->code[last]);
+  int head = luaJ_target(F->code, last);
   VSeen *seen = &F->seen[head - F->scan->head];
   const VLoop *L = &V->loops[V->loop];
   int mem = V->loop && L->mem && L->head == head && L->frame == V->frame;
@@ -908,7 +907,7 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   }
   else if (hash && seen->world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
     WORLD(VO_IS, TY_INT, VNODES(t), seen->nodes, 0);
-  q = whole ? vways(V, RDW(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
+  q = whole ? vways(V, RDANY(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
   if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT)) {
     R->why = "v:pairs"; return -1;
   }
@@ -1022,7 +1021,8 @@ static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, f = V->frame;
   int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
-  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc]))))) {
+  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc])) &&
+                                          V->R->why != RECURSION))) {
     V->R->why = NULL; V->redo = V->refused = V->bad = 0;
     vdropway(V, pc, f);
     vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);

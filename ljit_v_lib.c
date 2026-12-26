@@ -79,8 +79,8 @@ typedef struct VLib {
   const char *st;
   FltFn f;
   MakeFn *make;  /* the function for others (NULL: 'voperation') */
-  const char *gives;  /* of 'vresults': s: string, i: integer, n: number; ?: or the first is
-                         nil, and so are all, and the last one may be there more often */
+  const char *gives;  /* of 'vresults': s: string, i: integer, n: number, .: of any type; ?: or
+                         the first is nil, and so are all, and the last one may be there more often */
 } VLib;
 
 /* the operations */
@@ -102,8 +102,8 @@ typedef struct VLib {
 #define RESULTS(g,fn)	.make = vresults, .gives = g, .f = (FltFn)(fn)
 
 static MakeFn vsame, vfloor, vdeg, vrad, vrem, vextreme, vmathtype, vrandom, vlenof, vonebyte,
-  vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
-  vsetmetatable, vfieldof, vcopylist, vinsert, vremove;
+  vtointeger, vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
+  vsetmetatable, vfieldof, vunpack, vinsert, vremove;
 
 static const VLib vlib[] = {
   [VL_MOD] =    {0, "", "ff", OP_(C_MOD, TY_FLT, "t2_vcallm_5", luaJ_h_nummod)},
@@ -135,7 +135,9 @@ static const VLib vlib[] = {
   {'m', "floor", "i",        MAKE(vsame)},
   {'m', "ceil", "i",         MAKE(vsame)},
   {'m', "tointeger", "i",    MAKE(vsame)},
-  {'m', "tointeger", "f",    ROUND("t2_ftoi")},
+  {'m', "tointeger", "f",    OP_(C_ROUND, TY_INT, "t2_ftoi", luaJ_f_tointeger),
+                             MAKE(vtointeger), .gives = "?i"},
+  {'m', "ult", "ii",         OP_(C_REM, TY_BOOL, "t2_iult", 0)},
   {'m', "abs", "i",          UNARY(TY_INT, "t2_iabs")},
   {'m', "abs", "f",          UNARY(TY_FLT, "t2_fabs")},
   {'m', "sqrt", "n",         UNARY(TY_FLT, "t2_fsqrt")},
@@ -179,13 +181,16 @@ static const VLib vlib[] = {
 
   {'t', "concat", "t",       RESULTS("s", 0)},
   {'t', "concat", "t.+",     RESULTS("s", 0)},
-  {'t', "unpack", "t",       .f = (FltFn)luaJ_f_copylist, MAKE(vcopylist)},
+  {'t', "unpack", "t",       .f = (FltFn)luaJ_f_copylist, MAKE(vunpack)},
+  {'t', "unpack", "ti",      MAKE(vunpack)},
+  {'t', "unpack", "tii",     MAKE(vunpack)},
   {'t', "insert", "t.",      MAKE(vinsert)},
   {'t', "remove", "t",       MAKE(vremove)},
 
   {'b', "tonumber", "n",     MAKE(vsame)},
   {'b', "tonumber", "s",     RESULTS("?n", luaJ_f_tonumber)},
   {'b', "tostring", "?",     MAKESTR(vtostring)},
+  {'b', "next", "t",         RESULTS("?..", luaJ_f_next)},
   {'b', "type", "w",         MAKESTR(vtype)},
   {'b', "assert", ".+",      MAKE(vassert)},
   {'b', "rawlen", "s",       MAKE(vlenof)},
@@ -362,10 +367,40 @@ static VR vbelow (VC *V, VR i, int k, VR n) {
   return 0;
 }
 
+/* is that the string that s:sub(i, j) made? */
+#define VISSUB(i)	((i)->op == VO_FAST && vlib[(i)->k & 0xff].make == vsub)
+
+/* The byte at 'k' > 0 of string 'x', if 's:sub(i, i + some)' or 's:sub(i)' made that here:
+   it is one of 's'.  Then nothing may need 'x', which these checks' exit makes again.  Or 0 */
+static VR vbyte (VC *V, VR s, VR i);
+static VR vbyteofsub (VC *V, VR x, lua_Integer k) {
+  VIns s = *VI(x);
+  VR r = s.next, now = V->st.snap;
+  const TRFact *f;
+  lua_Integer from, to;
+  if (!VISSUB(&s) || s.block != V->st.block) return 0;
+  f = vfact(V, V->frames[V->snaps[s.exit].frame].code + V->snaps[s.exit].pc);
+  if (f && (f->failed & FAILED_OTHER)) return 0;
+  while (r && !VISEFF(VI(r)->op) && VI(r)->op < VO_PUT) r = VI(r)->next;
+  if (r && !luaJ_mutated("t2.val.subeffect")) return 0;  /* (it would be done twice) */
+  if (s.c != vconstint(V, -1)) {
+    if (vbase(V, s.b, &from) != vbase(V, s.c, &to)) return 0;
+    to = intop(-, to, from);  /* (more of them could make 'i' + 'to' negative) */
+    if ((to < k - 1 || to > INT_MAX) && !luaJ_mutated("t2.val.subend")) return 0;
+  }
+  V->st.snap = s.exit;
+  if (!luaJ_mutated("t2.val.substart")) PURE(VO_GE, 0, s.b, vconstint(V, 1), 0);
+  r = vbyte(V, s.a, vaddk(V, s.b, k - 1));
+  V->st.snap = now;
+  return r;
+}
+
 /* the byte of string 's' at index 'i' */
 static VR vbyte (VC *V, VR s, VR i) {
-  VR len = vstrlen(V, s), p, guard;
+  VR len, p, guard;
   lua_Integer k;
+  if (ISK(i) && KINT(i) > 0 && (p = vbyteofsub(V, s, KINT(i))) != 0) return p;
+  len = vstrlen(V, s);
   if (ISK(i) && KINT(i) < 0) i = varith(V, VO_ADD, len, i);
   else i = vaddk(V, i, -1);
   i = vbase(V, i, &k);
@@ -526,10 +561,15 @@ static VR vmathtype (VC *V, const VLibCall *c) {
                   : vconstbits(V, TY_NIL, 0);
 }
 
+/* math.tointeger of a float that is one; or, when that failed, nil otherwise */
+static VR vtointeger (VC *V, const VLibCall *c) {
+  return (vfact(V, VF->code + V->pc) ? vresults : voperation)(V, c);
+}
+
 /* the MOVEs from 'pc' to 'end' */
 static void vmoved (VC *V, int pc, int end) {
   for (; pc < end; pc++)  /* (a value that is still in its slot is read) */
-    V->st.s[VF->off + GETARG_A(VF->code[pc])] = RDS(VF->off + GETARG_B(VF->code[pc]));
+    V->st.s[VF->off + GETARG_A(VF->code[pc])] = RDSLOT(VF->off + GETARG_B(VF->code[pc]));
 }
 
 /* is 'p' a pattern with which string.match has one result? */
@@ -565,18 +605,18 @@ static VR vresults (VC *V, const VLibCall *c) {
   const VLib *f = &vlib[c->k];
   const char *t = f->gives + (*f->gives == '?');
   int own = (f->f != NULL), opt = (t != f->gives), to = c->to, want = c->want, n = c->n;
-  int nr = own ? 1 : opt ? 0 : (int)strlen(t);  /* it gives as many (0: ?) */
+  int nr = !own && opt ? 0 : (int)strlen(t);  /* it gives as many (0: ?) */
   int j, k, fork, at = to, test = c->pc + 1;
   Instruction next;
   VR a[10], r, sn;
   const TRFact *b = vfact(V, VF->code + c->pc);
-  int any = b && (b->failed & FAILED_TYPE), saw;
+  int any = *t == '.' || (b && (b->failed & FAILED_TYPE)), saw;
   for (j = 0; j < n; j++) {  /* a number of either type has no slot of its own */
     int ty = VI(c->arg[j])->ty;
     if (ty == TY_MIX || (ty >= TY_FN && ty <= TY_CCL)) return (VR)fail(V->R, "v:arguments");
   }                          /* (and what may call a function is refused) */
   if (want < 0) {  /* (how many is known only of some) */
-    if (nr == 0 && (t[1] != '\0' || n < 2 || !vonecap(V, c->arg[1])))
+    if (*t == '.' || (nr == 0 && (t[1] != '\0' || n < 2 || !vonecap(V, c->arg[1]))))
       return (VR)fail(V->R, "v:arguments");
     want = (int)strlen(t);
     if (!vallopen(V, c, want)) return 0;
@@ -754,6 +794,43 @@ static VR vcopylist (VC *V, const VLibCall *c) {
   return 0;
 }
 
+/* table.unpack(t, i, j) of a list that has as many items as are wanted, or as this one */
+static VR vunpack (VC *V, const VLibCall *c) {
+  VR t = c->arg[0], i = c->n > 1 ? c->arg[1] : vconstint(V, 1), r[8], u, v;
+  Table *h = (Table *)V->example[t];
+  int want = c->want, j;
+  lua_Integer x, y, n;
+  if (want < 0 && c->n == 1 && GET_OPCODE(VF->code[c->pc + 1]) == OP_SETLIST)
+    return vcopylist(V, c);
+  vnometa(V, t, TM_LEN);
+  v = vemit(V, VO_LEN, TY_INT, t, 0, 0, 0, VK_TAGS, 0);  /* (always: the next one begins there) */
+  u = vbase(V, i, &x);
+  if (c->n == 3) {
+    v = vbase(V, c->arg[2], &y);
+    n = intop(-, y, x);
+    if (u != v || (n = n + 1) < 0 || n > 8) return (VR)fail(V->R, "v:list");
+    if (u && n > 0) PURE(VO_GE, 0, c->arg[2], i, 0);  /* (no overflow) */
+  }
+  else {
+    if (u || x < 1 || x > 8 || h == NULL || VFACT) return (VR)fail(V->R, "v:list");
+    n = want >= 0 ? want : l_castU2S(luaH_getn(V->R->L, h)) - x + 1;
+    if (n < 0 || n > 8) return (VR)fail(V->R, "v:list");
+    y = n + x - 1;
+    if (luaJ_mutated("t2.val.unpack")) ;
+    else if (want < 0) PURE(VO_IS, TY_INT, v, vconstint(V, y), 0);
+    else {
+      PURE(VO_GE, 0, v, vconstint(V, y), 0);
+      if (!luaJ_mutated("t2.val.unpackmax")) PURE(VO_GE, 0, vconstint(V, 200), v, 0);
+    }                                                    /* (more may be an error) */
+  }
+  if (want < 0) want = (int)n;
+  for (j = 0; j < want; j++)
+    r[j] = j < n ? vitem(V, t, vaddk(V, i, j), 0) : vconstbits(V, TY_NIL, 0);
+  if (V->R->why || (c->want < 0 && !vallopen(V, c, want))) return 0;
+  memcpy(&V->st.s[c->to], r, (size_t)want * sizeof(VR));
+  return 0;
+}
+
 /* table.insert(t, v) */
 static VR vinsert (VC *V, const VLibCall *c) {
   VR t = c->arg[0];
@@ -843,7 +920,7 @@ static int vlibcall (VC *V, int pc, int n) {
   if ((k = vrow(V, lib, name, NULL, -1)) == 0) return fail(R, "v:library function");
   for (j = 0; j < n; j++) {
     char t = vlib[k].args[0];
-    if (t == 'w' && VI(c.arg[j] = RDW(a + 1 + j))->ty == TY_WAYS) continue;
+    if (t == 'w' && VI(c.arg[j] = RDANY(a + 1 + j))->ty == TY_WAYS) continue;
     c.arg[j] = RD(a + 1 + j); VDECIDED(c.arg[j]);
     if (VISOBJ(c.arg[j]) && t != 'w' && t != 'o') c.arg[j] = vreal(V, c.arg[j]);
   }

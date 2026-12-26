@@ -257,7 +257,7 @@ static int vopened (VC *V, int off, int to, int n) {
 static VR vextra (VC *V, lua_Integer n) {
   const VFrame *F = VF;
   int extra = F->nextra - 1 - F->scan->p->numparams;
-  return l_castS2U(n) - 1u < (lua_Unsigned)extra ? RDS(F->off - 2 - extra + (int)n)
+  return l_castS2U(n) - 1u < (lua_Unsigned)extra ? RDSLOT(F->off - 2 - extra + (int)n)
                                                 : vconstbits(V, TY_NIL, 0);
 }
 
@@ -439,7 +439,7 @@ static int vshortcall (VC *V, const VCall *C, const Proto *p, VFrame *N) {
   size_t size = (size_t)C->b * sizeof(VR);
   if (C->want < 0 || C->tail || C->known || C->mm || C->cm || C->pcall || isvararg(p) ||
       (N->way = vshortway(V, p)) == NULL || (N->in = (VR *)tmem(V->R, size)) == NULL)
-    return fail(V->R, "v:recursion");
+    return fail(V->R, RECURSION);
   N->nargs = C->b;
   memcpy(N->in, &V->st.s[VF->off + C->a], size);
   return 1;
@@ -458,7 +458,7 @@ static void vparams (VC *V, const VFrame *N, VR fn, const VR *args, int n) {
   end = N->off + np;
   if (N->nextra) {
     for (k = 0; k < np; k++) {
-      s[N->off + k] = RDS(off + k);
+      s[N->off + k] = RDSLOT(off + k);
       s[off + k] = vconstbits(V, TY_NIL, 0);
     }
     s[N->off - 1] = fn; s[end++] = vconstbits(V, TY_NIL, 0);
@@ -494,7 +494,7 @@ static int venter (VC *V, const VCall *C) {
     if (vdom(V, VI(N->guard)->block, VI(is)->block) && !luaJ_mutated("t2.val.isguard"))
       N->guard = is;
   }
-  for (k = 0; moved && k < n; k++) args[k] = RDW(C->a + !C->cm + k);
+  for (k = 0; moved && k < n; k++) args[k] = RDANY(C->a + !C->cm + k);
   if (isvararg(cl->p)) va = 1 + (n > cl->p->numparams ? n : cl->p->numparams);
   vframeroom(V);
   if (R->why || !vframe(V, cl, off + va)) return 0;
@@ -521,7 +521,7 @@ static int vselfturn (VC *V, const VCall *C) {
   if (V->frame > 0 || !F->scan->self || VI(C->fn)->ty != TY_FN || V->example[C->fn] != F->cl)
     return 0;
   for (k = 0; k < p->numparams; k++)
-    args[k] = k < C->b - 1 ? RDW(C->a + 1 + k) : vconstbits(V, TY_NIL, 0);
+    args[k] = k < C->b - 1 ? RDANY(C->a + 1 + k) : vconstbits(V, TY_NIL, 0);
   visproto(V, C->fn, F->cl, 0);
   if (V->R->why) return 0;
   if (!luaJ_mutated("t2.val.tailed")) append(V, VO_TAILED, 0, 0, 0, 0, 0, V->st.block);
@@ -610,7 +610,7 @@ static int vcall (VC *V, int pc) {
   if (V->nframes >= VMAXFR) return fail(V->R, "v:frames");
   if (GET_OPCODE(i) == OP_TFORCALL) {
     VR *ra = &V->st.s[F->off + C.a];
-    ra[5] = RDO(C.a + 3); ra[4] = RDO(C.a + 1); ra[3] = RD(C.a);
+    ra[5] = RDOPT(C.a + 3); ra[4] = RDOPT(C.a + 1); ra[3] = RD(C.a);
     C.a += 3; C.b = 3; C.want++; C.mm = 1;
   }
   C.res = F->off + C.a;
@@ -680,7 +680,9 @@ static int vnoevent (VC *V, VR x, TMS e) {
    walk goes on in that */
 static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
   const VFrame *F = VF;
-  VCall C = {.pc = pc, .fn = fn, .a = F->scan->p->maxstacksize, .b = 3 + (z != 0), .mm = 1,
+  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT && !luaJ_mutated("t2.val.catplace");
+  int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
+  VCall C = {.pc = pc, .fn = fn, .a = a, .b = 3 + (z != 0), .mm = 1,
              .pcall = F->pcall ? 2 : 0, .res = F->off + res, .want = (z == 0)};
   VR *s = &V->st.s[F->off + C.a];
   if (fn == 0) return fail(V->R, "v:operand");
@@ -696,6 +698,10 @@ static VR vbinevent (VC *V, VR x, VR y, TMS e) {
   if (ISNUM(x)) {  /* (numbers have none) */
     VR g = vconstint(V, (lua_Integer)(uintptr_t)&G(V->R->L)->mt[LUA_TNUMBER]);
     PURE(VO_IS, TY_INT, WORLD(VO_PTR, TY_INT, g, 0, 0), vconstint(V, 0), 0);
+    x = y;
+  }
+  else if (e == TM_CONCAT && VI(x)->ty == TY_STR) {  /* (for operators strings have some) */
+    if (!vlacks(V, vmetaof(V, LUA_TSTRING), G(V->R->L)->tmname[e], 0)) return 0;
     x = y;
   }
   return vevent(V, x, e);
@@ -767,9 +773,9 @@ static int vreturn (VC *V, int pc) {
     if (!vopened(V, V->frames[F->parent].off, to, n)) return 0;
   }
   if (VISCMP(GET_OPCODE(V->frames[F->parent].code[F->callpc])))
-    return vcompared(V, n > 0 ? RDO(a) : vkbool(V, 0));
+    return vcompared(V, n > 0 ? RDOPT(a) : vkbool(V, 0));
   for (k = 0; k < want; k++)  /* (each goes further down) */
-    V->st.s[to + k] = k < n ? RDW(a + k) : vconstbits(V, TY_NIL, 0);
+    V->st.s[to + k] = k < n ? RDANY(a + k) : vconstbits(V, TY_NIL, 0);
   k = to == func ? to + k : func;
   for (; k < V->top; k++) V->st.s[k] = VDEAD;
   if (V->R->why) return 0;

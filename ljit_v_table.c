@@ -23,7 +23,9 @@
 
 static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
   VR neg = b && ty != TY_BOOL ? PURE(VO_NEG, TY_INT, b, 0, 0) : 0;
-  return vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
+  VR r = vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
+  if (VI(r)->op == VO_LOAD) VI(r)->d = guard;  /* ('vcarry') */
+  return r;
 }
 
 /* a table that was made here, and since then nothing changed any type or layout */
@@ -709,7 +711,8 @@ static int vnametypes (VC *V, const void *key, int types) {
 /* Is this in a loop that has not begun, as the function of the region just begins?  Then what
    is in the slots was left there by earlier calls, or others, and may be no example.  An
    instruction that would have to do without one ends its way, once: the version for that
-   failure is made when all slots have their values */
+   failure is made when all slots have their values.  RECURSION: no value changes that */
+static const char RECURSION[] = "v:recursion";
 static int vtooearly (const VC *V) {
   return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
 }
@@ -981,14 +984,14 @@ static VR vupval (VC *V, int n, VR v) {
   VPlace P;
   if (V->frame == 0 || VF->self) a = UPAT(VO_UPV, TY_TAB, 0, n);
   else {
-    a = UPAT(VO_PTR, TY_TAB, RDS(VFUNC(VF)), (int)UPVOFF(n));
+    a = UPAT(VO_PTR, TY_TAB, RDSLOT(VFUNC(VF)), (int)UPVOFF(n));
     a = UPAT(VO_PTR, TY_TAB, a, (int)offsetof(UpVal, v.p));
   }
   if (V->alias) {
     int s = vupslot(V, n, o);
     if (s >= 0) {
       UPAT(VO_UPS, 0, a, s);
-      if (v == 0) return RDS(s);
+      if (v == 0) return RDSLOT(s);
       vchanges(V, 1, VSBIT(s));
       V->written |= VSBIT(s);
       V->st.s[s] = v; V->st.snap = 0;

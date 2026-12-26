@@ -41,18 +41,11 @@
 
 /* the head of the loop closed at 'pc', or -1 */
 static int loopat (const JitCtx *J, int pc) {
-  Instruction i = J->code[pc];
-  OpCode op = GET_OPCODE(i);
-  int h = -1;
-  if (op == OP_FORLOOP || op == OP_TFORLOOP) h = pc + 1 - GETARG_Bx(i);
-  else if (op == OP_JMP && GETARG_sJ(i) < 0) {
-    OpCode prev = (pc > 0) ? GET_OPCODE(J->code[pc - 1]) : OP_MOVE;
-    if (prev < OP_EQ || prev > OP_TESTSET)  /* (else the test's) */
-      h = pc + 1 + GETARG_sJ(i);
+  int h = luaJ_target(J->code, pc);
+  if (GET_OPCODE(J->code[pc]) == OP_JMP && pc > 0) {
+    OpCode prev = GET_OPCODE(J->code[pc - 1]);
+    if (prev >= OP_EQ && prev <= OP_TESTSET) return -1;  /* (it is the test's) */
   }
-  else if (op >= OP_EQ && op <= OP_TESTSET && pc + 1 < J->sizecode &&
-           GETARG_sJ(J->code[pc + 1]) < 0)
-    h = pc + 2 + GETARG_sJ(J->code[pc + 1]);
   return (h <= pc) ? h : -1;
 }
 

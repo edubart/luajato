@@ -347,6 +347,7 @@ LUAJ_FUNC unsigned luaJ_threshold (lua_State *L, int guard);
    hole at 'pc', and the pc a code hole leads to (-1: none) */
 LUAJ_FUNC const JitPcInfo *luaJ_t1select (const Proto *p);
 LUAJ_FUNC uint64_t luaJ_t1hole (lua_State *L, const Proto *p, int pc, int h);
+LUAJ_FUNC int luaJ_target (const Instruction *code, int pc);
 LUAJ_FUNC int luaJ_t1target (const Proto *p, int pc, int h);
 LUAJ_FUNC const char *luaJ_stencilname (int st);
 LUAJ_FUNC const void *luaJ_postaddr (const Proto *p, int pc);
@@ -398,6 +399,8 @@ LUAJ_FUNC int luaJ_f_call (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_calls (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_find (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_tonumber (lua_State *L, StkId a, int n);
+LUAJ_FUNC int luaJ_f_next (lua_State *L, StkId a, int n);
+LUAJ_FUNC int luaJ_f_tointeger (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_copylist (lua_State *L, StkId a, int n);
 LUAJ_FUNC JitLibFn luaJ_fastlib (char lib, const char *name);
 LUAJ_FUNC int luaJ_istext (const TString *ts);

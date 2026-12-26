@@ -55,7 +55,7 @@ void vgoto (VC *V, int pc, int cold) {
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
     VR r = V->st.s[s];
     if (r == VDEAD || !(r & VLAZY) || !vleaves(V, r & 0xff, pc)) continue;
-    V->st.s[s] = h.on[s] ? RDS(s) : VDEAD;
+    V->st.s[s] = h.on[s] ? RDSLOT(s) : VDEAD;
   }
   vpend(V, V->frame, pc, cold);
 }
@@ -230,7 +230,7 @@ int vtier1 (VC *V, int pc) {
   int kind;
   if (VF->pcall && !luaJ_mutated("t2.val.pcallt1")) return fail(R, "v:pcall");  /* (it may
                                                     raise an error; nothing else does) */
-  if (op == OP_TFORPREP && pc + 2 + GETARG_Bx(i) > V->frames[0].scan->end)
+  if (op == OP_TFORPREP && luaJ_target(VF->code, pc) >= V->frames[0].scan->end)
     return vfull(V, "v:loops");  /* (a 'break' of it ends the region) */
   kind = op == OP_CALL ? vdirect(V, pc, &q) : 0;
   if (kind == 2) V->st.s[VF->off + GETARG_A(i)] = VDEAD;  /* (it stores the function) */
@@ -307,7 +307,7 @@ static int vlast (VC *V, int pc) {
 int vtest (VC *V, int pc, VR x, VR y, int cond) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
-  int k = GETARG_k(i), to = pc + 2 + GETARG_sJ(F->code[pc + 1]), yes, no, w;
+  int k = GETARG_k(i), to = luaJ_target(F->code, pc), yes, no, w;
   VR v = x, opt = VI(x)->ty == TY_OPT ? x : 0;
   int none = VI(y)->ty == TY_NIL;
   VState st;
@@ -370,7 +370,7 @@ static int vtypename (VC *V, VR x, const TString *name) {
 static VR vright (VC *V, Instruction i, int any) {
   int b = GETARG_B(i);
   switch (GET_OPCODE(i)) {
-    case OP_EQ: case OP_LT: case OP_LE: return any ? RDW(b) : RDO(b);
+    case OP_EQ: case OP_LT: case OP_LE: return any ? RDANY(b) : RDOPT(b);
     case OP_EQK: return vconstval(V, &VF->scan->p->k[b]);
     default: return vconstint(V, GETARG_sB(i));
   }
@@ -500,9 +500,9 @@ static int vcompare (VC *V, int pc) {
   int reg = op == OP_TESTSET ? GETARG_B(i) : GETARG_A(i), done, cond;
   int eq = (op == OP_EQ || op == OP_EQK || op == OP_EQI);
   int test = (op == OP_TEST || op == OP_TESTSET);
-  VR x = RDW(reg), y;
+  VR x = RDANY(reg), y;
   if ((eq || test) && (done = vcmpany(V, pc, x)) >= 0) return done;
-  x = RDO(reg);
+  x = RDOPT(reg);
   if (test) return vtest(V, pc, x, vkbool(V, 1), VC_EQ);
   y = vright(V, i, 0);
   if (eq) {  /* one may be nil */
@@ -546,13 +546,13 @@ static int vcompare (VC *V, int pc) {
 /* operand C of a store */
 VR voperandc (VC *V, Instruction i) {
   int c = GETARG_C(i);
-  VR v = GETARG_k(i) ? vconstval(V, &VF->scan->p->k[c]) : RDW(c);
+  VR v = GETARG_k(i) ? vconstval(V, &VF->scan->p->k[c]) : RDANY(c);
   return VI(v)->ty == TY_WAYS ? v : vsome(V, v);  /* (any type: 'vsetany') */
 }
 
 /* register 'a' as a key */
 static VR vkeyof (VC *V, int a) {
-  VR r = RDW(a);
+  VR r = RDANY(a);
   return VI(r)->ty == TY_WAYS && vseveral(V) ? r : RD(a);
 }
 
@@ -603,7 +603,7 @@ static int vlower (VC *V, int pc) {
     if (x >= 0) return x;
   }
   switch (GET_OPCODE(i)) {
-    case OP_MOVE: r = RDW(b); break;
+    case OP_MOVE: r = RDANY(b); break;
     case OP_LOADI: r = vconstint(V, GETARG_sBx(i)); break;
     case OP_LOADF: r = vconstflt(V, cast_num(GETARG_sBx(i))); break;
     case OP_LOADK: r = vconstval(V, &k[GETARG_Bx(i)]); break;
@@ -618,7 +618,7 @@ static int vlower (VC *V, int pc) {
       while (b-- > 0) ra[a + b + 1] = r;
       break;
     case OP_NOT:
-      r = RDO(b); VDECIDED(r);
+      r = RDOPT(b); VDECIDED(r);
       r = VI(r)->ty == TY_OPT ? PURE(VO_BXOR, TY_BOOL, VI(r)->b, vconstint(V, 1), 0) :
           VI(r)->ty != TY_BOOL ? vkbool(V, VI(r)->ty == TY_NIL) :
           ISK(r) ? vkbool(V, !KINT(r)) : PURE(VO_BXOR, TY_BOOL, r, vconstint(V, 1), 0);
@@ -655,7 +655,7 @@ static int vlower (VC *V, int pc) {
       break;
     case OP_UNM:
       r = vonlyflt(V, RD(b));
-      if (!ISNUM(r)) return fail(R, "v:operand");
+      if (!vnumbers(V, r, r)) return fail(R, "v:operand");
       r = VI(r)->ty == TY_INT ? vintarith(V, VO_SUB, vconstint(V, 0), r)
                               : PURE(VO_NEG, TY_FLT, r, 0, 0);
       break;
@@ -745,7 +745,7 @@ static int vast1 (VC *V, int pc, int *isnew) {
   Instruction i = VF->code[pc];
   OpCode op = GET_OPCODE(i);
   if (!vtier1(V, pc)) return -1;
-  if (op == OP_TFORLOOP) return vloopend(V, pc, pc + 1 - GETARG_Bx(i), isnew);
+  if (op == OP_TFORLOOP) return vloopend(V, pc, luaJ_target(VF->code, pc), isnew);
   if (op == OP_FORPREP || op == OP_TFORPREP) {
     *isnew = 1;
     if (!vopen(V, pc + 1, op == OP_FORPREP ? GETARG_A(i) : -1, 0)) return -1;
@@ -822,22 +822,37 @@ static int vfieldcall (VC *V, int pc) {
   return vevcall(V, pc, fn, t, vkname(V, key), v, a);
 }
 
+/* may 'r' have a metamethod?  A table without a metatable may be a wrong guess, too */
+static int vhasmeta (const VC *V, VR r) {
+  const Table *h = (const Table *)V->example[r];
+  return VISOBJ(r) || (VI(r)->ty == TY_TAB && h != NULL && h->metatable != NULL);
+}
+
 /* the call of the metamethod of the instruction at 'pc', if it is one that calls Lua
    code and has one: 1, or 0: refused.  -1: it is none */
 static int vmetacall (VC *V, int pc) {
   Instruction i = VF->code[pc], mm;
+  VR x, y;
+  TMS e;
   switch (GET_OPCODE(i)) {
     case OP_GETFIELD: case OP_SELF: case OP_SETFIELD: return vfieldcall(V, pc);
-    case OP_UNM: {
-      VR t = RD(GETARG_B(i));
-      if (VI(t)->ty != TY_TAB && !VISOBJ(t)) return -1;
-      return vevcall(V, pc, vevent(V, t, TM_UNM), t, t, 0, GETARG_A(i));
+    case OP_UNM: case OP_BNOT: case OP_LEN:
+      e = GET_OPCODE(i) == OP_LEN ? TM_LEN : GET_OPCODE(i) == OP_UNM ? TM_UNM : TM_BNOT;
+      x = RD(GETARG_B(i));
+      if (!vhasmeta(V, x) || ((y = vevent(V, x, e)) == 0 && e == TM_LEN)) return -1;
+      return vevcall(V, pc, y, x, x, 0, GETARG_A(i));
+    case OP_CONCAT: {
+      int a = GETARG_A(i);
+      if (GETARG_B(i) != 2) return -1;
+      x = RD(a); y = RD(a + 1);
+      if (!vhasmeta(V, x) && !vhasmeta(V, y)) return -1;
+      return vevcall(V, pc, vbinevent(V, x, y, TM_CONCAT), x, y, 0, a);
     }
     default:
       mm = pc < VF->scan->end ? VF->code[pc + 1] : 0;
-      if (!VISMMBIN(GET_OPCODE(mm)) ||
-          (ISNUM(RD(GETARG_A(mm))) &&
-           (GET_OPCODE(mm) != OP_MMBIN || ISNUM(RD(GETARG_B(mm)))))) return -1;
+      if (!VISMMBIN(GET_OPCODE(mm))) return -1;
+      x = RD(GETARG_A(mm)); y = GET_OPCODE(mm) == OP_MMBIN ? RD(GETARG_B(mm)) : x;
+      if (!vhasmeta(V, x) && !vhasmeta(V, y)) return -1;
       return vopcall(V, pc + 1);
   }
 }
@@ -851,10 +866,10 @@ static int vnilop (VC *V, int pc) {
   VR x, y;
   if (V->frame == 0) return 0;
   if (VISMMBIN(m)) {
-    x = RDW(GETARG_A(mm)); y = m == OP_MMBIN ? RDW(GETARG_B(mm)) : x;
+    x = RDANY(GETARG_A(mm)); y = m == OP_MMBIN ? RDANY(GETARG_B(mm)) : x;
   }
   else if (op == OP_GETTABLE || op == OP_GETI || op == OP_GETFIELD || op == OP_SELF ||
-           op == OP_UNM || op == OP_LEN) x = y = RDW(GETARG_B(i));
+           op == OP_UNM || op == OP_LEN) x = y = RDANY(GETARG_B(i));
   else return 0;
   if (VI(x)->ty == TY_TAB || VI(y)->ty == TY_TAB) return 0;  /* (it may have a metamethod) */
   return (VI(x)->ty == TY_NIL && !(VGUESSED(x) && VI(x)->guess == 0)) ||
@@ -888,7 +903,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   }
   switch (op) {
     case OP_JMP:
-      p = vahead(V, pc + 1 + GETARG_sJ(i), pc);
+      p = vahead(V, luaJ_target(F->code, pc), pc);
       if (p <= pc) return vloopend(V, pc, p, isnew);
       vgoto(V, p, 0); V->dead = 1;
       return pc + 1;
@@ -905,7 +920,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
     case OP_TFORPREP: return vforin(V, pc);
     case OP_TFORLOOP:  /* (only ways where there is a value come here) */
       if (visnil(V, RD(GETARG_A(i) + 3))) return vrefuse(V, "v:iterator");
-      return vloopend(V, pc, pc + 1 - GETARG_Bx(i), isnew);
+      return vloopend(V, pc, luaJ_target(F->code, pc), isnew);
     case OP_TFORCALL:
       if (VI(RD(GETARG_A(i)))->ty == TY_FN) return vcall(V, pc) ? 0 : vrefuse(V, NULL);
       return vnextloop(V, pc, isnew);
@@ -962,10 +977,10 @@ static int vbegin (VC *V, int *isnew) {
 static void vunreached (VC *V, int pc) {
   Instruction i = pc > VF->scan->end ? 0 : VF->code[pc];
   OpCode op = GET_OPCODE(i);
-  int head = op == OP_FORLOOP || op == OP_TFORLOOP ? pc + 1 - GETARG_Bx(i) :
-             op == OP_JMP && GETARG_sJ(i) < 0 ? vahead(V, pc + 1 + GETARG_sJ(i), pc) :
-             pc > VF->scan->end ? VAT(VF->scan, pc) : pc + 1;
-  if (head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
+  int head = pc > VF->scan->end ? VAT(VF->scan, pc) :
+             VISCMP(op) ? pc + 1 : luaJ_target(VF->code, pc);
+  if (op == OP_JMP && head <= pc) head = vahead(V, head, pc);
+  if (head >= VF->scan->head && head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
 }
 
 /* slots are read, and their types checked, before the first effect of an era */
