@@ -135,15 +135,20 @@ bigs, bytes = nil, nil
 -- the memory of a string at the buffer's limit (over it, a box)
 do
   local a, b, c = ("a"):rep(500), ("b"):rep(523), ("c"):rep(524)
-  local function f (x) local s = concat({x, a}, "-") return s end
+  b, c = {b, a}, {c, a}
+  local function f (x) local s = concat(x, "-") return s end
   for i = 1, 100 do f(b); f(c) end
   collectgarbage(); collectgarbage("stop")
-  local r = {}
-  for i, x in ipairs{b, c, b, c} do
-    local m = collectgarbage("count")
-    local l = #f(x)
-    r[i] = l .. ":" .. (collectgarbage("count") - m) * 1024
-  end
+  local r, m, l = {}  -- (no loop, no new table: a region that is left makes such again)
+  f(b)  -- (the stack grows here)
+  m = collectgarbage("count"); l = #f(b)
+  r[1] = l .. ":" .. (collectgarbage("count") - m) * 1024
+  m = collectgarbage("count"); l = #f(c)
+  r[2] = l .. ":" .. (collectgarbage("count") - m) * 1024
+  m = collectgarbage("count"); l = #f(b)
+  r[3] = l .. ":" .. (collectgarbage("count") - m) * 1024
+  m = collectgarbage("count"); l = #f(c)
+  r[4] = l .. ":" .. (collectgarbage("count") - m) * 1024
   collectgarbage("restart")
   print("memory", concat(r, " "))
 end
