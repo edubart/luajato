@@ -709,7 +709,8 @@ static int vnametypes (VC *V, const void *key, int types) {
 /* Is this in a loop that has not begun, as the function of the region just begins?  Then what
    is in the slots was left there by earlier calls, or others, and may be no example.  An
    instruction that would have to do without one ends its way, once: the version for that
-   failure is made when all slots have their values */
+   failure is made when all slots have their values.  RECURSION: no value changes that */
+static const char RECURSION[] = "v:recursion";
 static int vtooearly (const VC *V) {
   return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
 }

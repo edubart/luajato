@@ -1022,7 +1022,8 @@ static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, f = V->frame;
   int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
-  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc]))))) {
+  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc])) &&
+                                          V->R->why != RECURSION))) {
     V->R->why = NULL; V->redo = V->refused = V->bad = 0;
     vdropway(V, pc, f);
     vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
