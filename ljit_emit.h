@@ -348,6 +348,7 @@ LUAJ_FUNC unsigned luaJ_threshold (lua_State *L, int guard);
 LUAJ_FUNC const JitPcInfo *luaJ_t1select (const Proto *p);
 LUAJ_FUNC uint64_t luaJ_t1hole (lua_State *L, const Proto *p, int pc, int h);
 LUAJ_FUNC int luaJ_target (const Instruction *code, int pc);
+LUAJ_FUNC int luaJ_touches (const Proto *p, Instruction i, int r);
 LUAJ_FUNC int luaJ_t1target (const Proto *p, int pc, int h);
 LUAJ_FUNC const char *luaJ_stencilname (int st);
 LUAJ_FUNC const void *luaJ_postaddr (const Proto *p, int pc);

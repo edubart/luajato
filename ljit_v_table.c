@@ -717,15 +717,6 @@ static int vtooearly (const VC *V) {
   return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
 }
 
-/* does the slot that 't' comes from hold no table now? (a version made when it does is
-   better: no guess, so that a check fails and leads to one) */
-static int vother (VC *V, VR t) {
-  if (VI(VI(t)->a)->op == VO_SLOTV) t = VI(t)->a;
-  if (VI(t)->op != VO_SLOT && VI(t)->op != VO_SLOTV) return 0;
-  return V->R->base + VI(t)->k < V->R->L->stack_last.p &&
-         !ttistable(s2v(V->R->base + VI(t)->k));
-}
-
 /* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
@@ -768,7 +759,7 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
   if ((seen & ~(1 << TY_NIL)) == 0 && f == NULL && vtooearly(V)) {
     V->R->why = "v:unseen"; return 1;
   }
-  if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0 && !vother(V, t))
+  if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0)
     seen = ty;
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&
       f && f->tag && novariant(f->tag) != LUA_TNIL)
