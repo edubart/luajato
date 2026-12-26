@@ -423,7 +423,8 @@ JIT_STENCIL(vset_##x##_##t) {  \
   int done;  \
   if (jit_likely(NOBARRIER(h, JIT_vRA) || JIT_MUTATED("t2.val.setblack"))) {  \
     if (jit_likely(u < h->asize)) {  \
-      if (!tagisempty(*getArrTag(h, u)) || JIT_MUTATED("t2.val.setnew")) {  \
+      if (!tagisempty(*getArrTag(h, u)) || h->metatable == NULL ||  \
+          JIT_MUTATED("t2.val.setnew")) {  \
         *t_arrval(h, u) = JIT_vRA->value_; *getArrTag(h, u) = rawtt(JIT_vRA); JIT_NEXT();  \
       }  \
     }  \
