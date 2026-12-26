@@ -327,6 +327,7 @@ LUAJ_FUNC int luaJ_select_table (JitCtx *J, int pc);
 LUAJ_FUNC const JitStencil *luaJ_stencil (int st);
 LUAJ_FUNC uint32_t luaJ_t1saw (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_t1moved (const Proto *p, int pc);
+LUAJ_FUNC void luaJ_t1forget (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_findstencil (const char *name, uint64_t hash);
 #define JIT_ADDHASH(h,c)	((h) * 1099511628211u + (unsigned char)(c))  /* (as ljitgen.lua) */
 LUAJ_FUNC unsigned char *luaJ_codealloc (lua_State *L, size_t size);
@@ -488,6 +489,7 @@ LUAJ_FUNC int luaJ_tplplaces (lua_State *L, Table *t, const JitTpl *tpl,
 LUAJ_FUNC Table *luaJ_own (lua_State *L);
 LUAJ_FUNC JitTpl *luaJ_tplkey (lua_State *L, const JitTpl *tpl, TString *key);
 LUAJ_HELPER int luaJ_h_haslid (lua_State *L, Table *t, int want);
+LUAJ_HELPER int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i);
 LUAJ_FUNC int luaJ_givelid (lua_State *L, Table *t);
 LUAJ_FUNC int luaJ_lidlacks (lua_State *L, const Table *t, const void *key);
 LUAJ_HELPER void luaJ_h_growlist (lua_State *L, Table *t, unsigned na);

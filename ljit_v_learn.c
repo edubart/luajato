@@ -346,7 +346,8 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
     case VO_ATIS: case VO_ATTAG: c.slot = (short)V->top; c.expected = FAILED_NUM; break;
     case VO_ITEMN: c.expected = FAILED_NUM; break;
     case VO_TAG: case VO_ALL: c.expected = (unsigned char)ty; break;
-    case VO_GROW: case VO_GETA: case VO_KEY: case VO_NEXT: case VO_MTOF:
+    case VO_LEADS: c.expected = FAILED_NUM; break;  /* (the class changed: as it is now) */
+    case VO_GROW: case VO_GETA: case VO_KEY: case VO_NEXT: case VO_MTOF: case VO_RUN:
       c.expected = FAILED_PLACE; break;
     case VO_LID:
       if (GET_OPCODE(*q) >= OP_GETTABUP && GET_OPCODE(*q) <= OP_SELF)

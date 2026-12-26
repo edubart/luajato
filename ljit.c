@@ -942,6 +942,13 @@ int luaJ_t1moved (const Proto *p, int pc) {
          p->jit->saw[(pc - p->sizecode) * JIT_NCACHE_N + k] != JIT_NONODE;
 }
 
+/* the class that the method of the SELF at 'pc' is in changed: no place counts any more */
+void luaJ_t1forget (const Proto *p, int pc) {
+  int k;
+  for (k = 0; p->jit != NULL && k < JIT_NCACHE_N; k++)
+    p->jit->saw[(pc - p->sizecode) * JIT_NCACHE_N + k] = JIT_NONODE;
+}
+
 static int compile (lua_State *L, JitState *js, Proto *p) {
   int n = p->sizecode;
   int pc, it, entryit, ok = 0;

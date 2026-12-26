@@ -178,6 +178,11 @@ static void vlistvars (VC *V, int head, int a, VR i) {
                              vreadat(V, &P, ty);
 }
 
+/* how many items of 't' from 'i' + 1 on have type 'ty', up to where 'ipairs' ends */
+static VR vrun (VC *V, VR t, VR i, int ty) {
+  return TAGGED(vclassed(V, t) ? VO_RUNM : VO_RUN, TY_INT, t, i, ty);
+}
+
 /* such a loop, of the TFORCALL at 'pc', has ended with item 'i': the other slots stay
    as they are.  Where tags changed in it, that was not seen before it */
 static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
@@ -185,7 +190,7 @@ static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
   if (i && V->st.v[VK_TAGS] != seen->ver && !luaJ_mutated("t2.val.runend")) {
     s[3] = i; s[4] = VDEAD;
     V->st.snap = vsnap(V, pc, &V->st);
-    PURE(VO_IS, TY_INT, TAGGED(VO_RUN, TY_INT, RD(a + 1), i, seen->run), vconstint(V, 0), 0);
+    PURE(VO_IS, TY_INT, vrun(V, RD(a + 1), i, seen->run), vconstint(V, 0), 0);
   }
   s[3] = s[4] = vconstbits(V, TY_NIL, 0);
 }
@@ -626,7 +631,7 @@ int vipairs (VC *V, int pc) {
     return 1;
   }
   ty = vseen(V, t, 1, &o);
-  n = TAGGED(VO_RUN, TY_INT, t, vconstint(V, 0), ty);
+  n = vrun(V, t, vconstint(V, 0), ty);
   ra[a + 2] = vconstbits(V, TY_NIL, 0);
   vbranch(V, VC_LT, vconstint(V, 0), n, &yes, &no);
   if (no) {
@@ -665,7 +670,7 @@ int vinlist (VC *V, int a, int nvars) {
   else guard = WORLD(VO_BOUND, 0, t, i, -1);
   if (nvars == 2 || !luaJ_mutated("t2.val.iter1"))
     vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
-  VF->seen[0].count = TAGGED(VO_RUN, TY_INT, t, i, ty);
+  VF->seen[0].count = vrun(V, t, i, ty);
   VF->seen[0].ver = V->st.v[VK_TAGS];
   VF->seen[0].tver = V->st.v[VK_TAG(ty)];
   return vopen(V, R->head, a, ty);

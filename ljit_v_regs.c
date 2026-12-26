@@ -202,7 +202,7 @@ static void vneeded (VC *V, VR *stack) {
     if (vexitof(i)) vmarksnap(V, stack, i->exit);
     if ((i->op == VO_SLOT && i->guess == VG_DECIDED) || i->op == VO_SLOTN || i->op == VO_SLOTIS)
       V->need[r] = 2;  /* (its type decided something) */
-    if (i->op == VO_RUN) continue;  /* (it looks at all items: only if used) */
+    if (i->op == VO_RUN || i->op == VO_RUNM) continue;  /* (only if used: long) */
     if (VISCHK(i->op) || VISEFF(i->op) || i->op >= VO_PUT) vmark(V, stack, r, 2);
   }
   for (b = 0; b < V->nblocks; b++) if (VENDEXIT(V, b)) vmarksnap(V, stack, V->blocks[b].snap);
