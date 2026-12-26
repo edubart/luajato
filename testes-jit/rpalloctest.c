@@ -20,6 +20,7 @@
 **     again: the allocator must learn to keep their memory, so that later
 **     rounds neither map nor give back any;
 **  5. a peak: after a large heap is freed, no more than the limit is kept.
+**  6. blocks freed in a mixed order come again in the order of addresses.
 ** Every block is filled with a pattern derived from its address and size
 ** and verified before each realloc and free; realloc must preserve the
 ** first min(old, new) bytes.  Sizes cover every class, the limits between
@@ -399,6 +400,21 @@ static void waves (size_t size, size_t total, int grow, int rounds) {
   finish("waves");
 }
 
+/* blocks freed in a mixed order are taken again in the order of their
+   addresses, but where a page or a span begins */
+static void reorder (void) {
+  static void *p[4096];  /* four spans and a bit */
+  int i, k, bad = 0;
+  for (k = 0; k < 2; k++) {
+    for (i = 0; i < 4096; i++) p[i] = lrp_alloc(NULL, NULL, 0, 64);
+    for (i = 2048; i < 4096; i++)  /* (the first ones fill up a used span) */
+      bad += ((char *)p[i] != (char *)p[i - 1] + 64);
+    for (i = 0; i < 4096; i++) lrp_alloc(NULL, p[i * 1237 % 4096], 64, 0);
+  }
+  if (bad > 2 * 2048 / 32) FAIL("reorder: %d blocks out of order", bad);
+  finish("reorder");
+}
+
 int main (int argc, char **argv) {
   uint64_t seed = argc > 1 ? strtoull(argv[1], NULL, 10) : 1;
   double seconds = argc > 2 ? atof(argv[2]) : 2.0, t0 = now();
@@ -448,6 +464,9 @@ int main (int argc, char **argv) {
     ops += n;
     finish("random");
   } while (now() - t0 < seconds);
+
+  /* phase 6 */
+  reorder();
 
   /* phases 4 and 5: large structures dropped and made again, or dropped */
   for (i = 8; i > 0; i -= 7) {
