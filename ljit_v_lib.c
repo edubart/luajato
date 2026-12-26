@@ -362,10 +362,40 @@ static VR vbelow (VC *V, VR i, int k, VR n) {
   return 0;
 }
 
+/* is that the string that s:sub(i, j) made? */
+#define VISSUB(i)	((i)->op == VO_FAST && vlib[(i)->k & 0xff].make == vsub)
+
+/* The byte at 'k' > 0 of string 'x', if 's:sub(i, i + some)' or 's:sub(i)' made that here:
+   it is one of 's'.  Then nothing may need 'x', which these checks' exit makes again.  Or 0 */
+static VR vbyte (VC *V, VR s, VR i);
+static VR vbyteofsub (VC *V, VR x, lua_Integer k) {
+  VIns s = *VI(x);
+  VR r = s.next, now = V->st.snap;
+  const TRFact *f;
+  lua_Integer from, to;
+  if (!VISSUB(&s) || s.block != V->st.block) return 0;
+  f = vfact(V, V->frames[V->snaps[s.exit].frame].code + V->snaps[s.exit].pc);
+  if (f && (f->failed & FAILED_OTHER)) return 0;
+  while (r && !VISEFF(VI(r)->op) && VI(r)->op < VO_PUT) r = VI(r)->next;
+  if (r && !luaJ_mutated("t2.val.subeffect")) return 0;  /* (it would be done twice) */
+  if (s.c != vconstint(V, -1)) {
+    if (vbase(V, s.b, &from) != vbase(V, s.c, &to)) return 0;
+    to = intop(-, to, from);  /* (more of them could make 'i' + 'to' negative) */
+    if ((to < k - 1 || to > INT_MAX) && !luaJ_mutated("t2.val.subend")) return 0;
+  }
+  V->st.snap = s.exit;
+  if (!luaJ_mutated("t2.val.substart")) PURE(VO_GE, 0, s.b, vconstint(V, 1), 0);
+  r = vbyte(V, s.a, vaddk(V, s.b, k - 1));
+  V->st.snap = now;
+  return r;
+}
+
 /* the byte of string 's' at index 'i' */
 static VR vbyte (VC *V, VR s, VR i) {
-  VR len = vstrlen(V, s), p, guard;
+  VR len, p, guard;
   lua_Integer k;
+  if (ISK(i) && KINT(i) > 0 && (p = vbyteofsub(V, s, KINT(i))) != 0) return p;
+  len = vstrlen(V, s);
   if (ISK(i) && KINT(i) < 0) i = varith(V, VO_ADD, len, i);
   else i = vaddk(V, i, -1);
   i = vbase(V, i, &k);
