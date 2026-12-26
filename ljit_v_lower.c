@@ -816,7 +816,7 @@ static int vfieldcall (VC *V, int pc) {
   OpCode op = GET_OPCODE(i);
   int set = (op == OP_SETFIELD || op == OP_SETTABUP), a = GETARG_A(i);
   int at = set ? a : GETARG_B(i), k = set ? GETARG_B(i) : GETARG_C(i);
-  VR key = op == OP_GETTABLE ? RDW(k) : vkname(V, tsvalue(&VF->scan->p->k[k]));
+  VR key = op == OP_GETTABLE ? RDANY(k) : vkname(V, tsvalue(&VF->scan->p->k[k]));
   VR t, h, v, fn;
   if (!ISK(key) || VI(key)->ty != TY_STR || !vshort(V, key)) return -1;
   t = h = (op == OP_GETTABUP || op == OP_SETTABUP) ? vupval(V, at, 0) : RD(at);
