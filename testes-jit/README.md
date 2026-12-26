@@ -40,7 +40,7 @@ Modes: `off` LUA_JIT=0, `def` LUA_JIT_THRESHOLD=64 (both tiers wait 64 times), `
 once: LUA_JIT_THRESHOLD is also what tier 2 counts to before it compiles a region, and before a
 failing guard makes it compile one again), `tier1` thr0+LUA_JIT_TIER=1 (no regions), `rN` thr0+LUA_JIT_T2REGS=N
 (at most N registers per class; builds with lua_assert and the config `check` only),
-`exit` thr0+LUA_JIT_STRESS=exit, `tN` LUA_JIT_THRESHOLD=N, `fN` thr0+LUA_JIT_FORCE=N (checks of regions
+`exit` thr0+LUA_JIT_STRESS=exit, `small` and `large` thr0 with much smaller and larger limits (`ljit_limits.h`), `tN` LUA_JIT_THRESHOLD=N, `fN` thr0+LUA_JIT_FORCE=N (checks of regions
 that fail on purpose, below; the same builds as `rN`), `force` `fN` with a new N, which a failure prints.
 
 Steps (quick / `--full`):
@@ -52,6 +52,7 @@ Steps (quick / `--full`):
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
 | dumpcheck | runs the release build on the programs of `bench/cases/classic`, `numeric` and `runtime` and of `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
 | suite, cases | `run.sh`: the Lua tests (below) under stock Lua against the release binary: `suite/` in modes off, tier1, thr0 and dflt (`--full`: def and exit too), `cases/` in all six |
+| limits | `suite/` in modes small and large (`--full`: `cases/` too) |
 | vcheck | the cases in the `check` build, with its checks (`ljit_v_test.c`, below) |
 | run-ltests | `run.sh --self`: the same files under the ltests build (lua_assert on, the test library T: external strings, and a `luai_userstateyield` that checks where it is called), whose limits are not stock's: def, thr0 and exit against its own LUA_JIT=0 (`--full` adds run-asan: the same under the asan build) |
 | decide | `decide.sh`: JIT decisions pinned by cases. Each `-- decide: TEXT` line of a case must be a substring of its tier-2 statistics line under `LUA_JIT_THRESHOLD=0 LUA_JIT_STATS=1` (e.g. `t2_luaout`: its loops get regions with their calls inlined). mutate.sh runs it for the decision mutants listed in its `DECIDE` (mutants that change what is compiled and not what it does, such as `t2.ver.cap`: how much code the versions of a region may have) |
@@ -143,6 +144,8 @@ line prints its rerun command.
   `fuzzgen_concat.lua` joins strings and numbers of all kinds with `..`, also in small functions, as keys and in fields of tables that need not be created.
 
   The pair generator (`fuzzgen_pair.lua`) has the two lookups of `M.f` in all places of an expression, with jumps to the second one, closures of one function with several environments, stores of numbers beside the functions, late hooks that show the slots between the lookups, and errors that name them.
+
+  The selftail generator (`fuzzgen_selftail.lua`) writes functions that call themselves in the place of a return: under conditions, out of loops, with arguments moved, missing, surplus or of new types, and with `...` passed on, cut or grown.
 
   The ipairs generator (`fuzzgen_ipairs.lua`) writes loops over `ipairs`, nested, with one or two variables, left in every way, whose table grows, shrinks, gets holes, items in the hash part, a metatable or is replaced, and in which `ipairs` is another function late.  It prints live variables only: dead slots differ (JIT_REPORT.md).
 

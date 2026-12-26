@@ -166,7 +166,7 @@ typedef JIT_PN uintptr_t (*JitFn) (JIT_PARAMS);
 	JIT_STENCIL(name)
 
 /* 'gnode(t, lmod(h, sizenode(t)))' without an extension of the index */
-#define MAINPOS(t,h)	(gnode(t, (size_t)(h) & (((size_t)1 << (t)->lsizenode) - 1)))
+#define MAINPOS(t,h)	(gnode(t, (size_t)(h) & (JIT_BIT((t)->lsizenode) - 1)))
 /* the same if 'h' is a hole: from a register one instruction masks it */
 #define MAINPOSK(t,h)  \
   __extension__ ({ size_t k_ = (size_t)(h); __asm__ ("" : "+r" (k_)); MAINPOS(t, k_); })
@@ -338,6 +338,9 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 #endif
 #if !defined(JIT_SHIFTK)
 #define JIT_SHIFTK(ins,o,x,h)	((x) o JIT_U32(h))
+#endif
+#if !defined(JIT_BIT)
+#define JIT_BIT(n)	((size_t)1 << (n))
 #endif
 #if !defined(JIT_CTZ)  /* zero bits below the ones of 'x' (not 0), and above (64 for 0) */
 #define JIT_CTZ(x)	__builtin_ctzll(x)

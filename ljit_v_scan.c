@@ -5,29 +5,29 @@
 */
 
 
-#define VSPAN(a,n)	((VBIT(n) - 1) << (a))
+#define VSPAN(a,n)	((VSBIT(n) - 1) << (a))
 
 /* the registers that 'i' reads */
-static uint64_t vuses (Instruction i) {
+static VSet vuses (Instruction i) {
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i), b = getarg(i, POS_B, SIZE_B), c = getarg(i, POS_C, SIZE_C);
-  uint64_t rc = GETARG_k(i) || c >= VSLOTS ? 0 : VBIT(c);  /* (C may be no register) */
+  VSet rc = GETARG_k(i) || c >= VSLOTS ? 0 : VSBIT(c);  /* (C may be no register) */
   switch (op) {
-    case OP_CALL: case OP_TAILCALL: return b ? VSPAN(a, b) : VFROM(a);
-    case OP_RETURN: return b ? VSPAN(a, b - 1) : VFROM(a);
+    case OP_CALL: case OP_TAILCALL: return b ? VSPAN(a, b) : VSFROM(a);
+    case OP_RETURN: return b ? VSPAN(a, b - 1) : VSFROM(a);
     case OP_CONCAT: return VSPAN(a, b);
-    case OP_SETLIST: return GETARG_vB(i) ? VSPAN(a, GETARG_vB(i) + 1) : VFROM(a);
+    case OP_SETLIST: return GETARG_vB(i) ? VSPAN(a, GETARG_vB(i) + 1) : VSFROM(a);
     case OP_FORPREP: case OP_FORLOOP: return VSPAN(a, 3);
     case OP_TFORPREP: case OP_TFORCALL: return VSPAN(a, 4);
-    case OP_TFORLOOP: return VBIT(a + 3);
-    case OP_RETURN1: case OP_TBC: case OP_ERRNNIL: return VBIT(a);
-    case OP_GETVARG: case OP_GETTABLE: return VBIT(b) | VBIT(c);
+    case OP_TFORLOOP: return VSBIT(a + 3);
+    case OP_RETURN1: case OP_TBC: case OP_ERRNNIL: return VSBIT(a);
+    case OP_GETVARG: case OP_GETTABLE: return VSBIT(b) | VSBIT(c);
     case OP_SETTABUP: return rc;
-    case OP_SETTABLE: return VBIT(a) | VBIT(b) | rc;
-    case OP_SETI: case OP_SETFIELD: return VBIT(a) | rc;
-    case OP_EQ: case OP_LT: case OP_LE: return VBIT(a) | VBIT(b);
+    case OP_SETTABLE: return VSBIT(a) | VSBIT(b) | rc;
+    case OP_SETI: case OP_SETFIELD: return VSBIT(a) | rc;
+    case OP_EQ: case OP_LT: case OP_LE: return VSBIT(a) | VSBIT(b);
     case OP_MOVE: case OP_GETI: case OP_GETFIELD: case OP_SELF: case OP_TESTSET:
-    case OP_UNM: case OP_BNOT: case OP_NOT: case OP_LEN: return VBIT(b);
+    case OP_UNM: case OP_BNOT: case OP_NOT: case OP_LEN: return VSBIT(b);
     case OP_JMP: case OP_RETURN0: case OP_LOADI: case OP_LOADF: case OP_LOADK:
     case OP_LOADKX: case OP_LOADFALSE: case OP_LFALSESKIP: case OP_LOADTRUE:
     case OP_LOADNIL: case OP_GETUPVAL: case OP_GETTABUP: case OP_NEWTABLE:
@@ -35,24 +35,24 @@ static uint64_t vuses (Instruction i) {
     case OP_EXTRAARG: case OP_MMBIN: case OP_MMBINI: case OP_MMBINK: return 0;
     default: break;
   }
-  if (op >= OP_ADDI && op <= OP_SHR) return VBIT(b) | (op >= OP_ADD ? VBIT(c) : 0);
-  return testAMode(op) ? 0 : VBIT(a);
+  if (op >= OP_ADDI && op <= OP_SHR) return VSBIT(b) | (op >= OP_ADD ? VSBIT(c) : 0);
+  return testAMode(op) ? 0 : VSBIT(a);
 }
 
 /* the slots that have a new value, or none, after 'i' */
-uint64_t vsets (Instruction i) {
+VSet vsets (Instruction i) {
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i);
   switch (op) {
-    case OP_CALL: case OP_TAILCALL: case OP_CONCAT: return VFROM(a);
-    case OP_VARARG: return GETARG_C(i) ? VSPAN(a, GETARG_C(i) - 1) : VFROM(a);
+    case OP_CALL: case OP_TAILCALL: case OP_CONCAT: return VSFROM(a);
+    case OP_VARARG: return GETARG_C(i) ? VSPAN(a, GETARG_C(i) - 1) : VSFROM(a);
     case OP_TFORPREP: return VSPAN(a + 2, 2);
-    case OP_TFORCALL: return VFROM(a + 2);
+    case OP_TFORCALL: return VSFROM(a + 2);
     case OP_TFORLOOP: return 0;
     case OP_LOADNIL: return VSPAN(a, GETARG_B(i) + 1);
     case OP_SELF: return VSPAN(a, 2);
     case OP_FORPREP: case OP_FORLOOP: return VSPAN(a, 3);
-    default: return testAMode(op) ? VBIT(a) : 0;
+    default: return testAMode(op) ? VSBIT(a) : 0;
   }
 }
 
@@ -80,13 +80,13 @@ static int vnlocal (const Proto *p, int pc) {
 }
 
 /* the slots of the variables at 'pc', and those of a loop that ends there */
-static uint64_t vlocals (const VScan *S, int pc) {
+static VSet vlocals (const VScan *S, int pc) {
   const Proto *p = S->p;
   OpCode op = pc < p->sizecode ? GET_OPCODE(p->code[pc]) : OP_RETURN0;
   int n = (pc >= S->head && pc <= S->end + 1) ? S->nlocal[pc - S->head] : vnlocal(p, pc);
   if ((op == OP_FORLOOP || op == OP_TFORCALL) && !luaJ_mutated("t2.val.loopout"))
     n = GETARG_A(p->code[pc]) + (op == OP_FORLOOP ? 3 : 4);
-  return VBIT(n) - 1;
+  return VSBIT(n) - 1;
 }
 
 /* can the loop from 'pc' to 'e' be left in the middle? */
@@ -101,6 +101,35 @@ static int vleft (const Instruction *code, int pc, int e) {
 
 /* the index of 'pc' in the arrays of the scan 'S' */
 #define AT(pc)	((pc) - S->head)
+
+/* Does the TAILCALL at 'pc' call the running closure 'cl'?  That is a guess, by the upvalue
+   that its function comes from */
+static int vselftail (const LClosure *cl, int pc) {
+  const Instruction *code = cl->p->code;
+  int a = GETARG_A(code[pc]), k = pc - 1;
+  const TValue *o;
+  if (GET_OPCODE(code[pc]) != OP_TAILCALL ||
+      (TESTARG_k(code[pc]) && !luaJ_mutated("t2.val.selfclose"))) return 0;  /* (it closes
+                                                                                variables) */
+  while (k > 0 && !(vsets(code[k]) >> a & 1)) k--;
+  if (k < 0 || GET_OPCODE(code[k]) != OP_GETUPVAL) return 0;
+  o = cl->upvals[GETARG_B(code[k])]->v.p;
+  return ttisLclosure(o) && clLvalue(o) == cl;
+}
+
+/* finds those calls in the region's function: 'S->self' and 'S->again' */
+static void vselfloop (VScan *S, const LClosure *cl) {
+  const Proto *p = S->p;
+  int pc, j, t[2];
+  if ((p->flag & PF_VATAB) || S->lend[0] != 0) return;
+  for (pc = S->end; pc >= S->head; pc--) {
+    unsigned char on = (unsigned char)vselftail(cl, pc);
+    S->self |= on;
+    for (j = vsuccs(p->code, pc, t); j-- > 0; ) on |= t[j] <= pc || S->again[AT(t[j])];
+    S->again[AT(pc)] = on;
+  }
+  if (S->self) S->lend[0] = S->end + 1;
+}
 
 /* where the loops end: 1.  0: they are not nested, or have several ends */
 static int vloops (VScan *S) {
@@ -139,11 +168,13 @@ static int vwrites (VScan *S) {
   int pc, j;
   for (pc = S->end; pc >= S->head; pc--) {
     int end = S->lend[AT(pc)];
-    uint64_t set = 0, kill = 0;
+    VSet set = 0;
+    uint64_t kill = 0;
+    if (end > S->end) { end = S->end; set = VSBIT(S->p->numparams) - 1; }
     for (j = pc; end != 0 && j <= end; j++) {
       int inner = S->lend[AT(j)];
-      if (inner > end) return 0;
       if (j > pc && inner) {
+        if (inner > end) return 0;
         set |= S->set[AT(j)]; kill |= S->kill[AT(j)];
         j = inner;  /* (its last instruction counts here, too: OP_FORLOOP) */
       }
@@ -169,14 +200,14 @@ static void vcountlocals (VScan *S) {
 }
 
 /* the slots that are read from 'pc' on, by what is known of the ways on from there */
-static uint64_t vlivebefore (const VScan *S, int pc) {
+static VSet vlivebefore (const VScan *S, int pc) {
   int t[2], j = vsuccs(S->p->code, pc, t);
   Instruction i = S->p->code[pc];
   OpCode op = GET_OPCODE(i);
-  uint64_t u = 0, set = vsets(i);
+  VSet u = 0, set = vsets(i);
   while (j-- > 0) {
     int in = (t[j] >= S->head && t[j] <= S->end + 1);
-    uint64_t w = in ? S->live[AT(t[j])] : vlocals(S, t[j]);  /* (loops are no parts of
+    VSet w = in ? S->live[AT(t[j])] : vlocals(S, t[j]);  /* (loops are no parts of
                                                                  expressions) */
     if (op == OP_FORLOOP || op == OP_FORPREP) u |= w;
     else if (op == OP_TESTSET && (t[j] == pc + 2 || luaJ_mutated("t2.val.testset")))
@@ -196,7 +227,7 @@ static void vliveness (VScan *S) {
   do {
     again = 0;
     for (pc = S->end; pc >= S->head; pc--) {
-      uint64_t u = vlivebefore(S, pc), *live = &S->live[AT(pc)];
+      VSet u = vlivebefore(S, pc), *live = &S->live[AT(pc)];
       if (VISLAST(GET_OPCODE(code[pc]))) *live = u;  /* (variables end here) */
       else if (u & ~*live) {
         *live |= u;
@@ -216,15 +247,18 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   for (j = 0; j < V->nscans; j++)
     if (V->scans[j].p == p && V->scans[j].head == h && V->scans[j].end == e) return &V->scans[j];
   if (p->maxstacksize > VSLOTS - 4 || p->sizelineinfo == 0 ||
-      n > 601 || V->nscans >= VMAXFR) { R->why = "v:size"; return NULL; }
+      (int)n > luaJ_t2_stats(G(R->L)->jit)->max.region + 1 || V->nscans >= VMAXFR) { R->why = "v:size"; return NULL; }
   S = &V->scans[V->nscans];
   S->p = p; S->head = h; S->end = e;
-  S->live = (uint64_t *)tmem(R, n * 4 * sizeof(uint64_t));
+  S->live = (VSet *)tmem(R, n * (3 * sizeof(VSet) + sizeof(uint64_t)));
   S->lend = (int *)tmem(R, n * sizeof(int));
-  S->nlocal = (unsigned char *)tmem(R, n);
+  S->nlocal = (unsigned char *)tmem(R, 2 * n);
   if (!S->live || !S->lend || !S->nlocal) return NULL;
-  S->set = S->live + n; S->kill = S->set + n; S->up = S->kill + n;
-  if (!vloops(S) || !vwrites(S)) { R->why = "v:loops"; return NULL; }
+  S->set = S->live + n; S->up = S->set + n; S->kill = (uint64_t *)(S->up + n);
+  S->again = S->nlocal + n; S->self = 0;
+  j = vloops(S);
+  if (V->nscans == 0 && R->ref->fun) vselfloop(S, R->cl);
+  if (!j || !vwrites(S)) { R->why = "v:loops"; return NULL; }
   vcountlocals(S);
   vliveness(S);
   V->nscans++;
@@ -235,7 +269,7 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
    it */
 static void vlive (const VC *V, int pc, unsigned char *on) {
   const VFrame *F = VF;
-  uint64_t l = 0;
+  VSet l = 0;
   int s, end = V->top;
   for (;; F = &V->frames[F->parent]) {
     l |= pc >= F->scan->head && pc <= F->scan->end + 1 ? F->scan->live[pc - F->scan->head] :

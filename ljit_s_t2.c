@@ -85,9 +85,21 @@ T2_STENCIL(fop_##op##_##d##_##a##_##b) { F(d) = jf_##op(F(a), F(b)); T2_NEXT(); 
 #define FOP_D(op,d)	T2_FE7(FOP_A, op, d)
 T2_FD7(FOP_D, add) T2_FD7(FOP_D, sub) T2_FD7(FOP_D, mul) T2_FD7(FOP_D, div)
 #if defined(__FP_FAST_FMA)  /* (and 'floor' is an instruction) */
-#define jf_idiv(a,b)	__builtin_floor(luai_numdiv(L, a, b))
-FOP_A(idiv, 7, 7)
+#define t2_floor(x)	__builtin_floor(x)
+#else
+/* by truncation; what is out of the range of integers has no fraction, or is NaN */
+static inline __attribute__((always_inline)) lua_Number t2_floor (lua_Number x) {
+  lua_Integer n = JIT_F2I(x);
+  if (jit_likely(n != LUA_MININTEGER) || JIT_MUTATED("t2.fidiv.far")) {
+    lua_Number f = JIT_I2DT(n);
+    f -= (f > x) ? 1 : 0;
+    x = JIT_MUTATED("t2.fidiv.zero") ? f : __builtin_copysign(f, x);  /* (-0.0) */
+  }
+  return x;
+}
 #endif
+#define jf_idiv(a,b)	t2_floor(luai_numdiv(L, a, b))
+FOP_A(idiv, 7, 7)
 
 #define FMOV(d,s)  \
 T2_STENCIL(fmov_##d##_##s) { F(d) = F(s); T2_NEXT(); }
@@ -384,9 +396,37 @@ T2_STENCIL(name##_##k) {  \
   if (jit_likely((a > 0 && r_ >= 0 && r_ < b) || JIT_MUTATED("t2.val.fmod"))) {  \
     a = r_; T2_NEXT(); }
 #else
-#define T2_FMOD(a,b)	/* empty */
-#define T2_CMOD(a,b)	/* empty */
-#define T2_MODP(a,b,d)	/* empty */
+/* q is a / b truncated.  Up to 2^26 no step here rounds: b = h + l, of 27 and 26
+   bits, so q*h and q*l are exact, and a - q*h = r + q*l is below 2*b and a multiple
+   of the last bit of b, from 2*b on of twice that.  r < 0: a is negative, or a / b
+   was rounded up to q; r + b is right for both ('luai_nummod' adds b, too) */
+#define T2_REM(r,a,b)  \
+  lua_Integer n_ = JIT_F2I((a) / (b));  \
+  lua_Number q_ = JIT_I2DT(n_), h_, r; uint64_t w_;  \
+  __builtin_memcpy(&w_, &(b), sizeof(w_)); w_ &= ~(uint64_t)0x3ffffff;  \
+  __builtin_memcpy(&h_, &w_, sizeof(h_));  \
+  r = ((a) - q_ * h_) - q_ * ((b) - h_);
+#define T2_REMOK	(l_castS2U(n_) + (1u << 26) <= (1u << 27))
+#define T2_FMOD(a,b)  \
+  T2_REM(r_, a, b)  \
+  if (r_ < 0) r_ += (b);  \
+  if (jit_likely((T2_REMOK || JIT_MUTATED("t2.fmod.up")) &&  \
+                 ((b) > 0 || JIT_MUTATED("t2.fmod.below")) && (r_ > 0 ||  \
+        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero")))))) {  \
+    a = r_; T2_NEXT(); }
+/* (all exact for a power of 2) */
+#define T2_MODP(a,b,d)  \
+  lua_Integer n_ = JIT_F2I((a) * gfk);  \
+  r_ = (a) - JIT_I2DT(n_) * (b);  \
+  if (r_ < 0) r_ += (b);  \
+  if (jit_likely((n_ != LUA_MININTEGER || JIT_MUTATED("t2.fmodp.far")) && (r_ > 0 ||  \
+        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmodp.zero")))))) {  \
+    d = r_; T2_NEXT(); }
+#define T2_CMOD(a,b)  \
+  T2_REM(r_, a, b)  \
+  if (jit_likely((a > 0 && (b) > 0 && T2_REMOK && r_ >= 0) ||  \
+                 JIT_MUTATED("t2.val.fmod"))) {  \
+    a = r_; T2_NEXT(); }
 #endif
 /* t2_fcall1_<k>: F7 = the function PC0 of F7 */
 #define FCALL1(k)  \
@@ -492,6 +532,11 @@ T2_STENCIL(tr_litter) {
   if (jit_unlikely((g->GCdebt -= (l_mem)JIT_U32(A)) <= 0) &&
       !(g->gcstp & ~GCSTPUSR)) T2_GOTO(X0);  /* (stopped by the user: the turns there make
                                                 tables, for loops that wait for memory) */
+  T2_NEXT(); }
+/* the function was called in the place of a return */
+T2_STENCIL(tr_tailed) {
+  CallInfo *c = L->ci;
+  c->callstatus = (c->callstatus & ~MAX_CCMT) | CIST_TAIL;
   T2_NEXT(); }
 /* an iterator may be called: it counts as a C call */
 T2_STENCIL(tr_ccalls) {

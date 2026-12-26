@@ -241,8 +241,8 @@ static int vexitcode (VC *V, Exit *x) {
     t->pc0 = ADDR(u + 1); t->a = (uint32_t)luaP_isIT(*u);
     if (x->due && !t->a && !luaJ_mutated("t2.val.littertop")) {
       const VScan *S = V->frames[s->frame].scan;  /* (dead ones may hold what it waits for) */
-      uint64_t l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
-      t->a = 65 - (uint32_t)__builtin_clzll(l);  /* its registers in use */
+      VSet l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
+      for (t->a = 1; l != 0; l >>= 1) t->a++;  /* its registers in use */
     }
     t->x0 = t->cont = ref(K_ITEM, R->nitems);
     if (x->kind != EX_INTERP) {
@@ -582,22 +582,21 @@ static int vroomcode (VC *V, const VIns *i) {
 }
 
 /* may object 'r' come to the end of block 'to' without being made? */
-static int vunmade (const VC *V, VR r, int to) {
-  unsigned char on[VMAXBL + 1];  /* 1: it comes there, 2: it is made there */
+static int vunmade (VC *V, VR r, int to) {
   int b = VI(r)->block, k;
   VR t;
-  memset(on, 0, sizeof(on));
+  for (k = 0; k <= to; k++) V->blocks[k].on = 0;
   for (t = V->chain[VO_NEW]; t; t = VI(t)->prev)
     if (VI(t)->k == VI(r)->k && (V->need[t] || luaJ_mutated("t2.val.litterneed")))
-      on[VI(t)->block] = 2;
-  for (on[b] |= 1; b < to; b++) {
+      V->blocks[VI(t)->block].on = 2;
+  for (V->blocks[b].on |= 1; b < to; b++) {
     const VBlock *B = &V->blocks[b];
-    if (on[b] != 1) continue;
+    if (B->on != 1) continue;
     if (B->term == VT_LAST) return 1;
     for (k = 0; k < 2; k++)
-      if (B->succ[k] > b && B->succ[k] <= to) on[B->succ[k]] |= 1;
+      if (B->succ[k] > b && B->succ[k] <= to) V->blocks[B->succ[k]].on |= 1;
   }
-  return on[to] == 1;
+  return V->blocks[to].on == 1;
 }
 
 /* VO_LITTER: the tables that are not made, and the strings.  Loops that count their turns

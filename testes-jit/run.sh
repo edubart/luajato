@@ -5,8 +5,9 @@
 #   run.sh [--mode off,tier1,thr0] [--lua BIN] [--stock BIN | --self] [--out DIR]
 #          [FILE | DIRECTORY | NAME ...]
 # modes: off, tier1, thr0, dflt (nothing set), def (threshold 64), exit (thr0 with an exit
-# after every instruction), rN (thr0 with N tier-2 registers), fN (checks of regions
-# that fail on purpose, by the seed N), force (fN with a new N); see README.md.
+# after every instruction), small, large (thr0 with other limits, ljit_limits.h), rN
+# (thr0 with N tier-2 registers), fN (checks of regions that fail on purpose, by the
+# seed N), force (fN with a new N); see README.md.
 # --strip: the files run without debug information (strip.lua), in both; without
 # those with a line "-- needs names".
 # --self: the reference is BIN with LUA_JIT=0, for builds with other limits than
@@ -31,7 +32,7 @@ while [ $# -gt 0 ]; do
     --strip) STRIP=$HERE/strip.lua ;;
     --mode|-m) MODES=${2//,/ }; shift ;;
     --out) OUT=$(realpath -m "$2"); shift ;;
-    -*) sed -n 2,19p "$0"; exit 2 ;;
+    -*) sed -n 2,20p "$0"; exit 2 ;;
     *) if [ -d "$1" ]; then f=$(find "$(realpath "$1")" -name '_*' -prune -o -name '*.lua' -print | sort)
        elif [ -f "$1" ]; then f=$(realpath "$1")
        else f=$(ls "$HERE"/{cases,suite/*}/"${1%.lua}.lua" 2>/dev/null); fi
@@ -64,6 +65,8 @@ modeenv() {
     thr0) echo "LUA_JIT_THRESHOLD=0" ;;
     tier1) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_TIER=1" ;;
     exit) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_STRESS=exit" ;;
+    small) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_MAXCODE=1 LUA_JIT_MAXREGION=100 LUA_JIT_MAXINLINE=60 LUA_JIT_MAXVALUES=600" ;;
+    large) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_MAXCODE=256 LUA_JIT_MAXREGION=60000 LUA_JIT_MAXINLINE=20000 LUA_JIT_MAXVALUES=32000" ;;
     r[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_T2REGS=${1#r}" ;;
     f[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#f}" ;;
     nf[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#nf}-" ;;  # (no hooks)

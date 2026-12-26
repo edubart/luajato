@@ -81,10 +81,10 @@ MYLIBS= -ldl
 
 
 CC= gcc
-# x86_64 only: the CPUs that the build runs on.  x86-64-v3 is Haswell (2013),
-# Zen (2017) and newer; 'make MARCH=x86-64' is for all of them.  An -march in
+# x86_64 only: the CPUs that the build runs on, by default all of them (SSE2).
+# 'make MARCH=x86-64-v3' needs Haswell (2013), Zen (2017) or newer.  An -march in
 # MYCFLAGS wins.
-MARCH= x86-64-v3
+MARCH= x86-64
 CFLAGS= -Wall -O2 $(LTO_CFLAGS) $(MARCH_CFLAGS) $(PGO_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
 AR= ar rc
 RANLIB= ranlib
@@ -96,6 +96,10 @@ RM= rm -f
 # 'make JIT=0', the build is the plain interpreter.  A single-file build
 # (onelua.c) with the JIT is not supported.
 JIT= 1
+
+# The JIT's thresholds and limits, all described in ljit_limits.h:
+# make JITDEFS='-DLUAJ_MAXCODE=128 -DLUAJ_MAXREGION=2000'
+JITDEFS=
 
 # The 'lua' executable has its own allocator (lrpalloc.c, single-threaded,
 # written for Lua after rpmalloc); liblua.a keeps the C
@@ -184,7 +188,7 @@ endif
 
 ifeq ($(JIT_OK),1)
 # (stock Lua is C99, where GCC forms no fused multiply-add)
-JIT_CFLAGS= -DLUA_USE_JIT -ffp-contract=off
+JIT_CFLAGS= -DLUA_USE_JIT -ffp-contract=off $(JITDEFS)
 # (one place for each string of a single character, see tr_schar; ltests.h has
 # its own size)
 ifeq ($(findstring ltests,$(TESTS)),)
@@ -397,9 +401,9 @@ echo:
 
 $(ALL_O): makefile ltests.h compiler.stamp
 
-# another compiler (or version, or target), machine flag, TESTS, JIT or RPMALLOC:
+# another compiler (or version, or target), machine flag, TESTS, JITDEFS, JIT or RPMALLOC:
 # everything again
-STAMP= { $(CC) --version; echo $(filter -m%,$(CFLAGS)) $(TESTS) $(JIT_OK) $(RPMALLOC_O); } 2>&1
+STAMP= { $(CC) --version; echo $(filter -m%,$(CFLAGS)) $(TESTS) $(JITDEFS) $(JIT_OK) $(RPMALLOC_O); } 2>&1
 $(JIT_S_O): compiler.stamp
 compiler.stamp: FORCE
 	@$(STAMP) | cmp -s - $@ || $(STAMP) > $@

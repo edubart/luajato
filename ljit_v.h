@@ -243,18 +243,20 @@ typedef struct TR {
 
 #define BARE(nc)	((nc) & ~ONENODE)
 typedef unsigned short VR;  /* the number of a value */
-#define VMAXIR	4000
-#define VMAXBL	500
-#define VMAXLOOP	32
-#define VSLOTS	60	/* of a frame */
-#define VFLD	124	/* names below: slots of all frames; from it on: fields of objects */
-#define VNAMES	220
-#define VMAXOB	60
+__extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
+#define VSETBITS	128
+#define VSLOTS	124	/* of a frame */
+#define VFLD	188	/* names below: slots of all frames; from it on: fields of objects */
+#define VNAMES	284
 #define VMAXFR	64	/* frames */
-#define VMAXPEND	100
-#define VMAXSN	800
-#define VMAXER	200
-#define VMAXSE	6000
+
+/* the sizes of the tables, by that of 'ir' */
+#define VMAXIR	(V->max)
+#define VMAXBL	(V->max / 4)
+#define VMAXPEND	(V->max / 40)
+#define VMAXSN	(V->max / 5)
+#define VMAXER	(V->max / 20)
+#define VMAXSE	(V->max + V->max / 2)
 #define VMAXSPARE	64	/* slots of VO_ANY */
 #define VDEAD	0xffff	/* a slot that is not read any more */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
@@ -316,6 +318,7 @@ typedef struct VBlock {
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
   unsigned char cut;   /* 'vcut' takes some of it away */
+  unsigned char on;    /* 'vunmade': 1: the object comes there, 2: it is made there */
 } VBlock;
 
 typedef struct VState {
@@ -347,11 +350,12 @@ typedef struct VLoop {
   VR mark;             /* the version of the memory that it writes, at its start */
   int step;
   int frame;           /* its frame */
-  uint64_t set, up, kill;  /* it writes: slots of its frame, of the region's
+  uint64_t kill;
+  VSet set, up;        /* it writes: slots of its frame, of the region's
                               function by upvalues, kinds of memory */
   VState in;
   VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
-  unsigned char slots[VNAMES]; int nphi;
+  VR slots[VNAMES]; int nphi;
   int nir, nblocks, nsnaps, nsnapslots, nconsts, npend, nframes, nobjs, nobnames, neras, nloops,
       room, tmp;       /* the sizes of all tables before it */
 } VLoop;
@@ -363,16 +367,19 @@ typedef struct VPend { int frame, pc, cold; VState st; } VPend;
 /* what 'vscan' finds out about the pcs head to end of a function: [pc - head] */
 typedef struct VScan {
   const Proto *p; int head, end;
-  uint64_t *live;      /* registers that are read later */
-  uint64_t *set, *up, *kill;  /* of the loop from here, see 'VLoop' */
+  VSet *live;          /* registers that are read later */
+  VSet *set, *up; uint64_t *kill;  /* of the loop from here, see 'VLoop' */
   unsigned char *nlocal;  /* 'vnlocal' */
   int *lend;           /* the last instruction of the loop from here: other jumps
                           back go to that jump */
+  int self;            /* 1: calls of itself in the place of a return are one more loop, over all
+                          of it; it ends at 'end' + 1, where no instruction is */
+  unsigned char *again;  /* does a way lead from here to such a call? */
 } VScan;
 
 typedef struct VObField {  /* its key (NULL: the integer 'i'; VMT: its metatable) */
   const TString *key; lua_Integer i;
-  unsigned char name;  /* its value is that of this name */
+  VR name;             /* its value is that of this name */
 } VObField;
 
 typedef struct VOb {   /* an object */
@@ -383,7 +390,7 @@ typedef struct VOb {   /* an object */
   VObField f[VMAXKEYS];
 } VOb;
 
-typedef struct VHeld { unsigned char on[VNAMES], n[VMAXOB]; } VHeld;
+typedef struct VHeld { unsigned char on[VNAMES], n[LUAJ_MAXOBJECTS]; } VHeld;
 
 /* the first turn of a loop, compiled apart from the others */
 enum {
@@ -435,7 +442,7 @@ typedef struct VFrame {
 
 typedef struct VC {
   TR *R;
-  VIns *ir; int nir;
+  VIns *ir; int nir, max;  /* max: the room for them */
   void **example;      /* [nir] of a pointer: the object that was seen there; of a
                           number in an outer variable: the variable */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
@@ -468,7 +475,7 @@ typedef struct VC {
   unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
   VState st; int dead;
   int loop;            /* the loop */
-  uint64_t written;    /* slots */
+  VSet written;        /* slots */
   struct { const void *key; int types; } names[32];  /* 'vnametypes' */
   int calltop;         /* where the arguments of all calls of C functions end */
   int nargs;           /* the most of a VO_FAST */
@@ -490,15 +497,18 @@ typedef struct VC {
 ** Short names, where 'V' is the compiler.  Instructions of Lua:
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
+/* where the program is when 'vbuild' is at 'pc': after the loop 'self' at its start */
+#define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]
 				   are its extra arguments */
 #define FORPREPTO(pc,i)	((pc) + GETARG_Bx(i) + 2)
 #define VISMMBIN(op)	((op) >= OP_MMBIN && (op) <= OP_MMBINK)
 #define VISCMP(op)	((op) >= OP_EQ && (op) <= OP_TESTSET)
 #define VISLAST(op)	((op) >= OP_TAILCALL && (op) <= OP_RETURN1)
-#define VFROM(a)	(~(uint64_t)0 << (a))  /* register a and all after it */
+#define VSBIT(s)	((VSet)1 << (s))
+#define VSFROM(a)	(~(VSet)0 << (a))  /* register a and all after it */
+#define VFROM(k)	(~(uint64_t)0 << (k))  /* kinds of memory */
 #define VBIT(s)	((uint64_t)1 << (s))
-#define VMAXDEPTH	4	/* (tr_room_4) */
 #define VMAXINDEX	16	/* tables that follow each other by '__index' */
 
 /*
@@ -660,7 +670,7 @@ V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
 
 
 /* ljit_v_scan.c */
-V_FUNC uint64_t vsets (Instruction i);
+V_FUNC VSet vsets (Instruction i);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
 
 
@@ -686,8 +696,8 @@ V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
 
 
 /* ljit_v_obj.c */
-V_FUNC uint64_t vlivemask (const VC *V, const VState *q, int pc);
-V_FUNC uint64_t vlivearound (const VC *V, const VState *q, const VFrame *F);
+V_FUNC VSet vlivemask (const VC *V, const VState *q, int pc);
+V_FUNC VSet vlivearound (const VC *V, const VState *q, const VFrame *F);
 V_FUNC VR vobvalue (VC *V, VR r, const TString *key, lua_Integer i);
 /* the metatable of object 'r', or 0 */
 #define vobmeta(V,r)	vobvalue(V, r, VMT, 0)
@@ -718,7 +728,7 @@ V_FUNC void vgoto (VC *V, int pc, int cold);
 V_FUNC void vbranch (VC *V, int cond, VR a, VR b, int *yes, int *no);
 V_FUNC VR vmarker (VC *V);
 V_FUNC void vstoreall (VC *V, VState *q, int pc, int all);
-V_FUNC int vnewera (VC *V, int b, int pc, int call, uint64_t set);
+V_FUNC int vnewera (VC *V, int b, int pc, int call, VSet set);
 V_FUNC void vsettier1 (VC *V, int pc, int how);
 V_FUNC int vtier1 (VC *V, int pc);
 V_FUNC void vputspare (VC *V, VR r, int k, int b);

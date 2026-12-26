@@ -41,15 +41,16 @@ static int vahead (const VC *V, int to, int pc) {
 
 /* the current way goes to 'pc', further on */
 void vgoto (VC *V, int pc, int cold) {
+  const VScan *S = VF->scan;
   VHeld h;
-  int s, dead = V->dead;
-  pc = vthread(V, pc);
-  if (pc < VF->scan->head || pc > VF->scan->end) { vexit(V, pc, EX_T1); return; }
-  if (V->frame > 0 && vknown(V, pc) && vreturn(V, pc)) {
+  int s, dead = V->dead, self = VAT(S, pc) != pc;
+  if (!self) pc = vthread(V, pc);
+  if (pc < S->head || pc > S->end + self) { vexit(V, pc, EX_T1); return; }
+  if (V->frame > 0 && !self && vknown(V, pc) && vreturn(V, pc)) {
     V->dead = dead;  /* (the caller may go on with another way) */
     return;
   }
-  vheld(V, &V->st, pc, &h);
+  vheld(V, &V->st, VAT(S, pc), &h);
   /* values of loops that it leaves */
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
     VR r = V->st.s[s];
@@ -98,7 +99,7 @@ VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
    objects that no code reads again too, as they are not collected before that */
 void vstoreall (VC *V, VState *q, int pc, int all) {
   VBlock *B = &V->blocks[q->block];
-  uint64_t set = 0;  /* slots below 64 that have another value now */
+  VSet set = 0;  /* slots below VSETBITS that have another value now */
   unsigned char on[VFLD];
   int s;
   vlive(V, pc, on);
@@ -109,7 +110,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     int any = r != VDEAD && !(r & VLAZY) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && !(r & VLAZY) && (any || ISPTR(VI(r)->ty)))) continue;
-    if (any && VI(r)->k < 64 && !(set >> VI(r)->k & 1) &&
+    if (any && VI(r)->k < VSETBITS && !(set >> VI(r)->k & 1) &&
         V->blocks[VI(r)->block].era == q->era) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
@@ -124,7 +125,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     }
     else append(V, VO_PUT, 0, r, 0, 0, s, q->block);
    stored:
-    if (s < 64) set |= (uint64_t)1 << s;
+    if (s < VSETBITS) set |= VSBIT(s);
     if (B->store == 0) {
       B->store = before ? VI(before)->next : B->first;
       B->before = before; B->osnap = q->snap;
@@ -133,7 +134,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
 }
 
 /* an era begins in block 'b', at 'pc'; slots of 'set' have new values */
-int vnewera (VC *V, int b, int pc, int call, uint64_t set) {
+int vnewera (VC *V, int b, int pc, int call, VSet set) {
   VEra *E;
   VState *q = &V->st;
   unsigned char on[VFLD];
@@ -181,7 +182,7 @@ void vsettier1 (VC *V, int pc, int how) {
     int e = S->lend[h - S->head];
     if (e < pc) continue;
     S->kill[h - S->head] = ~(uint64_t)0;
-    if (GET_OPCODE(S->p->code[e]) == OP_TFORLOOP)
+    if (e <= S->end && GET_OPCODE(S->p->code[e]) == OP_TFORLOOP)
       { V->tier1[e - S->head] |= 2; V->tier1[e - 1 - S->head] |= 2; }  /* (see 'visfn') */
   }
 }
@@ -424,7 +425,7 @@ static int vcmpnil (VC *V, int pc, VR *x, VR y) {
    other value.  Then '*x' and '*y' are booleans to compare instead */
 static void vcmpobj (VC *V, VR *x, VR *y) {
   if (*x != *y) {
-    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) *x = vreal(V, *x);
+    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) { *y = vrealin(V, *x, *y); *x = vreal(V, *x); }
     if (VISOBJ(*y) && vobevent(V, *y, TM_EQ)) *y = vreal(V, *y);
     if (V->R->why) return;
   }
@@ -868,11 +869,11 @@ static int vinstr (VC *V, int pc, int *isnew) {
   OpCode op = GET_OPCODE(i);
   const TRFact *fact;
   int p, end = F->scan->lend[pc - F->scan->head];
-  if (end && !*isnew && GET_OPCODE(F->code[end]) != OP_FORLOOP &&
+  if (end && !*isnew && (end > F->scan->end || GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
       F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
   /* (for when it is refused later) */
-  vremember(V, &V->loops[V->frame == 0 ? 0 : VMAXLOOP + F->depth]);
+  vremember(V, &V->loops[V->frame == 0 ? 0 : LUAJ_MAXLOOPS + F->depth]);
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
   if ((p = viserror(V, pc) || vnilop(V, pc)) || vneverread(V, pc)) {  /* (the last learns) */
     vexit(V, pc, p ? EX_T1 : EX_GUARD); V->dead = 1;
@@ -917,7 +918,9 @@ static int vinstr (VC *V, int pc, int *isnew) {
       return vcallat(V, pc);
     case OP_MMBIN: case OP_MMBINI: case OP_MMBINK: case OP_EXTRAARG: return pc + 1;
     case OP_VARARG: {
-      VR v = vselect(V, pc);
+      VR v;
+      if (vpasson(V, pc)) return pc + 2;
+      v = vselect(V, pc);
       if (v == 0) break;
       V->st.s[F->off + GETARG_A(i) - 2] = v;
       return pc + 2;  /* (the call is done, too) */
@@ -957,10 +960,11 @@ static int vbegin (VC *V, int *isnew) {
 
 /* no way leads to 'pc': if a loop ends there, it did not come to that */
 static void vunreached (VC *V, int pc) {
-  Instruction i = VF->code[pc];
+  Instruction i = pc > VF->scan->end ? 0 : VF->code[pc];
   OpCode op = GET_OPCODE(i);
   int head = op == OP_FORLOOP || op == OP_TFORLOOP ? pc + 1 - GETARG_Bx(i) :
-             op == OP_JMP && GETARG_sJ(i) < 0 ? vahead(V, pc + 1 + GETARG_sJ(i), pc) : pc + 1;
+             op == OP_JMP && GETARG_sJ(i) < 0 ? vahead(V, pc + 1 + GETARG_sJ(i), pc) :
+             pc > VF->scan->end ? VAT(VF->scan, pc) : pc + 1;
   if (head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
 }
 
@@ -992,7 +996,7 @@ static void vslotsfirst (VC *V) {
    function where it is called */
 int vbuild (VC *V) {
   TR *R = V->R;
-  int pc = VF->scan->head, s, f, isnew = 0;
+  int pc = VF->scan->head, at, s, f, isnew = 0;
   V->nir = 2; V->nsnaps = 1; V->nblocks = 0;  /* (1: given after a failure) */
   memset(&V->eras[0], 0, sizeof(VEra)); V->eras[0].snap = V->eras[0].from = 1;
   memset(V->ir, 0, 2 * sizeof(VIns)); V->example[0] = V->example[1] = NULL;
@@ -1004,22 +1008,27 @@ int vbuild (VC *V) {
   VI(append(V, VO_LITTER, 0, 0, 0, 0, -1, 0))->exit = 1;
   if (!vbegin(V, &isnew)) return 0;
   for (;;) {
-    if (pc > VF->scan->end) {
+    at = VAT(VF->scan, pc);
+    if (pc > VF->scan->end && at == pc) {
       if (!V->dead) return fail(R, "v:end");
       if (V->frame == 0) break;
       pc = VF->backpc; V->frame = VF->back;  /* (all its returns were seen) */
       pc += (VF->seen[pc - VF->scan->head].alt == 0);  /* (else on with the next function) */
       continue;
     }
-    V->pc = pc;
-    if (V->frame == 0) R->pc = pc;
+    V->pc = at;
+    if (V->frame == 0) R->pc = at;
     while (V->loop && vleaves(V, V->loop, pc)) V->loop = V->loops[V->loop].outer;  /* (no
                                                                way reached its end) */
     if (!varrive(V, pc)) return 0;
     if (V->dead) { vunreached(V, pc++); continue; }
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */
     f = V->frame;
-    s = vinstr(V, pc, &isnew);
+    if (at == pc) s = vinstr(V, pc, &isnew);
+    else {  /* 'vselfturn' leads here */
+      s = vback(V, at, at, pc, -1, 0);
+      isnew = (s == at); pc = at;
+    }
     if (V->redo) {
       vdropway(V, V->pc, V->loops[V->redo].frame);
       R->why = NULL;

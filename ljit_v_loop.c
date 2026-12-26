@@ -80,7 +80,7 @@ VPend *vpend (VC *V, int frame, int pc, int cold) {
 
 /* all ways to 'pc' */
 static int varrive (VC *V, int pc) {
-  int i, pass;
+  int i, pass, at = VAT(VF->scan, pc);
   if (!(V->ways >> (pc & 63) & 1)) return 1;  /* (most have none) */
   for (pass = 0; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
@@ -95,13 +95,13 @@ static int varrive (VC *V, int pc) {
           vfall(V, b, V->st.block);
         }
       }
-      else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, pc) &&
-               !vfactat(V, siteof(VF->code + pc, AT_WAY)))) {
+      else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, at) &&
+               !vfactat(V, siteof(VF->code + at, AT_WAY)))) {
         VState st = V->st;
         V->st = p->st;  /* (open values, in slots or not: there is no place for both) */
-        vexit(V, pc, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
+        vexit(V, at, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
       }
-      else if (!vmeet(V, &V->st, &p->st, pc)) return 0;
+      else if (!vmeet(V, &V->st, &p->st, at)) return 0;
     }
   while (V->npend > 0 && V->pend[V->npend - 1].pc < 0) V->npend--;
   if (V->npend == 0) V->ways = 0;
@@ -115,7 +115,7 @@ static void vremember (VC *V, VLoop *L) {
   L->nsnapslots = V->nsnapslots; L->nconsts = V->nconsts;
   L->npend = V->npend; L->nframes = V->nframes; L->neras = V->neras;
   L->room = V->room; L->nobjs = V->nobjs; L->nobnames = V->nobnames; L->tmp = V->tmp;
-  if (L == V->loops || L >= V->loops + VMAXLOOP) L->nloops = V->nloops;
+  if (L == V->loops || L >= V->loops + LUAJ_MAXLOOPS) L->nloops = V->nloops;
 }
 
 /* the step of the counted loop from 'head' on, in slot 'a': as the constant of the
@@ -221,12 +221,12 @@ static int vopen (VC *V, int head, int a, int run) {
   VLoop *L;
   const VScan *S = VF->scan;
   int s, l, pre = V->st.block, off = VF->off;
-  uint64_t set = S->set[head - S->head];
+  VSet set = S->set[head - S->head];
   VHeld h;
   unsigned char w[VNAMES];
   VR mk;
   int mem = (S->kill[head - S->head] == ~(uint64_t)0);
-  if (V->nloops >= VMAXLOOP - 1) return vfull(V, "v:loops");
+  if (V->nloops >= LUAJ_MAXLOOPS - 1) return vfull(V, "v:loops");
   if (mem && run) vlistvars(V, head, a, RD(a + 3));
   if (mem) { a = -1; run = 0; }
   if (V->blocks[pre].snap == 0) {
@@ -246,7 +246,7 @@ static int vopen (VC *V, int head, int a, int run) {
   memset(L->phiof, 0, sizeof(L->phiof));
   L->run = 0; L->index = 0;
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
-  if (a >= 0 && !run) set &= ~VBIT(a + 1);  /* (its step) */
+  if (a >= 0 && !run) set &= ~VSBIT(a + 1);  /* (its step) */
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);
   if (L->mem) vstoreall(V, &V->st, head, 0);
@@ -1025,8 +1025,16 @@ static int vrefused (VC *V, int pc, int *isnew) {
   if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc]))))) {
     V->R->why = NULL; V->redo = V->refused = V->bad = 0;
     vdropway(V, pc, f);
-    vcut(V, f == 0 ? 0 : VMAXLOOP + VF->depth);
+    vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
     vexit(V, pc, EX_GUARD); V->dead = 1;
+    return pc + 1;
+  }
+  if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head]) {
+    V->R->why = NULL; V->redo = V->refused = V->bad = 0;  /* a last call of many: the rest is
+                                                    not worth a loop whose values are in slots */
+    vdropway(V, pc, f);
+    vcut(V, 0);
+    vexit(V, pc, EX_T1); V->dead = 1;
     return pc + 1;
   }
   if (luaJ_statson(V->R->L))
@@ -1049,7 +1057,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
     if (V->loops[l].frame == 0 && !V->loops[l].mem) p = l;
   vdropway(V, pc, p < 0 ? V->frame : 0);
   if (p < 0) {
-    vcut(V, V->frame == 0 ? 0 : VMAXLOOP + VF->depth);
+    vcut(V, V->frame == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }

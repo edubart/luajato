@@ -682,7 +682,10 @@ static VR vsetmetatable (VC *V, const VLibCall *c) {
   uint32_t nc;
   if (t == m && !luaJ_mutated("t2.val.ownmeta")) return (VR)fail(V->R, "v:metatable");
   if (VI(m)->ty == TY_NIL && VISOBJ(t) && vobmeta(V, t) == 0) return t;
-  if (VISOBJ(m)) m = vreal(V, m);
+  if (VISOBJ(m)) {
+    t = vrealin(V, m, t);
+    m = vreal(V, m);
+  }
   if (V->R->why) return 0;
   if (VI(m)->ty == TY_TAB && V->example[m] != NULL &&
       nodeof((const Table *)V->example[m], VEVENT(V, TM_GC), &nc) == NULL) {

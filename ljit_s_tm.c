@@ -38,16 +38,17 @@
 #define PH(t)	((Table *)(uintptr_t)I(t))
 
 
-#if defined(__SSE4_1__)
-typedef long long T2Tags __attribute__((vector_size(16), aligned(1)));
+#if defined(__SSE2__)
+typedef char T2Tags __attribute__((vector_size(16), aligned(1)));
+typedef uint64_t T2Tags2 __attribute__((vector_size(16)));
 /* the tags from p on, 32 at a time, while more than 32 are left before 'e' */
 #define T2_TAGS32(p,e,x,M,LEAVEIF)  \
   if (p < e - 32) {  \
-    const T2Tags y_ = (T2Tags){0} + (long long)x, m_ = (T2Tags){0} + (long long)(M);  \
+    const T2Tags y_ = (T2Tags)((T2Tags2){0} + (x)), m_ = (T2Tags)((T2Tags2){0} + (M));  \
     do {  \
       const T2Tags *t_ = (const T2Tags *)(const void *)p;  \
-      T2Tags d_ = ((t_[0] | m_) ^ y_) | ((t_[1] | m_) ^ y_);  \
-      LEAVEIF(!__builtin_ia32_ptestz128(d_, d_), "t2.items.tags32")  \
+      LEAVEIF(__builtin_ia32_pmovmskb128((T2Tags)(((t_[0] | m_) == y_) &  \
+                                         ((t_[1] | m_) == y_))) != 0xffff, "t2.items.tags32")  \
       p += 32;  \
     } while (p < e - 32);  \
   }

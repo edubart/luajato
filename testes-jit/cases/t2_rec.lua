@@ -57,23 +57,27 @@ P(h(3, false)); P(h0(3, true))
 
 -- 5. the stack: the same depth at an overflow, and nothing written past its
 -- end (t2.self.room, t2.room.self)
-local L = {}
-for i = 1, 60 do L[i] = "v" .. i end
-local vars = "local " .. table.concat(L, ",") .. " = " .. string.rep("n,", 59) .. "n "
-local sum = table.concat(L, "+")
-local big = load("local big; big = function (n) tick() " .. vars ..
-  " if n > 0 then n = big(n - 1) + big(n < 9 and 0 or n % 2) end return n + " .. sum .. " end return big",
-  "=big", "t", setmetatable({tick = function () end}, {__index = _G}))()
-local lead = load("local lead; lead = function (n) if n <= 0 then return n end " .. vars ..
-  " local a = lead(n - 1) local b = lead(n < 30 and n - 25 or 0) return a + b + v60 + v1 end return lead", "=lead")()
-for i = 1, 100 do big(i % 4); lead(i % 4) end
+local L, vars, sum = {}
+local function pair (nv)  -- (with that many variables)
+  for i = 1, nv do L[i] = "v" .. i end
+  vars = "local " .. table.concat(L, ",", 1, nv) .. " = " .. string.rep("n,", nv - 1) .. "n "
+  sum = table.concat(L, "+", 1, nv)
+  return load("local big; big = function (n) tick() " .. vars ..
+    " if n > 0 then n = big(n - 1) + big(n < 9 and 0 or n % 2) end return n + " .. sum .. " end return big",
+    "=big", "t", setmetatable({tick = function () end}, {__index = _G}))(),
+    load("local lead; lead = function (n) if n <= 0 then return n end " .. vars ..
+    " local a = lead(n - 1) local b = lead(n < 30 and n - 25 or 0) return a + b + v60 + v1 end return lead", "=lead")()
+end
+local big1, lead1 = pair(130)  -- (regions refuse these: the memory is as in stock)
+local big, lead = pair(60)
+for i = 1, 100 do big(i % 4); lead(i % 4); big1(i % 4); lead1(i % 4) end
 local r = 0
 for n = 1, 90 do
   r = (r + coroutine.wrap(big)(n % 40 + 1) + coroutine.wrap(lead)(n)) % 1000003
 end
 P(r)
 collectgarbage("stop")  -- (it grows at the same calls)
-for _, q in ipairs{big, lead} do
+for _, q in ipairs{big1, lead1} do
   local t = {}
   for n = 1, 40 do
     local b = collectgarbage("count")

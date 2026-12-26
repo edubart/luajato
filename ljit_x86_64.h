@@ -41,7 +41,8 @@
 **     (optional) integer 'i' plus a value in [0, 255] minus 128;
 **     JIT_PLUSS32(i,h): (optional) 'i' plus any int32;
 **     JIT_F2I(f): (optional) a double truncated, LUA_MININTEGER if that is no
-**     integer
+**     integer (needed where the compiler has no fused multiply-add);
+**     JIT_BIT(n): (optional) 1 << n
 **
 ** to ljit.c
 **   JIT_R_*: relocation kinds (ljitgen writes these names)
@@ -209,6 +210,11 @@ char *jit_plus (const void *p, const void *s) {
 #if !defined(_WIN64)	/* (COFF has no 8-bit relocation) */
 #define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \
 	__asm__(#ins "q %1, %0" : "+r"(v_) : "i"(_JIT_##h) : "cc"); v_; })
+#endif
+#if !defined(__BMI2__)
+/* 1 << n: a shift by a register needs rcx and three steps */
+#define JIT_BIT(n)	({ size_t b_ = 0;  \
+	__asm__("btsq %1, %0" : "+r"(b_) : "r"((size_t)(n)) : "cc"); b_; })
 #endif
 #define JIT_FREG	"x"	/* asm constraint: a float register */
 /* 'if (c-- != 0) goto l' for an integer register */

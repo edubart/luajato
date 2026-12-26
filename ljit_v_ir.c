@@ -317,7 +317,7 @@ VR vread (VC *V, VState *q, int s) {
     VLoop *L = &V->loops[r & 0xff];
     if (L->phiof[s] == 0) {
       L->phiof[s] = vloopphi(V, L, s);
-      L->slots[L->nphi++] = (unsigned char)s;
+      L->slots[L->nphi++] = (VR)s;
     }
     return L->phiof[s];
   }
@@ -350,7 +350,7 @@ VR vnotany (VC *V, int s) {
 
 /* the slots from 'lo' on whose bits are in 'l' have in 'q' what they must have
    after an exit */
-static void vsnapslots (VC *V, VState *q, int lo, uint64_t l) {
+static void vsnapslots (VC *V, VState *q, int lo, VSet l) {
   for (; l != 0; l >>= 1, lo++) {
     VR r = q->s[lo];
     if (!(l & 1) || r == 0) continue;
@@ -370,13 +370,13 @@ static void vsnapslots (VC *V, VState *q, int lo, uint64_t l) {
 static VR vsnap (VC *V, int pc, VState *q) {
   const VFrame *F = VF;
   int at = V->nsnapslots, n = V->nsnaps, open = q->open == VOPENMEM ? 0 : q->open;
-  uint64_t l = vlivemask(V, q, pc);
+  VSet l = vlivemask(V, q, pc);
   if (n >= VMAXSN - 1 || at >= VMAXSE - 2 * VNAMES) return !vfull(V, "v:exits");
   vsnapslots(V, q, F->off, l);
   for (; F->parent >= 0; F = &V->frames[F->parent]) {  /* and the frames around it */
     const VFrame *P = &V->frames[F->parent];
     vsnapslots(V, q, P->off, vlivearound(V, q, F));
-    vsnapslots(V, q, VFUNC(F), VBIT(F->nextra + 1) - 1);
+    vsnapslots(V, q, VFUNC(F), VSBIT(F->nextra + 1) - 1);
   }
   if (V->nobjs) vsnapobs(V, q, at);
   if (V->nsnaps != n) return vsnap(V, pc, q);  /* (a value of a loop was made, whose check

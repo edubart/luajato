@@ -12,7 +12,6 @@
 */
 
 
-#define VMAXINL		900	/* instructions of inlined functions */
 #define VMAXSELF	25	/* the size of a region's function that is inlined into itself */
 
 /* is what 'pc' gets called?  (Its arguments, without jumps, are above it) */
@@ -227,7 +226,7 @@ static int vdirect (VC *V, int pc, const Proto **q) {
   const TRFact *f = vfact(V, VF->code + pc);
   if ((f != NULL && vnolearn(f)) || b == 0 || fn == 0 || fn == VDEAD ||
       (fn & VLAZY) || VI(fn)->ty != TY_FN ||
-      (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= VMAXDEPTH ||
+      (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= LUAJ_MAXDEPTH ||
       R->nfn == TR_MAXFN || luaJ_t2_depsof(R->L, cl->p) == NULL) return 0;
   *q = cl->p;
   (void)visproto(V, fn, cl, 0);
@@ -247,9 +246,9 @@ int vtop (VC *V, int to) {
 }
 
 /* 'n' values from slot 'to' on are open, in a frame from 'off' on.  (The sets of a
-   frame's slots have 64 bits) */
+   frame's slots have VSETBITS bits) */
 static int vopened (VC *V, int off, int to, int n) {
-  if (to + n - off > 63 && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
+  if (to + n - off >= VSETBITS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
   V->st.open = (VR)(to + n);
   return vtop(V, to + n);
 }
@@ -417,11 +416,11 @@ static const char *vnoinline (const VC *V, const VCall *C, const Proto *p) {
   if (C->b < 1 || (C->tail && V->frame == 0)) return "v:tail call";
   if (F->way && !luaJ_mutated("t2.val.wayeffect")) return "v:effect";  /* (it may not
                                                                           begin one) */
-  if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > VMAXDEPTH ||
-      (va && (C->mm || C->b + C->cm > 62 || p->numparams > 61)))  /* (62: 'vopened') */
+  if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > LUAJ_MAXDEPTH ||
+      (va && (C->mm || C->b + C->cm > VSETBITS - 2 || p->numparams > VSETBITS - 3)))  /* (as in 'vopened') */
     return "v:callee";
   for (k = 1; k < V->nframes; k++) size += V->frames[k].scan->p->sizecode;
-  if (size > VMAXINL) return "v:size";
+  if (size > luaJ_t2_stats(G(V->R->L)->jit)->max.inl) return "v:size";
   if (C->pcall && (p->sizep > 0 || va || (F->pcall && C->pcall == 1 && !C->tail)))
     return "v:pcall";  /* (its slots move: 'luaJ_h_pushpcall') */
   return NULL;
@@ -512,6 +511,38 @@ static int venter (VC *V, const VCall *C) {
   return R->why == NULL;
 }
 
+/* The call 'C' in the place of a return, if it is one of the region's function by itself: the
+   loop 'self' goes on with its next turn */
+static int vselfturn (VC *V, const VCall *C) {
+  const VFrame *F = VF;
+  const Proto *p = F->scan->p;
+  int k;
+  VR args[VSLOTS];
+  if (V->frame > 0 || !F->scan->self || VI(C->fn)->ty != TY_FN || V->example[C->fn] != F->cl)
+    return 0;
+  for (k = 0; k < p->numparams; k++)
+    args[k] = k < C->b - 1 ? RDW(C->a + 1 + k) : vconstbits(V, TY_NIL, 0);
+  visproto(V, C->fn, F->cl, 0);
+  if (V->R->why) return 0;
+  if (!luaJ_mutated("t2.val.tailed")) append(V, VO_TAILED, 0, 0, 0, 0, 0, V->st.block);
+  memcpy(V->st.s, args, (size_t)k * sizeof(VR));
+  for (k += (isvararg(p) != 0); k < p->maxstacksize; k++) V->st.s[k] = VDEAD;
+  V->st.snap = V->st.open = 0;
+  vgoto(V, F->scan->end + 1, 0); V->dead = 1;
+  return V->R->why == NULL;
+}
+
+/* 'return f(a, b, ...)' in the function f (a, b, ...) of the region: the OP_VARARG at 'pc'
+   and the call after it.  0: that is something else */
+static int vpasson (VC *V, int pc) {
+  const Instruction *i = VF->code + pc;
+  VCall C = {.pc = pc + 1, .a = GETARG_A(i[1]), .b = GETARG_A(*i) - GETARG_A(i[1]), .tail = 1};
+  if (V->frame > 0 || GETARG_C(*i) != 0 || GET_OPCODE(i[1]) != OP_TAILCALL ||
+      (C.b != VF->scan->p->numparams + 1 && !luaJ_mutated("t2.val.passon"))) return 0;
+  C.fn = RD(C.a);
+  return vselfturn(V, &C);
+}
+
 /* the functions, one of each Proto, that the CALL at 'pc' found, to 'c'.  '*isnew': none
    of them is that of 'fn', which was seen now */
 static int vcallees (VC *V, int pc, VR fn, LClosure **c, int *isnew) {
@@ -592,6 +623,8 @@ static int vcall (VC *V, int pc) {
   if (V->R->why) return 0;
   if (C.b == 0) C.b = V->st.open - (F->off + C.a);
   V->st.open = 0;
+  if (C.tail && !isvararg(F->scan->p) && vselfturn(V, &C)) return 1;
+  if (V->R->why) return 0;
   if (!vispcall(V, &C)) {
     int ty = VI(C.fn)->ty;
     if (V->R->why) return 0;
