@@ -226,6 +226,7 @@ else
     step fuzz-all fuzz all $(from 1000) def,thr0,t7,exit
     step fuzz-zero fuzz zero $(from 1000) def,thr0,exit,r1
     step fuzz-carry fuzz carry $(from 1000) def,thr0,exit,r1
+    step fuzz-fields fuzz fields $(from 1000) def,thr0,exit,r1
     step fuzz-sum fuzz sum $(from 1000) def,thr0,exit,r1
     step fuzz-keep fuzz keep $(from 1000) def,thr0,exit,r1
     step fuzz-val fuzz val $(from 1000) thr0,exit,r1
@@ -274,6 +275,7 @@ else
     step fuzz-all fuzz all 1..200 thr0,def
     step fuzz-zero fuzz zero 1..400
     step fuzz-carry fuzz carry 1..400
+    step fuzz-fields fuzz fields 1..400
     step fuzz-sum fuzz sum 1..400
     step fuzz-keep fuzz keep 1..400
     step fuzz-val fuzz val 1..400

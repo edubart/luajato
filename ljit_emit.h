@@ -398,6 +398,8 @@ LUAJ_FUNC int luaJ_f_call (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_calls (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_find (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_tonumber (lua_State *L, StkId a, int n);
+LUAJ_FUNC int luaJ_f_next (lua_State *L, StkId a, int n);
+LUAJ_FUNC int luaJ_f_tointeger (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_copylist (lua_State *L, StkId a, int n);
 LUAJ_FUNC JitLibFn luaJ_fastlib (char lib, const char *name);
 LUAJ_FUNC int luaJ_istext (const TString *ts);

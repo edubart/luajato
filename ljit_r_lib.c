@@ -837,6 +837,24 @@ int luaJ_f_find (lua_State *L, StkId a, int n) {
   return 1;
 }
 
+/* math.tointeger of a float, in its place */
+int luaJ_f_tointeger (lua_State *L, StkId a, int n) {
+  lua_Integer i;
+  UNUSED(L); UNUSED(n);
+  if (luaV_flttointeger(fltvalue(s2v(a)), &i, F2Ieq)) { setivalue(s2v(a), i); }
+  else setnilvalue(s2v(a));
+  return 1;
+}
+
+/* next(t): its key and value, in the place of 't' and after it */
+int luaJ_f_next (lua_State *L, StkId a, int n) {
+  Table *t = hvalue(s2v(a));
+  UNUSED(n);
+  setnilvalue(s2v(a));
+  if (!luaH_next(L, t, a)) setnilvalue(s2v(a + 1));
+  return 1;
+}
+
 /* tonumber of a string, in its place */
 int luaJ_f_tonumber (lua_State *L, StkId a, int n) {
   const TString *ts = tsvalue(s2v(a));

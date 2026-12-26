@@ -655,7 +655,7 @@ static int vlower (VC *V, int pc) {
       break;
     case OP_UNM:
       r = vonlyflt(V, RD(b));
-      if (!ISNUM(r)) return fail(R, "v:operand");
+      if (!vnumbers(V, r, r)) return fail(R, "v:operand");
       r = VI(r)->ty == TY_INT ? vintarith(V, VO_SUB, vconstint(V, 0), r)
                               : PURE(VO_NEG, TY_FLT, r, 0, 0);
       break;
@@ -822,22 +822,37 @@ static int vfieldcall (VC *V, int pc) {
   return vevcall(V, pc, fn, t, vkname(V, key), v, a);
 }
 
+/* may 'r' have a metamethod?  A table without a metatable may be a wrong guess, too */
+static int vhasmeta (const VC *V, VR r) {
+  const Table *h = (const Table *)V->example[r];
+  return VISOBJ(r) || (VI(r)->ty == TY_TAB && h != NULL && h->metatable != NULL);
+}
+
 /* the call of the metamethod of the instruction at 'pc', if it is one that calls Lua
    code and has one: 1, or 0: refused.  -1: it is none */
 static int vmetacall (VC *V, int pc) {
   Instruction i = VF->code[pc], mm;
+  VR x, y;
+  TMS e;
   switch (GET_OPCODE(i)) {
     case OP_GETFIELD: case OP_SELF: case OP_SETFIELD: return vfieldcall(V, pc);
-    case OP_UNM: {
-      VR t = RD(GETARG_B(i));
-      if (VI(t)->ty != TY_TAB && !VISOBJ(t)) return -1;
-      return vevcall(V, pc, vevent(V, t, TM_UNM), t, t, 0, GETARG_A(i));
+    case OP_UNM: case OP_BNOT: case OP_LEN:
+      e = GET_OPCODE(i) == OP_LEN ? TM_LEN : GET_OPCODE(i) == OP_UNM ? TM_UNM : TM_BNOT;
+      x = RD(GETARG_B(i));
+      if (!vhasmeta(V, x) || ((y = vevent(V, x, e)) == 0 && e == TM_LEN)) return -1;
+      return vevcall(V, pc, y, x, x, 0, GETARG_A(i));
+    case OP_CONCAT: {
+      int a = GETARG_A(i);
+      if (GETARG_B(i) != 2) return -1;
+      x = RD(a); y = RD(a + 1);
+      if (!vhasmeta(V, x) && !vhasmeta(V, y)) return -1;
+      return vevcall(V, pc, vbinevent(V, x, y, TM_CONCAT), x, y, 0, a);
     }
     default:
       mm = pc < VF->scan->end ? VF->code[pc + 1] : 0;
-      if (!VISMMBIN(GET_OPCODE(mm)) ||
-          (ISNUM(RD(GETARG_A(mm))) &&
-           (GET_OPCODE(mm) != OP_MMBIN || ISNUM(RD(GETARG_B(mm)))))) return -1;
+      if (!VISMMBIN(GET_OPCODE(mm))) return -1;
+      x = RD(GETARG_A(mm)); y = GET_OPCODE(mm) == OP_MMBIN ? RD(GETARG_B(mm)) : x;
+      if (!vhasmeta(V, x) && !vhasmeta(V, y)) return -1;
       return vopcall(V, pc + 1);
   }
 }

@@ -229,8 +229,10 @@ INLINE_O= lapi.o lauxlib.o lbaselib.o lcorolib.o ldo.o lfunc.o lgc.o lmem.o \
 $(INLINE_O): override CFLAGS+= --param=max-inline-insns-auto=100 \
 	--param=max-inline-insns-single=600 --param=inline-min-speedup=5 \
 	--param=large-function-growth=400 --param=large-stack-frame-growth=5000 \
-	--param=max-jump-thread-duplication-stmts=60 \
-	-fno-tree-loop-vectorize  # (their loops are short)
+	--param=max-jump-thread-duplication-stmts=60
+# (their loops are short; those of string.reverse and the like are not)
+ljit_r_call.o ljit_r_lib.o ljit_r_load.o ljit_r_table.o: \
+	override CFLAGS+= -fno-tree-loop-vectorize
 lauxlib.o lcorolib.o ldo.o lstring.o lstrlib.o ltable.o lvm.o: \
 	override CFLAGS+= -include ljit_inline.h -DINLINE_$(*F)
 endif

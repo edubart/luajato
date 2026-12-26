@@ -680,7 +680,9 @@ static int vnoevent (VC *V, VR x, TMS e) {
    walk goes on in that */
 static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
   const VFrame *F = VF;
-  VCall C = {.pc = pc, .fn = fn, .a = F->scan->p->maxstacksize, .b = 3 + (z != 0), .mm = 1,
+  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT && !luaJ_mutated("t2.val.catplace");
+  int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
+  VCall C = {.pc = pc, .fn = fn, .a = a, .b = 3 + (z != 0), .mm = 1,
              .pcall = F->pcall ? 2 : 0, .res = F->off + res, .want = (z == 0)};
   VR *s = &V->st.s[F->off + C.a];
   if (fn == 0) return fail(V->R, "v:operand");
@@ -696,6 +698,10 @@ static VR vbinevent (VC *V, VR x, VR y, TMS e) {
   if (ISNUM(x)) {  /* (numbers have none) */
     VR g = vconstint(V, (lua_Integer)(uintptr_t)&G(V->R->L)->mt[LUA_TNUMBER]);
     PURE(VO_IS, TY_INT, WORLD(VO_PTR, TY_INT, g, 0, 0), vconstint(V, 0), 0);
+    x = y;
+  }
+  else if (e == TM_CONCAT && VI(x)->ty == TY_STR) {  /* (for operators strings have some) */
+    if (!vlacks(V, vmetaof(V, LUA_TSTRING), G(V->R->L)->tmname[e], 0)) return 0;
     x = y;
   }
   return vevent(V, x, e);
