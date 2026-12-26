@@ -1249,8 +1249,7 @@ void luaJ_halfmade (lua_State *L, CallInfo *ci) {
 void luaJ_interp (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
   luaJ_halfmade(L, ci);
-  /* (an exit may leave the 'top' of a call before; no instruction reads it) */
-  lua_assert(luaP_isIT(*ci->u.l.savedpc) || (cast_void(L->top.p = ci->top.p), 1));
+  luaJ_testtop(L, ci);
   if (p->jit != NULL) p->jithot = 0;
 }
 
@@ -1277,8 +1276,8 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size) {
 
 int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
   JitState *js = G(L)->jit;
-  (void)jit_arch_flush(code, size);
-  if (!setprot(js, (uint32_t)(code - js->arena), size, JIT_OS_RX)) {
+  int flushed = jit_arch_flush(code, size);
+  if (!setprot(js, (uint32_t)(code - js->arena), size, JIT_OS_RX) || !flushed) {
     js->on = 0;  /* cannot make code executable any more */
     return 0;
   }
@@ -1331,8 +1330,8 @@ void luaJ_t2_relink (JitT2Ref *r, const void *to) {
     else if (P + 4 == (const unsigned char *)to && P + 4 == pr->code + pr->size)
       jit_arch_nopjump(P);  /* a prologue falls into pc 0 again */
   }
-  (void)jit_arch_flush(pr->code, size);
-  if (!setprot(js, off, size, JIT_OS_RX))
+  i = jit_arch_flush(pr->code, size);
+  if (!setprot(js, off, size, JIT_OS_RX) || !i)
     js->on = 0;
 }
 
