@@ -808,8 +808,9 @@ static VR vunpack (VC *V, const VLibCall *c) {
   if (c->n == 3) {
     v = vbase(V, c->arg[2], &y);
     n = intop(-, y, x);
-    if (u != v || (n = n + 1) < 0 || n > 8) return (VR)fail(V->R, "v:list");
-    if (u && n > 0) PURE(VO_GE, 0, c->arg[2], i, 0);  /* (no overflow) */
+    if (u != v || (n = n + 1) < 0 || n > 8 || (!u && (x <= y) != (n > 0)))
+      return (VR)fail(V->R, "v:list");
+    if (u) PURE(VO_GE, 0, n ? c->arg[2] : i, n ? i : c->arg[2], 0);  /* (no overflow) */
   }
   else {
     if (u || x < 1 || x > 8 || h == NULL || VFACT) return (VR)fail(V->R, "v:list");

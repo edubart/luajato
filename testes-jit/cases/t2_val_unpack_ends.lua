@@ -20,6 +20,8 @@ run("some", "t", "r = show(unpack(t, 2, 9))", {t}, {{1}})
 run("two", "t, i, j", "local a, b, c = unpack(t, i, j); r = show(a, b, c)",
     {t, 1, 3}, {t, 2, 1}, {t, 3, 2.0}, {t, "2", 3}, {t, 2.5, 3}, {t, max, max}, {t, min, min}, {t, min, max})
 run("next", "t, i", "local a, b = unpack(t, i, i + 1); r = show(a, b)", {t, 1}, {t, 10}, {t, 11}, {t, -1}, {t, max}, {t, min})
+run("none", "t, i", "r = show(unpack(t, i, i - 1))", {t, 1}, {t, max}, {t, min})
+run("all", "t", "r = show(unpack(t, 0x8000000000000000, 0x7fffffffffffffff))", {t})
 local s = "abcdefgh"
 run("byte", "s, i", "r = show(s:sub(i, i + 2):byte(2))", {s, 1}, {s, 7}, {s, 8}, {s, 9}, {s, 0}, {s, -3}, {s, max}, {s, max - 1}, {s, min}, {"", 1}, {s, "2"}, {s, 2.0})
 run("byte to the end", "s, i", "r = show(s:sub(i):byte(3))", {s, 1}, {s, 6}, {s, 7}, {s, -3}, {s, max}, {s, min}, {12345, 1})
