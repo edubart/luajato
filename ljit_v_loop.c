@@ -80,7 +80,7 @@ VPend *vpend (VC *V, int frame, int pc, int cold) {
 
 /* all ways to 'pc' */
 static int varrive (VC *V, int pc) {
-  int i, pass;
+  int i, pass, at = VAT(VF->scan, pc);
   if (!(V->ways >> (pc & 63) & 1)) return 1;  /* (most have none) */
   for (pass = 0; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
@@ -95,13 +95,13 @@ static int varrive (VC *V, int pc) {
           vfall(V, b, V->st.block);
         }
       }
-      else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, pc) &&
-               !vfactat(V, siteof(VF->code + pc, AT_WAY)))) {
+      else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, at) &&
+               !vfactat(V, siteof(VF->code + at, AT_WAY)))) {
         VState st = V->st;
         V->st = p->st;  /* (open values, in slots or not: there is no place for both) */
-        vexit(V, pc, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
+        vexit(V, at, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
       }
-      else if (!vmeet(V, &V->st, &p->st, pc)) return 0;
+      else if (!vmeet(V, &V->st, &p->st, at)) return 0;
     }
   while (V->npend > 0 && V->pend[V->npend - 1].pc < 0) V->npend--;
   if (V->npend == 0) V->ways = 0;
@@ -1027,6 +1027,14 @@ static int vrefused (VC *V, int pc, int *isnew) {
     vdropway(V, pc, f);
     vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
     vexit(V, pc, EX_GUARD); V->dead = 1;
+    return pc + 1;
+  }
+  if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head]) {
+    V->R->why = NULL; V->redo = V->refused = V->bad = 0;  /* a last call of many: the rest is
+                                                    not worth a loop whose values are in slots */
+    vdropway(V, pc, f);
+    vcut(V, 0);
+    vexit(V, pc, EX_T1); V->dead = 1;
     return pc + 1;
   }
   if (luaJ_statson(V->R->L))

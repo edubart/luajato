@@ -533,6 +533,11 @@ T2_STENCIL(tr_litter) {
       !(g->gcstp & ~GCSTPUSR)) T2_GOTO(X0);  /* (stopped by the user: the turns there make
                                                 tables, for loops that wait for memory) */
   T2_NEXT(); }
+/* the function was called in the place of a return */
+T2_STENCIL(tr_tailed) {
+  CallInfo *c = L->ci;
+  c->callstatus = (c->callstatus & ~MAX_CCMT) | CIST_TAIL;
+  T2_NEXT(); }
 /* an iterator may be called: it counts as a C call */
 T2_STENCIL(tr_ccalls) {
   T2_X0IF(getCcalls(L) + 1 >= LUAI_MAXCCALLS, "t2.bi.ccalls")

@@ -91,8 +91,9 @@ static unsigned char *vregion (TR *R) {
   F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
   s = R->end + (VISCMP(GET_OPCODE(R->p->code[R->end])));  /* (with its jump) */
   if (!(F->scan = vscan(V, R->p, R->head, s)) ||
-      !(F->seen = (VSeen *)tmem(R, (size_t)(s - R->head + 1) * sizeof(VSeen))) ||
+      !(F->seen = (VSeen *)tmem(R, (size_t)(s - R->head + 2) * sizeof(VSeen))) ||
       !(V->tier1 = (unsigned char *)tmem(R, (size_t)(s - R->head + 1)))) return NULL;
+  if (F->scan->self && !luaJ_mutated("t2.val.selfargs")) V->written = VSBIT(R->p->numparams) - 1;
   for (s = R->head; s <= F->scan->end; s++) {
     VSet d = vsets(F->code[s]);
     OpCode op = GET_OPCODE(F->code[s]);

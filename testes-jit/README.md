@@ -145,6 +145,8 @@ line prints its rerun command.
 
   The pair generator (`fuzzgen_pair.lua`) has the two lookups of `M.f` in all places of an expression, with jumps to the second one, closures of one function with several environments, stores of numbers beside the functions, late hooks that show the slots between the lookups, and errors that name them.
 
+  The selftail generator (`fuzzgen_selftail.lua`) writes functions that call themselves in the place of a return: under conditions, out of loops, with arguments moved, missing, surplus or of new types, and with `...` passed on, cut or grown.
+
   The ipairs generator (`fuzzgen_ipairs.lua`) writes loops over `ipairs`, nested, with one or two variables, left in every way, whose table grows, shrinks, gets holes, items in the hash part, a metatable or is replaced, and in which `ipairs` is another function late.  It prints live variables only: dead slots differ (JIT_REPORT.md).
 
   The live generator (`fuzzgen_live.lua`) has more live integers, floats and tables than registers in one hot loop, with calls of C functions in between: what goes through the scratch register.

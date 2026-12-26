@@ -43,3 +43,19 @@ for _, name in ipairs(names) do
   end
   print(name, n)
 end
+-- one that its metatable or the other operand of '==' holds, at once or by another object
+local mt = {__eq = function (a, b) (a.p or b.p).v = -5; return (a.p and b or a).v == -5 end}
+local more = {
+  held = function (k) local x = {a = k}; local y = {p = x}; setmetatable(x, y)
+    return getmetatable(x) == y and y.p == x end,
+  deeper = function (k) local x = {a = k}; local y = {p = {q = x}}; setmetatable(x, y)
+    return getmetatable(x) == y and y.p.q == x and x.a == k end,
+  equal = function (k) local y = setmetatable({v = k}, mt); return setmetatable({p = y}, mt) == y end,
+  equal2 = function (k) local y = setmetatable({v = k}, mt); return y == setmetatable({p = y}, mt) end,
+  equal3 = function (k) local y = {v = k}; return setmetatable({p = y}, mt) == y end,
+}
+for _, name in ipairs{"held", "deeper", "equal", "equal2", "equal3"} do
+  local f, n = more[name], 0
+  for i = 1, 2500 do if f(i) then n = n + 1 end end
+  print(name, n)
+end

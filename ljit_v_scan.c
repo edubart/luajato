@@ -102,6 +102,35 @@ static int vleft (const Instruction *code, int pc, int e) {
 /* the index of 'pc' in the arrays of the scan 'S' */
 #define AT(pc)	((pc) - S->head)
 
+/* Does the TAILCALL at 'pc' call the running closure 'cl'?  That is a guess, by the upvalue
+   that its function comes from */
+static int vselftail (const LClosure *cl, int pc) {
+  const Instruction *code = cl->p->code;
+  int a = GETARG_A(code[pc]), k = pc - 1;
+  const TValue *o;
+  if (GET_OPCODE(code[pc]) != OP_TAILCALL ||
+      (TESTARG_k(code[pc]) && !luaJ_mutated("t2.val.selfclose"))) return 0;  /* (it closes
+                                                                                variables) */
+  while (k > 0 && !(vsets(code[k]) >> a & 1)) k--;
+  if (k < 0 || GET_OPCODE(code[k]) != OP_GETUPVAL) return 0;
+  o = cl->upvals[GETARG_B(code[k])]->v.p;
+  return ttisLclosure(o) && clLvalue(o) == cl;
+}
+
+/* finds those calls in the region's function: 'S->self' and 'S->again' */
+static void vselfloop (VScan *S, const LClosure *cl) {
+  const Proto *p = S->p;
+  int pc, j, t[2];
+  if ((p->flag & PF_VATAB) || S->lend[0] != 0) return;
+  for (pc = S->end; pc >= S->head; pc--) {
+    unsigned char on = (unsigned char)vselftail(cl, pc);
+    S->self |= on;
+    for (j = vsuccs(p->code, pc, t); j-- > 0; ) on |= t[j] <= pc || S->again[AT(t[j])];
+    S->again[AT(pc)] = on;
+  }
+  if (S->self) S->lend[0] = S->end + 1;
+}
+
 /* where the loops end: 1.  0: they are not nested, or have several ends */
 static int vloops (VScan *S) {
   const Instruction *code = S->p->code;
@@ -141,10 +170,11 @@ static int vwrites (VScan *S) {
     int end = S->lend[AT(pc)];
     VSet set = 0;
     uint64_t kill = 0;
+    if (end > S->end) { end = S->end; set = VSBIT(S->p->numparams) - 1; }
     for (j = pc; end != 0 && j <= end; j++) {
       int inner = S->lend[AT(j)];
-      if (inner > end) return 0;
       if (j > pc && inner) {
+        if (inner > end) return 0;
         set |= S->set[AT(j)]; kill |= S->kill[AT(j)];
         j = inner;  /* (its last instruction counts here, too: OP_FORLOOP) */
       }
@@ -222,10 +252,13 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   S->p = p; S->head = h; S->end = e;
   S->live = (VSet *)tmem(R, n * (3 * sizeof(VSet) + sizeof(uint64_t)));
   S->lend = (int *)tmem(R, n * sizeof(int));
-  S->nlocal = (unsigned char *)tmem(R, n);
+  S->nlocal = (unsigned char *)tmem(R, 2 * n);
   if (!S->live || !S->lend || !S->nlocal) return NULL;
   S->set = S->live + n; S->up = S->set + n; S->kill = (uint64_t *)(S->up + n);
-  if (!vloops(S) || !vwrites(S)) { R->why = "v:loops"; return NULL; }
+  S->again = S->nlocal + n; S->self = 0;
+  j = vloops(S);
+  if (V->nscans == 0 && R->ref->fun) vselfloop(S, R->cl);
+  if (!j || !vwrites(S)) { R->why = "v:loops"; return NULL; }
   vcountlocals(S);
   vliveness(S);
   V->nscans++;

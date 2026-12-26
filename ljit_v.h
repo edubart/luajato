@@ -372,6 +372,9 @@ typedef struct VScan {
   unsigned char *nlocal;  /* 'vnlocal' */
   int *lend;           /* the last instruction of the loop from here: other jumps
                           back go to that jump */
+  int self;            /* 1: calls of itself in the place of a return are one more loop, over all
+                          of it; it ends at 'end' + 1, where no instruction is */
+  unsigned char *again;  /* does a way lead from here to such a call? */
 } VScan;
 
 typedef struct VObField {  /* its key (NULL: the integer 'i'; VMT: its metatable) */
@@ -494,6 +497,8 @@ typedef struct VC {
 ** Short names, where 'V' is the compiler.  Instructions of Lua:
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
+/* where the program is when 'vbuild' is at 'pc': after the loop 'self' at its start */
+#define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]
 				   are its extra arguments */
 #define FORPREPTO(pc,i)	((pc) + GETARG_Bx(i) + 2)

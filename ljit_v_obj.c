@@ -254,6 +254,14 @@ static int vobhas (VC *V, VR r, VR x, uint64_t *seen) {
   return 0;
 }
 
+/* 'x', real if it is an object that object 'r' holds: 'vreal' of 'r' makes a table of it,
+   too, and who still names the object would make a second one */
+static VR vrealin (VC *V, VR r, VR x) {
+  uint64_t seen = 0;
+  if (VISOBJ(x) && r != x && vobhas(V, r, x, &seen) && !luaJ_mutated("t2.val.inobj")) x = vreal(V, x);
+  return x;
+}
+
 /* the kinds of memory with key 'j' of an object.  A loop that stores to them may
    change that field */
 #define VKEYS(f)	((f)->key == VMT ? 0 : (f)->key ?  \
