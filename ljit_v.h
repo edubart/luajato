@@ -499,6 +499,7 @@ typedef struct VC {
 #define VFROM(a)	(~(uint64_t)0 << (a))  /* register a and all after it */
 #define VBIT(s)	((uint64_t)1 << (s))
 #define VMAXDEPTH	4	/* (tr_room_4) */
+#define VMAXINDEX	16	/* tables that follow each other by '__index' */
 
 /*
 ** What a value is

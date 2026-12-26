@@ -680,6 +680,7 @@ static VR vgetmeta (VC *V, const VLibCall *c) {
 static VR vsetmetatable (VC *V, const VLibCall *c) {
   VR t = c->arg[0], m = c->arg[1];
   uint32_t nc;
+  if (t == m && !luaJ_mutated("t2.val.ownmeta")) return (VR)fail(V->R, "v:metatable");
   if (VI(m)->ty == TY_NIL && VISOBJ(t) && vobmeta(V, t) == 0) return t;
   if (VISOBJ(m)) m = vreal(V, m);
   if (V->R->why) return 0;

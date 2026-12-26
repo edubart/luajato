@@ -190,7 +190,7 @@ static VR vmeta (VC *V, VR t, VR *guard) {
 static const TValue *vseenkey (VC *V, Table *h, const TString *key) {
   const TValue *o = luaH_Hgetshortstr(h, (TString *)(uintptr_t)key);
   unsigned i;
-  if (isabstkey(o) && !luaJ_mutated("t2.val.deadkey"))
+  if (isabstkey(o) && !isdummy(h) && !luaJ_mutated("t2.val.deadkey"))
     for (i = 0; i < sizenode(h); i++)
       if (keyisdead(gnode(h, i))) V->R->why = "v:dead key";
   return o;
@@ -649,7 +649,7 @@ static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
   const TString *ix = VEVENT(V, TM_INDEX);
   if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, (Table *)V->example[m], ix))) {
     m = vnamed(V, m, ix, 0, guard);
-    if (V->R->why || VI(m)->ty != TY_TAB || V->deep == 8) {
+    if (V->R->why || VI(m)->ty != TY_TAB || V->deep == VMAXINDEX) {
       if (V->R->why == NULL) V->R->why = "v:__index";
       return 1;
     }
@@ -685,7 +685,7 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
 /* what 'key' of 'h' is, there or by its metatables ('*o'); 0: not known */
 static int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
   int i;
-  for (i = 0; h != NULL && i < 8; i++) {
+  for (i = 0; h != NULL && i < VMAXINDEX; i++) {
     const TValue *ix;
     setnilvalue(o);
     vrawget(h, key, o);
@@ -702,6 +702,14 @@ static int vnametypes (VC *V, const void *key, int types) {
   unsigned i = (unsigned)((uintptr_t)key >> 4) % 32u;
   if (V->names[i].key != key) { V->names[i].key = key; V->names[i].types = 0; }
   return V->names[i].types |= types;
+}
+
+/* Is this in a loop that has not begun, as the function of the region just begins?  Then what
+   is in the slots was left there by earlier calls, or others, and may be no example.  An
+   instruction that would have to do without one ends its way, once: the version for that
+   failure is made when all slots have their values */
+static int vtooearly (const VC *V) {
+  return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
 }
 
 /* does the slot that 't' comes from hold no table now? (a version made when it does is
@@ -752,6 +760,9 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
   VR r;
   if (!ISTAB(t)) return 1;
   seen = vfieldtypes(V, t, key, f, &o, &has) | vt1others(V);
+  if ((seen & ~(1 << TY_NIL)) == 0 && f == NULL && vtooearly(V)) {
+    V->R->why = "v:unseen"; return 1;
+  }
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0 && !vother(V, t))
     seen = ty;
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&

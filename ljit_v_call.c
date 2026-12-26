@@ -86,8 +86,9 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   VR r, f, guard;
   h = (const Table *)V->example[t];
   if (h == NULL || nodeof(h, key, n) != NULL) return vnamed(V, t, key, 0, 0);
-  if ((id = luaJ_givelid(V->R->L, (Table *)V->example[t])) == 0 ||
-      luaJ_lidlacks(V->R->L, h, key) != id ||  /* (it may be there with nil) */
+  id = luaJ_givelid(V->R->L, (Table *)V->example[t]);
+  if ((!isdummy(h) &&
+       (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id)) ||  /* (it may be there with nil) */
       (o = vmethodof(V, h->metatable, key, n)) == NULL)
     return (VR)!fail(V->R, "v:method");
   f = vconstint(V, (lua_Integer)(uintptr_t)clLvalue(o));
@@ -96,7 +97,11 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
     vnewspare(V, 0);  /* (as in 'vfound') */
     guard = TAGGED(VO_ATTAG, TY_NIL, WORLD(VO_FIND, TY_TAB, t, r, 0), 0, TY_NIL);
   }
-  else guard = WORLD(VO_LID, 0, t, 0, id);
+  else {
+    guard = 0;
+    if (id) guard = WORLD(VO_LID, 0, t, 0, id);
+    else if (!vlayout(V, t, &guard)) return 1;
+  }
   r = vconstint(V, (lua_Integer)(uintptr_t)h->metatable);
   guard = PURE(VO_IS, TY_INT, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, metatable), guard),
                r, 0);
