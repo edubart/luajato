@@ -27,6 +27,55 @@
 ** - a value whose type changes in the first turn of a loop, as a sum from 0 on:
 **   the table is cut back to the loop's start, and the first turn comes apart.
 **
+** An example, from bytecode to machine code:
+**	for i = 1, n do s = s + t[i] end
+** where t is in slot 0 and s in slot 2; slot 3 counts the turns that are left, slot 4 has the
+** step, slot 5 i.  A turn is GETTABLE, ADD (with its MMBIN), FORLOOP.  When s and the items are
+** floats, the table of values is (a build with -DVDUMP prints it, see 'vdump'):
+**	block 0, before the loop:
+**	 v3  SLOT  3        what slots have; that it has this type is a check, too
+**	 v4  SLOT  4
+**	 v5  SLOT  5
+**	 v7  IS    v4 1     a check: the step is 1
+**	 v10 SLOT  2
+**	 v12 SLOT  0
+**	 v13 PTR   v12 +16  the address of its array
+**	 v14 ALL   v12 v5 v3   a check: the items for all turns are there, and floats
+**	 v23 ...            the address of the last of them (items lie downwards)
+**	block 1, a turn:
+**	 v8  PHI   v3       the turns that are left
+**	 v11 PHI   v10 v17  s: v10 at first, then v17
+**	 v16 LOAD  v23 v8   t[i], at v23 + 8 * v8
+**	 v17 ADD   v11 v16
+**	 v19 LOOP  v8       one less; another turn?
+**	and at its end the exit 'R2 = v17'.
+** - 'vscan' has said that the loop writes slots 2, 3, 5 and 6 and no table.  'vopen' begins it
+**   with a PHI for each of these that lives on, as its value will depend on the turn.
+** - 'vinstr' comes to GETTABLE.  'vlower' reads its slots from the state (t is not there yet, so
+**   'vread' makes v12) and calls 'vitem', which asks 'vemit' for the array's address, for the
+**   check, and for the load.  The type is a guess, from the item that is there now.  'vemit' puts
+**   v13 and v14 before the loop, since nothing in it changes what they depend on.
+** - ADD: 'varith' makes v17, and the state has it for slot 2.  Nothing is stored.
+** - FORLOOP: 'vclose' gives each PHI its value from the end of the turn.  If that has another
+**   type than the one before the loop, all from the loop's start on is made again, with the
+**   first turn apart ('vreopen').
+** - 'vneeds' finds that i itself is only asked for by exits: they make it from v8.
+** - 'vregs' gives v8 the integer register 0, v11 and v17 the float register 0, v16 the float
+**   register 1, v23 the integer register 3.
+** - 'vcode' picks the templates of a turn, and 'finish' copies them and fills their holes:
+**	tm_vgetf_1_0_3	F1 = [I3 + 8 * I0]	(rows of ljit_v_ops.h name the templates)
+**	t2_fop_add_0_0_1	F0 = F0 + F1
+**	t2_poll	leave if a hook or a signal is there
+**	tm_vcount_0	I0 = I0 - 1, and back if it is not 0
+** - If the check v14 fails, the region is left before the loop, by the exit that has the slots as
+**   they are there.  'luaJ_h_trdeopt' counts that; soon a new version begins with what it taught
+**   ('TRFact').
+**
+** Names in all files: V is the compiler (VC), R the region and its code (TR), F a function
+** (VFrame), S what 'vscan' knows of one, B a block, L a loop, 'pc' an instruction of Lua, 'sn' an
+** exit's state (VSnap), 'ty' a TY_* type.  VR is the number of a value, or of a block, loop, slot
+** or exit; the names of operations begin with VO_, and are listed in ljit_v_ops.h.
+**
 ** The files (ljit_v.c includes the others):
 ** ljit_v.c         a region from its bytecode to its code
 ** ljit_v_learn.c   versions of a region: what types to expect, and what failed checks teach
@@ -440,55 +489,67 @@ typedef struct VFrame {
   struct VSeen *seen;  /* [pc - head] */
 } VFrame;
 
+/* the compiler of one region.  [nir]: as long as 'ir', and so on */
 typedef struct VC {
   TR *R;
+
+  /* the table of values */
   VIns *ir; int nir, max;  /* max: the room for them */
+  uint64_t *consts; int nconsts;  /* constants */
   void **example;      /* [nir] of a pointer: the object that was seen there; of a
                           number in an outer variable: the variable */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
                           VO_LEN: it may look for the length */
-  struct { VR t, b; lua_Integer k; int ty; } read;  /* the item that was read last */
-  uint64_t *consts; int nconsts;  /* constants */
+  VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */
+  VR same[256];        /* the last one with these bits of its operation and operands; */
+  unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
+
+  /* where they are, and the exits */
   VBlock *blocks; int nblocks;
   VLoop *loops; int nloops;  /* (0: the last instruction of the region's function) */
   VEra *eras; int neras;  /* (the last one) */
   VSnap *snaps; int nsnaps;
   VSlot *snapslots; int nsnapslots;
-  VPend *pend; int npend;
-  uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
+
+  /* the functions, and tables that are not made */
   VScan scans[VMAXFR]; int nscans;
-  VFrame frames[VMAXFR]; int nframes, frame, pc;  /* where 'vbuild' is */
-  VOb *objs; int nobjs, nobnames;  /* objects; names */
-  int maxob;           /* the most slots that an exit needs to make objects */
-  VR bad;              /* see 'vobclose' */
-  int deep;            /* 'vnamed' in itself */
+  VFrame frames[VMAXFR]; int nframes;
   int top;             /* the slots of all frames */
   int level;           /* is a function inlined in itself? */
   int room, mm;        /* the slots that stock Lua would ask for; is a metamethod inlined? */
-  int alias;           /* 'valiases' */
-  int redo;            /* a loop to begin again: it changes more than was known */
-  unsigned char *tier1;  /* [pc - head] of the region's function: is a VO_T1 */
-  int refused;         /* the last instruction needs one */
-  int full;            /* no more room in one of the tables: nothing else helps */
-  VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */
-  VR same[256];        /* the last one with these bits of its operation and operands; */
-  unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
-  VState st; int dead;
-  int loop;            /* the loop */
-  VSet written;        /* slots */
-  struct { const void *key; int types; } names[32];  /* 'vnametypes' */
   int calltop;         /* where the arguments of all calls of C functions end */
   int nargs;           /* the most of a VO_FAST */
-  /* what follows is [nir], and used by 'vneeds' and 'vregs' */
-  unsigned char *need; /* 1: only in exits; 2: in the code */
-  int *pos, *end;      /* where it is made, and used last */
-  int *turn;           /* where a turn of its loop uses it last (of a phi) */
-  int *bpos;           /* [nblocks] the end of a block */
-  unsigned *weight;    /* how often it is used */
-  VR *iv;              /* of a load or store: the index whose count it may take ('vlasts') */
-  VR *hint;            /* a value that would like the same register */
-  short *loc;          /* its register, or the slot in memory -1 - loc, or none */
   int tmp;             /* spare slots after the frames: one of VO_GET, and of VO_ANY */
+  int alias;           /* 'valiases' */
+  VOb *objs; int nobjs, nobnames;  /* objects; names */
+  int maxob;           /* the most slots that an exit needs to make objects */
+
+  /* where 'vbuild' is, and what it knows there */
+  int frame, pc;
+  int loop;            /* the loop */
+  VState st; int dead;
+  VPend *pend; int npend;  /* ways to later instructions */
+  uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
+  VSet written;        /* slots */
+  unsigned char *tier1;  /* [pc - head] of the region's function: is a VO_T1 */
+  struct { VR t, b; lua_Integer k; int ty; } read;  /* the item that was read last */
+  struct { const void *key; int types; } names[32];  /* 'vnametypes' */
+  VR bad;              /* see 'vobclose' */
+  int deep;            /* 'vnamed' in itself */
+  int redo;            /* a loop to begin again: it changes more than was known */
+  int refused;         /* the last instruction needs a VO_T1 */
+  int full;            /* no more room in one of the tables: nothing else helps */
+
+  /* registers and code: of 'vneeds', 'vregs' and what comes after */
+  unsigned char *need; /* [nir] 1: only in exits; 2: in the code */
+  int *pos, *end;      /* [nir] where it is made, and used last */
+  int *turn;           /* [nir] where a turn of its loop uses it last (of a phi) */
+  int *bpos;           /* [nblocks] the end of a block */
+  unsigned *weight;    /* [nir] how often it is used */
+  VR *iv;              /* [nir] of a load or store: the index whose count it may take
+                          ('vlasts') */
+  VR *hint;            /* [nir] a value that would like the same register */
+  short *loc;          /* [nir] its register, or the slot in memory -1 - loc, or none */
   int usesflt;         /* a float is in a register */
   int nspill, fewregs;  /* fewregs: register 7 (2: and 6) is for values in memory */
 } VC;
