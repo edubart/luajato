@@ -1,0 +1,151 @@
+nav {
+  flex-wrap: wrap;
+}
+.experiments {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+  margin: 24px 0 10px;
+}
+.experiments a {
+  color: var(--faint);
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 1.4;
+  border-top: 2px solid #bdcdd7;
+  padding: 14px 3px 6px;
+}
+.experiments a:hover {
+  border-color: var(--green);
+}
+.experiments b {
+  font-size: 24px;
+  font-weight: 660;
+  display: block;
+  color: var(--ink);
+  letter-spacing: -0.04em;
+}
+.experiments small {
+  font-size: 13px;
+  color: var(--blue);
+  font-weight: 650;
+}
+.experiments small::after {
+  content: " ↓";
+}
+.experiment {
+  margin-top: 28px;
+}
+.experiment .scan {
+  max-height: 415px;
+}
+.experiment .scan th button {
+  font-weight: 650;
+}
+.experiment .scan th button::after {
+  content: " ↕";
+}
+.experiment .scan th[aria-sort="descending"] button::after {
+  content: " ↓";
+}
+.experiment .scan th[aria-sort="ascending"] button::after {
+  content: " ↑";
+}
+.experiment .scan th[aria-sort] {
+  color: var(--blue);
+}
+.experiments-nav {
+  width: fit-content;
+  flex-wrap: wrap;
+}
+.experiment .files {
+  margin-top: 18px;
+  gap: 10px;
+  display: none;
+  flex-wrap: wrap;
+}
+.js .experiment .files {
+  display: flex;
+}
+.js .timeline {
+  display: block;
+  padding: 6px 24px 16px;
+  margin-top: 20px;
+}
+.timeline .controls {
+  padding: 12px 0;
+  align-items: flex-end;
+}
+.timeline select {
+  max-width: 100%;
+  width: 100%;
+}
+.timeline .query {
+  min-width: 0;
+}
+.timeline .note {
+  margin: 6px 0;
+}
+.timeline output {
+  text-align: center;
+  font-size: 13px;
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.timeline .legend {
+  margin: 8px 0 0;
+}
+.timeline .legend span {
+  font-size: 13px;
+  font-weight: 680;
+  margin: 0 6px;
+}
+.timeline .legend span:before {
+  content: "● ";
+  color: var(--swatch);
+}
+.timeline .chart svg {
+  min-width: 660px;
+  max-height: 310px;
+}
+.timeline .target {
+  stroke: #172d48;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+@media (max-width: 950px) {
+  .experiments {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .experiments-nav button {
+    font-size: 12px;
+    flex: 1 1 40%;
+    padding: 8px;
+  }
+  .experiments {
+    gap: 12px;
+  }
+  .js .timeline {
+    padding: 6px 12px 12px;
+  }
+  .timeline label {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .timeline .controls label {
+    flex-basis: 100%;
+  }
+}
+@media print {
+  .experiment[hidden] {
+    display: block !important;
+  }
+  .experiment .scan,
+  .experiments-nav,
+  .experiment .files {
+    display: none !important;
+  }
+}

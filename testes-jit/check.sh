@@ -39,7 +39,7 @@ STOCK=$SRC/bench/.build/lua-stock
 if [ "$CC" != gcc ]; then  # (the order in which C evaluates arguments shows)
   STOCK=$HERE/.build/stock-${CC##*/}/lua
   [ -x "$STOCK" ] || { d=$(dirname "$STOCK"); mkdir -p "$d"
-    git -C "$SRC" archive "$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-engines.sh")" | tar -x -C "$d"
+    git -C "$SRC" archive "$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-stock.sh")" | tar -x -C "$d"
     make -C "$d" -j "$NCPU" "CC=$CC" CWARNGCC= lua > "$LOG/stock-build.log" 2>&1; }
 fi
 T0=$(date +%s%N); STMO=${STEP_TIMEOUT:-$((FULL ? 3600 : 300))}
@@ -97,12 +97,14 @@ asynchook() {  # hooks set asynchronously (asynchook.c): every mode prints what 
   return $rc
 }
 
-dumpcheck() {  # the code compiled for the benchmarks and for suite/programs (dumpcheck.lua)
+dumpcheck() {  # the code compiled for some benchmarks and for suite/programs (dumpcheck.lua)
   local d=$HERE/.build/dump; rm -rf "$d"; mkdir -p "$d"
-  printf 'dump1 %s\n' "$SRC"/bench/programs/*.lua "$HERE"/suite/programs/*.lua | runjobs dumpcheck > /dev/null &&
+  { sed -sn '1s/^-- [a-z]* \(55 \|bits \)\{0,1\}program \([0-9]*\)$/\2/;T;F;p' \
+      "$SRC"/bench/cases/{classic,numeric,runtime}/*/*.lua | paste -d ' ' - -
+    ls "$HERE"/suite/programs/*.lua; } | sed 's/^/dump1 /' | runjobs dumpcheck > /dev/null &&
   pooljob timeout -k 5 60 "$REL/lua" "$HERE/dumpcheck.lua" "$d"
 }
-dump1() { cd "$(dirname "$1")" && env -i LUA_JIT_THRESHOLD=64 LUA_JIT_DUMP="$HERE/.build/dump" timeout 30 "$REL/lua" "$1"; }
+dump1() { cd "$(dirname "$1")" && env -i LUA_JIT_THRESHOLD=64 LUA_JIT_DUMP="$HERE/.build/dump" timeout 30 "$REL/lua" "$@"; }
 
 fuzz() {       # GEN SEEDS [MODES]: fuzz.sh against stock with the release binary
                # that checks its regions (ljit_v_test.c)
@@ -156,8 +158,8 @@ elif [ $LIGHT = 0 ]; then step gate "$HERE/gate.sh"; fi
 if [ ! -x "$REL/lua" ]; then
   echo "check: no release build, remaining steps skipped"; echo "FAIL build" >> "$LOG/steps"
 else
-  [ -x "$STOCK" ] || { echo "check: building the stock binary (bench/build-engines.sh)";
-                       timeout 300 "$SRC/bench/build-engines.sh" > "$LOG/stock-build.log" 2>&1; }
+  [ -x "$STOCK" ] || { echo "check: building the stock binary (bench/build-stock.sh)";
+                       timeout 300 "$SRC/bench/build-stock.sh" > "$LOG/stock-build.log" 2>&1; }
   if [ $LIGHT = 1 ]; then
     step dumpcheck dumpcheck
     step suite "$HERE/run.sh" --stock "$STOCK" --mode thr0 "$HERE/suite"

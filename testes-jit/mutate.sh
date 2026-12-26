@@ -78,7 +78,7 @@ case ${CC:-gcc} in   # (as in check.sh, which exports it and builds the second)
   gcc) STOCK=${STOCK:-$SRC/bench/.build/lua-stock} ;;
   *) STOCK=${STOCK:-$HERE/.build/stock-${CC##*/}/lua} ;;
 esac
-[ -x "$STOCK" ] || { echo "mutate: no stock binary $STOCK (bench/build-engines.sh)"; exit 2; }
+[ -x "$STOCK" ] || { echo "mutate: no stock binary $STOCK (bench/build-stock.sh)"; exit 2; }
 # ------------------------------------------------------------ build
 "$HERE/gate.sh" --config mutate --mode thr0 --file math.lua > /dev/null 2>&1 ||
   { echo "mutate: building/smoke-testing the mutate config failed (testes-jit/gate.sh --config mutate --mode thr0 --file math.lua)"; exit 2; }

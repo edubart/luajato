@@ -156,7 +156,7 @@ T2_FUNC void luaJ_t2_relink (JitT2Ref *r, const void *to);
 T2_FUNC void luaJ_t2_unprobe (JitT2Ref *r);
 T2_FUNC void **luaJ_t2_depsof (lua_State *L, Proto *p);
 
-/* -DLUAJ_STATS (bench/run.sh): what compiling costs, printed at exit.
+/* -DLUAJ_STATS (make stats): what compiling costs, printed at exit.
    costof: the value of 'e', its time counted for tier 't'; costadd: one
    more piece of code, of 'n' bytes */
 #if defined(LUAJ_STATS)

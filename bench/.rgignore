@@ -1,0 +1,7 @@
+# Limit broad code searches. Explicit filenames still work.
+REPORT.html
+/results/
+/diversity/index.tsv
+/CATALOG.md
+/expected.lua
+/cases/**/_lib/

@@ -45,10 +45,10 @@ esac
 . "$HERE/pool.sh"
 OUT=$HERE/.build/port-$ARCH${CC:+-$CC}; mkdir -p "$OUT/bin" "$OUT/stock-bin"
 STOCK=$SRC/bench/.build/lua-stock
-[ -x "$STOCK" ] || { echo "port: building the stock binary (bench/build-engines.sh)"
-  timeout 300 "$SRC/bench/build-engines.sh" > "$OUT/stock-build.log" 2>&1
+[ -x "$STOCK" ] || { echo "port: building the stock binary (bench/build-stock.sh)"
+  timeout 300 "$SRC/bench/build-stock.sh" > "$OUT/stock-build.log" 2>&1
   [ -x "$STOCK" ] || { echo "port: no stock binary $STOCK (see $OUT/stock-build.log)"; exit 2; }; }
-STOCK_COMMIT=$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-engines.sh")
+STOCK_COMMIT=$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-stock.sh")
 
 # too slow under emulation (over 20 s)
 SKIPCASES="mem_code_reuse t2_audit_bits t2_audit_cmp t2_audit_ops"
@@ -74,7 +74,7 @@ if [ $ARCH = windows ]; then
   # (stock takes a minute, with wine's malloc; and the value of a boolean as a float:
   # whatever was in the slot before)
   SELFCASES="$SELFCASES mm_unwind debug_setlocal_loops"; SKIPCASES=
-  # (the servers would go on, and hold the lock of cpulock.sh)
+  # (the servers would go on, and hold the locks of cores.sh)
   trap 'for p in "$OUT"/wine-*; do WINEPREFIX=$p wineserver -k; done' EXIT
 elif [ "$(uname -m)" = $CPU ]; then X=; RUN="-a lua"; fi
 CC=${CC:+$CC -target $CPU-linux-gnu${X:+ --sysroot=/usr/$CPU-linux-gnu}}; CC=${CC:-${X}gcc}

@@ -32,7 +32,7 @@ So the goal, 1.0x LuaJIT, is reached on each of the sets, but not on every progr
 
 So on everyday programs that it was not tuned on, `jit-next3` is about 5% slower than `jit-next2` (1.54 against 1.61 times LuaJIT's speed; numeric 1.14 against 0.93). With 12 programs that is uncertain by about 2%, but three measurements agree. Known programs that take over 10% longer than on `jit-next2`: order_validation (1.26), pagerank (1.21), session_caches (1.19), json_roundtrip and deployment_tinyyaml (1.15), orders_lunajson (1.14), timesheet_date (1.13), save_game, little_lisp, havlak and markdown_html (1.12), regex_automata (1.11).
 
-Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 times stock's, 1.2 times LuaJIT's). `bench/run.sh` gives the tables per program (`bench/results/`).
+Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 times stock's, 1.2 times LuaJIT's). The programs of the tables were in `bench/` until 2026-12-26 (commit d5700c87); most are now cases of the present suite (bench/README.md), in smaller sizes, so new numbers do not compare with these.
 
 - **Size**: 22,437 lines in `ljit*.c` and `ljit*.h`, without the generated `ljit_stencils.h` and what only test builds contain (`ljit_v_test.c`, `ljit_r_mutate.c`). Lua's core has 22,564, `jit-next2` 23,724, and this branch had 32,200 while it held both region compilers (82faec23). The limit is twice Lua's core, 45,128. The generator has 1,384 lines of Lua more.
 - **Compiling**: tier 1 compiles a function after 64 calls or loop turns, tier 2 a loop or function after 1024 more. A region gets a new version when one check has failed once for each 512 bytes of its code, twice as often with each version before it, 32 times at least, and in one of 32 entries (`worthwhile` in `ljit_v_learn.c`).
@@ -97,7 +97,7 @@ Rules for changes in tier 2:
 - A template must not do anything before the last check that sends it to tier 1, which runs the instruction again.
 - `stencilrefs.lua` (part of `gate.sh`) fails for a template that nothing can ask for.
 - With the run-time checks (`ljit_v_test.c`, build `check`) a region compares what it believes with the memory. They cost time and can hide a fault, so the release build runs the same tests.
-- Compare a removal on the small loops too (`bench/loops.sh`): the large programs do not show what ordinary loops lose.
+- Compare a removal on the small loops too (`bench/experiment.sh count A B loops`): the large programs do not show what ordinary loops lose.
 
 ## Difference from stock Lua
 

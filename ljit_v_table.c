@@ -598,7 +598,7 @@ VR vitem (VC *V, VR t, VR i, VR v) {
   TValue o;
   lua_Integer k;
   VR b, r;
-  int ty, failed = f ? f->failed : 0;
+  int ty, is, failed = f ? f->failed : 0;
   if (!ISTAB(t)) return 1;
   if (ISNUM(i)) i = vtoint(V, i);
   if (V->R->why) return 1;
@@ -615,7 +615,9 @@ VR vitem (VC *V, VR t, VR i, VR v) {
     return 0;
   }
   if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
-    int is;
+    if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
+        (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
+      ty = is - TY_OPT;  /* (it was the nil that failed) */
     if (ty) f->types |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
     is = vonetype(f->types |= vt1others(V));
     if ((failed & FAILED_AGAIN) && is < TY_OPT) is = TY_WAYS;

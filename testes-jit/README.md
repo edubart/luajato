@@ -33,9 +33,8 @@ one job per CPU of `GATE_CPUS` (default 16-31, the E-cores; `pool.sh`), so a
 step's time includes waiting for the others. Jobs that took longest last time
 (`.build/times-*`) start first. Builds and outputs are in `.build/`
 (gitignored). If `GATE_CPUS` includes a P-core (0-15), the tests wait for a
-running benchmark and hold new ones back (`bench/lib/cpulock.sh`, see
-bench/README.md). It needs the stock Lua 5.5.1 binary `bench/.build/lua-stock`;
-if that is missing, check.sh builds it with `bench/build-engines.sh`.
+running benchmark and hold new ones back (`bench/tools/cores.sh`). It needs the stock Lua 5.5.1 binary `bench/.build/lua-stock`;
+if that is missing, check.sh builds it with `bench/build-stock.sh`.
 
 Modes: `off` LUA_JIT=0, `def` LUA_JIT_THRESHOLD=64 (both tiers wait 64 times), `dflt` nothing set (tier 2 waits longer; the steps suite and cases only), `thr0` LUA_JIT_THRESHOLD=0 (both tiers compile at
 once: LUA_JIT_THRESHOLD is also what tier 2 counts to before it compiles a region, and before a
@@ -51,7 +50,7 @@ Steps (quick / `--full`):
 | gate | `gate.sh`: builds the configs release and ltests (`--full` adds asan and hardstack). Runs each upstream `testes/*.lua` file in its own process (`suite.lua`, the same environment as all.lua) in modes off, thr0 and exit. Runs `stencilcheck.lua` on every config and `stencilrefs.lua` once. |
 | rpalloc | `rpalloctest.c`: stress test of `lrpalloc.c`, the allocator of the `lua` executable, on its own (seeds 1 and 2; `--full` adds rpalloc-san: seed 3 under ASan+UBSan) |
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
-| dumpcheck | runs the release build on every program of `bench/programs` and `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
+| dumpcheck | runs the release build on the programs of `bench/cases/classic`, `numeric` and `runtime` and of `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
 | suite, cases | `run.sh`: the Lua tests (below) under stock Lua against the release binary: `suite/` in modes off, tier1, thr0 and dflt (`--full`: def and exit too), `cases/` in all six |
 | vcheck | the cases in the `check` build, with its checks (`ljit_v_test.c`, below) |
 | run-ltests | `run.sh --self`: the same files under the ltests build (lua_assert on, the test library T: external strings, and a `luai_userstateyield` that checks where it is called), whose limits are not stock's: def, thr0 and exit against its own LUA_JIT=0 (`--full` adds run-asan: the same under the asan build) |
