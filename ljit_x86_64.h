@@ -41,7 +41,8 @@
 **     (optional) integer 'i' plus a value in [0, 255] minus 128;
 **     JIT_PLUSS32(i,h): (optional) 'i' plus any int32;
 **     JIT_F2I(f): (optional) a double truncated, LUA_MININTEGER if that is no
-**     integer (needed where the compiler has no fused multiply-add);
+**     integer, JIT_TRUNC32(f): the same as a double, below 2^31 (both needed
+**     where the compiler has no fused multiply-add);
 **     JIT_BIT(n): (optional) 1 << n
 **
 ** to ljit.c
@@ -149,6 +150,9 @@ char *jit_plus (const void *p, const void *s) {
 /* 'cvttsd2si': LUA_MININTEGER for NaN and what is out of range */
 #define JIT_F2I(f)	({ int64_t i_;  \
 	__asm__("cvttsd2siq %1, %0" : "=r"(i_) : "x"((double)(f))); i_; })
+/* (3 cycles less than by JIT_F2I; else any integer) */
+#define JIT_TRUNC32(f)	({ double t_;  \
+	__asm__("cvttpd2dq %1, %0; cvtdq2pd %0, %0" : "=x"(t_) : "x"((double)(f))); t_; })
 /* s32: any int32; 'movq $imm32' is sign-extending (R_X86_64_32S only) */
 #define JIT_S32(h)	({ int64_t v_;  \
 	__asm__("movq $%c1, %0" : "=r"(v_) : "i"(_JIT_##h)); v_; })

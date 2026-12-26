@@ -408,12 +408,11 @@ T2_STENCIL(name##_##k) {  \
    of the last bit of b, from 2*b on of twice that.  r < 0: a is negative, or a / b
    was rounded up to q; r + b is right for both ('luai_nummod' adds b, too) */
 #define T2_REM(r,a,b)  \
-  lua_Integer n_ = JIT_F2I((a) / (b));  \
-  lua_Number q_ = JIT_I2DT(n_), h_, r; uint64_t w_;  \
+  lua_Number u_ = (a) / (b), q_ = JIT_TRUNC32(u_), h_, r; uint64_t w_;  \
   __builtin_memcpy(&w_, &(b), sizeof(w_)); w_ &= ~(uint64_t)0x3ffffff;  \
   __builtin_memcpy(&h_, &w_, sizeof(h_));  \
   r = ((a) - q_ * h_) - q_ * ((b) - h_);
-#define T2_REMOK	(l_castS2U(n_) + (1u << 26) <= (1u << 27))
+#define T2_REMOK	(__builtin_fabs(u_) <= 0x1p26)
 #define T2_FMOD(a,b)  \
   T2_REM(r_, a, b)  \
   if (r_ < 0) r_ += (b);  \
