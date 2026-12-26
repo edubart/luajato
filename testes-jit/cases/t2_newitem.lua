@@ -278,3 +278,18 @@ for r = 1, 40 do
 end
 local log = setmetatable({a = 1}, {__newindex = function (t, k, v) print(k, v) end})
 for r = 1, 40 do clear(r < 39 and {a = 1} or log, {"n1", 300, true}, {}) end
+
+-- the first number of a table that has no nodes yet, numbers past 2^31 by turns, and
+-- values that go away and come back
+do
+  local ts = {}
+  for i = 1, 80 do ts[i] = {} end
+  for r = 1, 3 do
+    for i = 1, 80 do
+      local t = ts[i]
+      t[i + 5] = i; t[-i] = r; t[(i << 31) + r] = i
+      if i % 3 == r then t[i + 5] = nil; t[-i] = nil end
+    end
+  end
+  for i = 1, 80, 13 do print(order(ts[i]), sum(ts[i])) end
+end
