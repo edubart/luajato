@@ -967,8 +967,9 @@ int vlistturn (VC *V, int pc, int a, int first) {
   v = ISK(q) ? vany(V, t, 0, 0, (int)KINT(q), TY_WAYS) : vany(V, t, q, 0, 0, TY_WAYS);
   if (V->R->why) return -1;
   V->itemty[v] = (unsigned char)vtypeof(&o);
-  vmore(V, PURE(VO_TMPI, TY_INT, v, 0, 0), vconstint(V, LUA_VNIL), a, call, first, 0);
-  ra[a + 2] = vconstbits(V, TY_NIL, 0); ra[a + 3] = q;
+  vmore(V, PURE(VO_TMPI, TY_INT, v, 0, 0), vconstint(V, LUA_VNIL), a, call, first, !first);
+  if (first) ra[a + 2] = vconstbits(V, TY_NIL, 0);  /* (or else it may be one to be closed) */
+  ra[a + 3] = q;
   ra[a + 4] = GETARG_C(F->code[call]) > 1 ? v : VDEAD;
   return vonturn(V, head, call, first);
 }

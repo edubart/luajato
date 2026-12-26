@@ -69,3 +69,24 @@ end
 print(walk({1, 2, 3, 4}, swap("function", function(t, i) if i < 9 then return i + 1, 100 end end), 30))
 print(walk({1, 2, 3, 4}, swap("function", next), 30))
 print(walk({1, 2, 3, 4}, swap("table", {7, 7, 7, 7, 7, 7}), 30))
+
+-- the loop begins as in tier 1, with a variable to be closed
+local nclosed = 0
+local mt = {__close = function() nclosed = nclosed + 1 end}
+local function other(t) return ipairs(t), t, 0, setmetatable({}, mt) end
+local function closing(A, n, iter, late)
+  local s, i = 0, 0
+  while i < n do
+    i = i + 1
+    for k, v in iter(A) do
+      s = s + math.floor(k * 0.5)
+      if v == 7 then none() elseif v == 8 and i % 5 == 0 then break end
+    end
+    if i == 25 then iter = late end
+  end
+  return s
+end
+for r = 1, 8 do
+  print(pcall(closing, {1, 2, 3, 7, 8, 9}, 30, other, other))
+  print(pcall(closing, {1, 2, 3, 7}, 30, ipairs, other), nclosed)
+end
