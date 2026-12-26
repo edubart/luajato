@@ -66,7 +66,7 @@ JIT_FINGERPRINT(JIT_FPCHK)
 #define ARENA_CODE	(js->maxcode)	/* code part (RX) */
 #define ARENA_SIZE	(ARENA_CODE + ((ARENA_CODE / 3 + 0x1fffff) & ~(size_t)0x1fffff))
 						/* and data part (RW) */
-#define ARENA_MANY	((size_t)24 << 20)	/* the code part when there are many */
+#define ARENA_MANY	((size_t)16 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
 /* the largest LUAJ_MAXCODE: calls and jumps reach all of twice ARENA_SIZE */
 #define MAXMAXCODE	(JIT_ARCH_CALLRANGE < ((int64_t)1 << 30) ? 32 : 512)
@@ -178,7 +178,7 @@ void luaJ_initstate (lua_State *L) {
   js->maxcode = (size_t)limit("LUA_JIT_MAXCODE", LUAJ_MAXCODE, 1, MAXMAXCODE) << 20;
   js->t2.max.region = limit("LUA_JIT_MAXREGION", LUAJ_MAXREGION, 0, 0xffff);
   js->t2.max.inl = limit("LUA_JIT_MAXINLINE", LUAJ_MAXINLINE, 0, 0xffff);
-  js->t2.max.values = limit("LUA_JIT_MAXVALUES", LUAJ_MAXVALUES, 0, 32000);
+  js->t2.max.values = limit("LUA_JIT_MAXVALUES", LUAJ_MAXVALUES, 100, 32000);
   {
     const char *s = getenv("LUA_JIT_STRESS");
     js->stress = (s != NULL && strcmp(s, "exit") == 0);
@@ -315,7 +315,7 @@ static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
 static int arenainit (JitState *js) {
   size_t off;
   int i;
-  js->arena = mapnear(js, 8 * ARENA_SIZE < MAXREACH ? 8 * ARENA_SIZE : MAXREACH);
+  js->arena = mapnear(js, 4 * ARENA_SIZE < MAXREACH ? 4 * ARENA_SIZE : MAXREACH);
   if (js->arena == NULL && JIT_ARCH_NEAR != 0) {
     if (ARENA_CODE > ARENA_MANY) ARENA_CODE = ARENA_MANY;
     js->arena = mapnear(js, MAXREACH);

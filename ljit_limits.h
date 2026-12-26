@@ -38,7 +38,7 @@
 */
 /* MB of addresses for it, taken in one piece (LUA_JIT_MAXCODE) */
 #if !defined(LUAJ_MAXCODE)
-#define LUAJ_MAXCODE	24
+#define LUAJ_MAXCODE	64
 #endif
 
 /* KB: a region whose versions have so much code gets no more of them */
@@ -59,7 +59,7 @@
 */
 /* bytecodes from its start to its end (LUA_JIT_MAXREGION) */
 #if !defined(LUAJ_MAXREGION)
-#define LUAJ_MAXREGION	600
+#define LUAJ_MAXREGION	2500
 #endif
 
 /* bytecodes of all functions inlined into it (LUA_JIT_MAXINLINE) */
@@ -72,10 +72,10 @@
 #define LUAJ_MAXDEPTH	4
 #endif
 
-/* values, up to 32000, which are numbers of 15 bits (LUA_JIT_MAXVALUES).  The compiler's
+/* values, 100 to 32000 (they are numbers of 15 bits; LUA_JIT_MAXVALUES).  The compiler's
    other tables have room in proportion */
 #if !defined(LUAJ_MAXVALUES)
-#define LUAJ_MAXVALUES	4000
+#define LUAJ_MAXVALUES	8000
 #endif
 
 /* loops, up to 200 */
@@ -83,13 +83,13 @@
 #define LUAJ_MAXLOOPS	32
 #endif
 
-/* tables that are not made while nothing needs them, up to 250 */
+/* tables that are not made while nothing needs them, up to 64 (see 'vobhas') */
 #if !defined(LUAJ_MAXOBJECTS)
 #define LUAJ_MAXOBJECTS	60
 #endif
 
 
-#if LUAJ_MAXDEPTH > 4 || LUAJ_MAXLOOPS > 200 || LUAJ_MAXOBJECTS > 250
+#if LUAJ_MAXDEPTH > 4 || LUAJ_MAXLOOPS > 200 || LUAJ_MAXOBJECTS > 64
 #error "a limit of the JIT is too large"
 #endif
 
