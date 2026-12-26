@@ -578,7 +578,7 @@ static int vcopycode (VC *V, const VIns *i) {
     t->a = i->d ? (uint32_t)offsetof(Node, u.key_val) : 0;
     t->ko = i->d ? (uint32_t)offsetof(Node, u.key_tt) : (uint32_t)offsetof(TValue, tt_);
   }
-  else t->rb = SLOTS(i->d);
+  else t->rb = SLOTS(i->d & VSPARE ? V->top + V->nspill + (i->d & 0xff) : i->d);
   return 1;
 }
 

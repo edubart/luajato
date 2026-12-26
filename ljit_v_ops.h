@@ -189,8 +189,9 @@ OP(CLOSED,  V_CHK,          U_AB,   "tr_noclose", H_SLOT | H_WHY)
             /* no variable from slot k on is an upvalue or to be closed (only a VO_T1 makes
                some) */
 OP(PUT,     V_DO,           U_AB)   /* a in the slot k, before a VO_T1 or a loop with one */
-OP(COPY,    V_DO,           U_AB)   /* the slot k becomes what slot d has, of any type; or
-                                       the value of node a or, if d is 1, its key */
+OP(COPY,    V_DO,           U_AB)   /* the slot k becomes what slot d has, of any type (VSPARE |
+                                       d: result d of the last VO_FAST, from 0 on); or the
+                                       value of node a or, if d is 1, its key */
 OP(EXTRA,   V_DO,           U_AB,   "tm_vextra_5", H_A5 | H_SLOT)
             /* the slot k becomes extra argument a (from 1 on) of the region's function, or
                nil */

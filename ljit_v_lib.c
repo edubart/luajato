@@ -582,9 +582,11 @@ static VR vresults (VC *V, const VLibCall *c) {
   Instruction next;
   VR a[10], r, sn;
   const TRFact *b = vfact(V, VF->code + c->pc);
-  if (b && (b->failed & FAILED_TYPE)) return (VR)fail(V->R, "v:failed");  /* (other types) */
-  for (j = 0; j < n; j++)  /* a number of either type has no slot of its own */
-    if (VI(c->arg[j])->ty == TY_MIX) return (VR)fail(V->R, "v:arguments");
+  int any = b && (b->failed & FAILED_TYPE), saw;
+  for (j = 0; j < n; j++) {  /* a number of either type has no slot of its own */
+    int ty = VI(c->arg[j])->ty;
+    if (ty == TY_MIX || (ty >= TY_FN && ty <= TY_CCL)) return (VR)fail(V->R, "v:arguments");
+  }                          /* (and what may call a function is refused) */
   if (want < 0) {  /* (how many is known only of some) */
     if (nr == 0 && (t[1] != '\0' || n < 2 || !vonecap(V, c->arg[1])))
       return (VR)fail(V->R, "v:arguments");
@@ -597,6 +599,8 @@ static VR vresults (VC *V, const VLibCall *c) {
     if (VF->off + GETARG_B(next) == to) at = VF->off + GETARG_A(next);
   fork = opt && GET_OPCODE(next) == OP_TEST && VF->off + GETARG_A(next) == at &&
          want > 0 && VF->scan->lend[c->pc + 1 - VF->scan->head] == 0;
+  saw = vtier1saw(VF->scan->p, c->pc);  /* (of the first result) */
+  if (opt && !fork && (saw & 1 << TY_NIL)) any = 1;
   a[0] = c->fn;
   memcpy(a + !own, c->arg, (size_t)n * sizeof(VR));
   k = own ? c->k : vcallrow(V, c);
@@ -630,7 +634,14 @@ static VR vresults (VC *V, const VLibCall *c) {
       const TValue *o = frameval(V->R, to);
       ty = vexpect(vfact(V, VF->code + c->pc), o && ttisfloat(o) ? TY_FLT : TY_INT);
     }
-    V->st.s[to + j] = vtmp(V, r, j + 1, ty, sn);
+    if (j == 0 && (saw & ~(1 << TY_NIL)) == 1 << TY_INT) ty = TY_INT;  /* (match with '()') */
+    if (any) {
+      if ((k = vnewspare(V, 1)) == 0) return 0;
+      VI(append(V, VO_COPY, 0, 0, 0, 0, VSPARE | k, V->st.block))->d = (VR)(VSPARE | j);
+      V->itemty[V->st.s[to + j] = append(V, VO_ANY, TY_WAYS, 0, 0, 0, k, V->st.block)] =
+        (unsigned char)ty;
+    }
+    else V->st.s[to + j] = vtmp(V, r, j + 1, ty, sn);
     if (t[1]) t++;
   }
   if (fork) { vmoved(V, c->pc + 1, test); vgoto(V, test, 0); V->dead = 1; }

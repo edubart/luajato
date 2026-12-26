@@ -113,7 +113,8 @@ for _, name in ipairs{"floor", "sqrt", "abs", "byte", "min", "cos", "mtype",
     local deep = mkdeep(bis[name])
     local out = {}
     for i = 1, 70 do deep(5) end  -- compile at any threshold
-    for _, n in ipairs{10, 20, 40, 41, 80, 200, 201, 1000} do
+    -- (not 'ipairs': the region of such a loop makes the stack larger before)
+    for _, n in next, {10, 20, 40, 41, 80, 200, 201, 1000} do
       out[#out + 1] = string.format("%d:%d", n, bytes(deep, n))
     end
     return table.concat(out, " ")
