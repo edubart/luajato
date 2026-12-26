@@ -134,6 +134,7 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
 - A state holds at most 24 MB of compiled code. Functions compiled later stay in the interpreter. A function with thousands of loops gets tier 2 only for the first ones that get hot.
 - If a process gives up the right to make memory executable after the first compilation (`PR_SET_MDWE`, a seccomp filter on `mprotect`), what is compiled stays in use and nothing more is compiled. Given up earlier, the JIT stays off.
 - The JIT needs 64-bit integers and doubles; `LUA_32BITS` needs `JIT=0`.
+- A host that sets another floating-point rounding than to nearest (`fesetround`) may get other last digits, integers from `math.floor(x / y)` above 2^52 and signs of zero than in stock, some of them with `LUA_JIT=0` too. (GCC supports that only with `-frounding-math`, which neither this Lua nor stock is built with.)
 
 *Machines*
 
@@ -141,7 +142,6 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
 - arm64: where `malloc` returns pointers with a tag in the top byte (Android, HWASan, MTE), nothing is compiled.
 - arm64: a state that goes to another thread without a system call could in theory run stale code on the new CPU after code memory was reused (`testes-jit/icstress.c` tests it on hardware).
 - arm64 and riscv64: a region with slots further than 255 (riscv64: 127) from the start of its frame is not compiled; its loop stays in tier 1.  On riscv64 that is one or two regions in 3 of 12 benchmarks.
-- riscv64: a sandbox that refuses the system call for flushing instruction caches after the JIT has started is not noticed.
 - arm64: with two NaNs, `+` and `*` return the first, as on amd64; stock built by GCC 16 for arm64 returns the second. Only the sign that `-(0/0) + 0/0` prints can differ.
 
 Bugs of stock Lua 5.5 are the same here: they are reported upstream, not fixed in this tree.
@@ -223,7 +223,6 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 ## Known faults and open questions
 
 - `fuzz.sh` fails when every seed of a run is RARE (`--gen zero --seeds 1373..1373 --stock --mode thr0,r1,r3`), so `soak.sh` can report a harmless seed.
-- Mode `force` sets a hook count of 1 in builds with assertions, because larger ones fail an assertion about `L->top` that is not understood yet.
 - A stress mode that gives regions up at random is missing: real give-ups take many failures, so tests seldom reach them.
 - coroutines rarely (about 1 process in 80) took 30 to 65% more cycles for the same instructions; not looked at since 2026-12-23.
 - `testes-jit/recover.sh` fails where `perf` can count instructions: its lists of loops that stay slower are from a machine without. About 14 of its kinds differ (2026-12-26, i9-14900K; the results of the programs are right).
