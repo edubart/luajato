@@ -20,6 +20,7 @@ for _, nh in ipairs{0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 17} do
     local f = shape(na, nh)
     for i = 1, 3 do f() end  -- compile at any threshold
     collectgarbage(); collectgarbage("stop")
+    select("#", table.unpack({}, 1, 200))  -- the stack grows here, not in 'f'
     local before = collectgarbage("count")
     local t = f()
     local size = math.tointeger((collectgarbage("count") - before) * 1024)
