@@ -389,7 +389,7 @@ LUAJ_FUNC int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw);
 LUAJ_FUNC int luaJ_setany (lua_State *L, Table *t, const TValue *key, const TValue *v,
                            int raw);
 LUAJ_FUNC int luaJ_manyfull (const lu_byte *tag, unsigned n);
-LUAJ_FUNC int luaJ_append (lua_State *L, const TValue *o, lua_Integer key,
+LUAJ_FUNC int luaJ_append (lua_State *L, Table *t, lua_Integer key,
                            const TValue *v, int region);
 LUAJ_FUNC int luaJ_newlist (lua_State *L, Table *t, const Table *from, lua_Unsigned f,
                             lua_Unsigned n);

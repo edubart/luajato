@@ -438,7 +438,7 @@ static int f_insert (lua_State *L, StkId a, int n) {
   if (!ok("insert.room", e <= t->asize) || !ok("insert.index", readable(t, pos, e - pos)))
     return REFUSE;
   if (e == t->asize) {  /* a full array grows (the dead slot is left alone) */
-    if (!luaJ_append(L, s2v(a), l_castU2S(e) + 1, v, 0)) return REFUSE;
+    if (!luaJ_append(L, t, l_castU2S(e) + 1, v, 0)) return REFUSE;
     if (pos == e) return 0;
   }
   if (!luaJ_mutated("t1.lib.dead.len"))  /* (what 'luaL_len' leaves) */

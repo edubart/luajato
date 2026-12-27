@@ -42,6 +42,19 @@
 
 #define MAXTPLARRAY	64
 
+/* where a short string is looked for first */
+#define strhome(t,ts)	gnode(t, lmod((ts)->hash, sizenode(t)))
+/* where the integer 'i' is looked for first ('hashint', ltable.c) */
+static Node *hashint (const Table *t, lua_Integer i) {
+  const uint64_t *k = luaJ_modk[t->lsizenode];  /* (as 'jit_hashmod') */
+  lua_Unsigned u = l_castS2U(i);
+  return gnode(t, u <= INT_MAX || luaJ_mutated("t2.set.hash") ?
+               (unsigned)(((unsigned __int128)(k[0] * u) * k[1]) >> 64) : (unsigned)(u % k[1]));
+}
+
+/* the JIT's tables ('ljit.h') */
+#define HINT(L)		((JitHint *)(void *)G(L)->jit)
+
 /* the executable's allocator, inlined as in lmem.c */
 void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
                 __attribute__((weak));
@@ -139,17 +152,12 @@ __attribute__((noinline, hot)) int luaJ_manyfull (const lu_byte *tag, unsigned n
 ** Returns 0, having done nothing, in any other case.  'region': 0 in tier 1.
 */
 __attribute__((noinline, hot)) int luaJ_append (lua_State *L,
-    const TValue *o, lua_Integer key, const TValue *v, int region) {
-  Table *t;
-  unsigned i, n, size;
+    Table *t, lua_Integer key, const TValue *v, int region) {
+  unsigned i, n = t->asize, size;
   Value *arr, *old;
-  if (!ok("table", ttistable(o))) return 0;
-  t = hvalue(o);
-  n = t->asize;
   if (!ok("key", l_castS2U(key) == cast(lua_Unsigned, n) + 1u) ||
       !(isdummy(t) || (hashfull(t) && ok("order", hashstays(t)))) ||
-      !ok("mt", t->metatable == NULL ||
-                (t->metatable->flags & (1u << TM_NEWINDEX))) ||
+      !ok("mt", checknoTM(t->metatable, TM_NEWINDEX)) ||
       !ok("nil", !ttisnil(v)) ||  /* creates no key */
       /* n + 1 must be an array index, <= MAXASIZE (ltable.c; no mutation
          point: only a table with 2^30 items would tell) */
@@ -197,10 +205,9 @@ __attribute__((noinline, hot)) int luaJ_append (lua_State *L,
 /* the same for a table without a metatable: item 'u' (from 0 on) is 0 then.  -1: its
    place is in the hash part, as may be those of more like it */
 int luaJ_growitem (lua_State *L, Table *t, lua_Unsigned u) {
-  TValue o, v;
-  val_(&o).gc = obj2gco(t); settt_(&o, ctb(LUA_VTABLE));
+  TValue v;
   setivalue(&v, 0);
-  if (luaJ_append(L, &o, l_castU2S(u + 1u), &v, 1)) return 1;
+  if (luaJ_append(L, t, l_castU2S(u + 1u), &v, 1)) return 1;
   return (u == t->asize && (isdummy(t) || hashfull(t))) ? 0 : -1;
 }
 
@@ -218,8 +225,7 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
   int l = isdummy(t) ? 0 : t->lsizenode + 1;
   unsigned i, size = twoto(l) / 2;
   char *b;
-  if (l > 24 || !ok("smt", t->metatable == NULL ||
-                       (t->metatable->flags & (1u << TM_NEWINDEX)))) return 0;
+  if (l > 24 || !ok("smt", checknoTM(t->metatable, TM_NEWINDEX))) return 0;
   for (i = 0; i < size; i++)
     if (keyisnil(old + i) && size <= 4) top = old + size;
     else if (!ok("sfull", !isempty(gval(old + i))) ||
@@ -273,7 +279,7 @@ typedef struct JitLid {
 
 /* the table 't' of a region has not the number 'want': has it that layout? */
 int luaJ_h_haslid (lua_State *L, Table *t, int want) {
-  JitLid *y = &((JitHint *)(void *)G(L)->jit)->lids[want];
+  JitLid *y = &HINT(L)->lids[want];
   unsigned k = 0;
   if (!isdummy(t) && t->lsizenode == y->lsize && gnode(t, 0)->u.lid == 0)
     while (KEYOF(gnode(t, k)) == y->key[k])
@@ -298,7 +304,7 @@ int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i) {
 
 /* the number of the layout of 't', or 0 */
 int luaJ_givelid (lua_State *L, Table *t) {
-  JitHint *h = (JitHint *)(void *)G(L)->jit;
+  JitHint *h = HINT(L);
   JitLid y;
   unsigned k, id, n = sizenode(t), x = n;
   if (isdummy(t) || t->lsizenode > LIDBITS) return 0;
@@ -329,7 +335,7 @@ int luaJ_givelid (lua_State *L, Table *t) {
 int luaJ_lidlacks (lua_State *L, const Table *t, const void *key) {
   int k, id = gnode(t, 0)->u.lid;
   for (k = 0; id > 0 && k < 1 << LIDBITS; k++)
-    if (((JitHint *)(void *)G(L)->jit)->lids[id].key[k] == key &&
+    if (HINT(L)->lids[id].key[k] == key &&
         !luaJ_mutated("t2.class.lidkey")) return MAXLIDS;
   return id > 0 ? id : MAXLIDS;
 }
@@ -453,9 +459,9 @@ void luaJ_stores (lua_State *L, Table *t, const TString *key, const TValue *v) {
    as there.  A dead key may be another string, which had this address: as elsewhere, a
    key that is not at its own place must not be where other keys begin to look) */
 #define NOTHOME(t,n)  (!isempty(gval(n)) && (!keyisshrstr(n) ||  \
-    gnode(t, lmod(keystrval(n)->hash, sizenode(t))) != (n)))
+    strhome(t, keystrval(n)) != (n)))
 static void revive (lua_State *L, Table *t, const TValue *key) {
-  Node *n = gnode(t, lmod(tsvalue(key)->hash, sizenode(t))), *m;
+  Node *n = strhome(t, tsvalue(key)), *m;
   if (NOTHOME(t, n) && !luaJ_mutated("t1.revive.from")) return;
   for (m = NULL;; m = n, n += gnext(n)) {
     if (n->u.key_val.gc == gcvalue(key)) {  /* (alive: a dead one may follow) */
@@ -463,7 +469,7 @@ static void revive (lua_State *L, Table *t, const TValue *key) {
       while (m != NULL && gnext(m) != 0 && !luaJ_mutated("t1.revive.rest"))
         /* (begins one in the rest here?) */
         if (m += gnext(m), m != n && !isempty(gval(m)) && (!keyisshrstr(m) ||
-            gnode(t, lmod(keystrval(m)->hash, sizenode(t))) == n)) return;
+            strhome(t, keystrval(m)) == n)) return;
       setnodekey(n, key);
       if (!luaJ_mutated("t1.revive.lid")) gnode(t, 0)->u.lid = 0;
       luaC_barrierback(L, obj2gco(t), key);
@@ -474,34 +480,12 @@ static void revive (lua_State *L, Table *t, const TValue *key) {
 }
 
 
-/* the templates mostly come here with a key that is not there: in a small table it
-   need not be looked for again */
-#define newsmall(o,key,val)  \
-	(ttistable(o) && hvalue(o)->lsizenode <= 2 &&  \
-	 ok("snil", !ttisnil(val)) && newfield(L, hvalue(o), key, val))
-
-/* 'luaV_finishset' for 'luaJ_h_tabslow', or the frame of the '__newindex'
-   function */
-#define finishset(o,key,val)  \
-  { if (hres == HNOTFOUND && ok("skey", ttisshrstring(key)) &&  \
-        newfield(L, hvalue(o), key, val)) ;  \
-    else if (hres == HNOTATABLE || hvalue(o)->metatable == NULL ||  \
-        (nci = luaJ_mmset(L, ci, o, key, val, cont)) == NULL)  \
-      luaV_finishset(L, o, key, val, hres);  \
-    prot = 1; }
-
-/* parts of the cases of 'luaJ_h_tabslow': the operand RK(C); nothing found in
-   'o'; the end of a store */
-#define RKC	(TESTARG_k(i) ? k + GETARG_C(i) : s2v(base + GETARG_C(i)))
-#define MMGET(o,key)  \
-  if (tagisempty(tg)) {  \
-    nci = luaJ_mmget(L, ci, o, key, ra, tg, cont);  \
-    prot = 1;  \
+/* 't' gets a name: the nodes for the strings that are made next ('prefetchnode') */
+static void hintnodes (lua_State *L, const Table *t) {
+  if (t->lsizenode >= JIT_HINTSIZE) {
+    HINT(L)->node = t->node; HINT(L)->mask = sizenode(t) - 1u;
   }
-#define SETEND(o,key)  \
-  if (hres == HOK) luaV_finishfastset(L, o, rc);  \
-  else finishset(o, key, rc)
-
+}
 
 /* is there a free node?  (As 'getfreepos', ltable.c) */
 static int hasfree (const Table *t) {
@@ -517,7 +501,7 @@ static int hasfree (const Table *t) {
 
 /* has 't' the dead key 'key', maybe one of a constructor that still runs ('revive')? */
 static int hasdead (const Table *t, const TValue *key) {
-  const Node *n = gnode(t, lmod(tsvalue(key)->hash, sizenode(t)));
+  const Node *n = strhome(t, tsvalue(key));
   if (sizenode(t) > MAXTPLNODES || luaJ_mutated("t2.new.dead")) return 0;
   for (; !(keyisdead(n) && n->u.key_val.gc == gcvalue(key)); n += gnext(n))
     if (gnext(n) == 0) return 0;
@@ -537,24 +521,19 @@ __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
   int name = ttisshrstring(key), small = (t->lsizenode <= 2), room = 0;
   if (ttisnil(key) || ttisfloat(key) ||
       isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
-      !(t->metatable == NULL || (t->metatable->flags & (1u << TM_NEWINDEX)) ||
-        luaJ_mutated("t2.new.mt"))) return 0;
+      !(checknoTM(t->metatable, TM_NEWINDEX) || luaJ_mutated("t2.new.mt"))) return 0;
   if (ttisnil(v)) {  /* no new key */
     TValue o;
     return hres == HNOTFOUND || tagisempty(luaH_get(t, key, &o));
   }
   if (name && hasdead(t, key)) return 0;
   if (name || ttisinteger(key)) {  /* its node ('mainpositionTV') may be free */
-    const Node *mp = gnode(t, name ? lmod(tsvalue(key)->hash, sizenode(t)) :
-                           l_castS2U(ivalue(key)) % ((sizenode(t) - 1u) | 1u));
+    const Node *mp = name ? strhome(t, tsvalue(key)) : hashint(t, ivalue(key));
     if (!name && !keyisnil(mp) && !keyisinteger(mp) &&
         !luaJ_mutated("t2.new.move")) return 0;
     room = isempty(gval(mp)) && !isdummy(t);
   }
-  if (name && t->lsizenode >= JIT_HINTSIZE) {
-    JitHint *h = (JitHint *)(void *)G(L)->jit;
-    h->node = t->node; h->mask = sizenode(t) - 1u;
-  }
+  if (name) hintnodes(L, t);
   room = room || hasfree(t);
   if (name && (small || !room)) {
     if (G(L)->GCdebt <= (l_mem)NODEBYTES(t->lsizenode + 1) &&
@@ -572,14 +551,6 @@ __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
 }
 
 
-/* where the integer 'i' is looked for first ('hashint', ltable.c) */
-static Node *hashint (const Table *t, lua_Integer i) {
-  const uint64_t *k = luaJ_modk[t->lsizenode];  /* (as 'jit_hashmod') */
-  lua_Unsigned u = l_castS2U(i);
-  return gnode(t, u <= INT_MAX || luaJ_mutated("t2.set.hash") ?
-               (unsigned)(((unsigned __int128)(k[0] * u) * k[1]) >> 64) : (unsigned)(u % k[1]));
-}
-
 /*
 ** t[key] = v for a region that goes on after it; or 0, with nothing done: tier 1
 ** does it.  As 'newitem', but the key may have a value
@@ -592,13 +563,11 @@ int luaJ_setitem (lua_State *L, Table *t, lua_Integer key, const TValue *v) {
     for (n = mp = hashint(t, key); !(keyisinteger(n) && keyival(n) == key); n += gnext(n))
       if (gnext(n) == 0) { n = NULL; break; }
   if (in ? tagisempty(*getArrTag(t, u)) : n == NULL || isempty(gval(n))) {
-    if (!(t->metatable == NULL || (t->metatable->flags & (1u << TM_NEWINDEX)) ||
-          luaJ_mutated("t2.val.setmt"))) return 0;
+    if (!checknoTM(t->metatable, TM_NEWINDEX) && !luaJ_mutated("t2.val.setmt")) return 0;
     if (ttisnil(v)) return 1;
     if (!in) {
-      TValue o, k;
-      val_(&o).gc = obj2gco(t); settt_(&o, ctb(LUA_VTABLE));
-      if (u == t->asize && luaJ_append(L, &o, key, v, 1)) return 1;
+      TValue k;
+      if (u == t->asize && luaJ_append(L, t, key, v, 1)) return 1;
       setivalue(&k, key);
       if (n == NULL) {
         if ((!isempty(gval(mp)) && !luaJ_mutated("t2.set.free")) ||
@@ -711,6 +680,72 @@ int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
   return 0;
 }
 
+/* what instruction 'i' reads: v = o[key].  Returns the frame of its '__index' function, if
+   that has to run; '*prot': a 'Protect'-ed call ran (lvm.c's 'updatetrap') */
+static CallInfo *getslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
+                          void *cont, int *prot) {
+  LClosure *cl = clLvalue(s2v(ci->func.p));
+  StkId ra = base + GETARG_A(i);
+  TValue *o = s2v(base + GETARG_B(i)), *key = cl->p->k + GETARG_C(i), index;
+  lu_byte tag;
+  switch (GET_OPCODE(i)) {
+    case OP_GETTABUP: o = cl->upvals[GETARG_B(i)]->v.p; break;
+    case OP_GETTABLE: key = s2v(base + GETARG_C(i)); break;
+    case OP_GETI: setivalue(&index, GETARG_C(i)); key = &index; break;
+    case OP_SELF: setobj2s(L, ra + 1, o); break;
+    default: lua_assert(GET_OPCODE(i) == OP_GETFIELD);
+  }
+  if (ttisinteger(key)) { luaV_fastgeti(o, ivalue(key), s2v(ra), tag); }
+  else luaV_fastget(o, key, s2v(ra), luaH_get, tag);
+  if (!tagisempty(tag)) return NULL;
+  *prot = 1;
+  return luaJ_mmget(L, ci, o, key, ra, tag, cont);
+}
+
+/* the same for a store: o[key] = v, and '__newindex' */
+static CallInfo *setslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
+                          void *cont, int *prot) {
+  LClosure *cl = clLvalue(s2v(ci->func.p));
+  TValue *o = s2v(base + GETARG_A(i)), *key = cl->p->k + GETARG_B(i), index;
+  TValue *v = TESTARG_k(i) ? cl->p->k + GETARG_C(i) : s2v(base + GETARG_C(i));
+  Table *t;
+  CallInfo *nci = NULL;
+  int hres = HNOTATABLE;
+  switch (GET_OPCODE(i)) {
+    case OP_SETTABUP: o = cl->upvals[GETARG_A(i)]->v.p; break;
+    case OP_SETTABLE: key = s2v(base + GETARG_B(i)); break;
+    case OP_SETI: setivalue(&index, GETARG_B(i)); key = &index; break;
+    default: lua_assert(GET_OPCODE(i) == OP_SETFIELD);
+  }
+  t = ttistable(o) ? hvalue(o) : NULL;
+  if (t != NULL && ttisinteger(key)) {
+    if (luaJ_append(L, t, ivalue(key), v, 0)) {
+      *prot = !luaJ_mutated("t1.append.poll"); return NULL;
+    }
+    luaH_fastseti(t, ivalue(key), v, hres);
+  }
+  else if (t != NULL) {
+    if (GET_OPCODE(i) == OP_SETTABLE && ttisshrstring(key)) hintnodes(L, t);
+    if (GET_OPCODE(i) == OP_SETFIELD && !ttisnil(v) &&
+        (luaJ_t1select(cl->p)[pcRel(ci->u.l.savedpc, cl->p)].tpl != NULL ||
+         luaJ_mutated("t1.revive.ctor")))
+      revive(L, t, key);
+    /* the templates mostly come here with a key that is not there: in a small table it
+       need not be looked for again */
+    if (t->lsizenode <= 2 && ttisshrstring(key) && ok("snil", !ttisnil(v)) &&
+        newfield(L, t, key, v)) { *prot = 1; return NULL; }
+    hres = luaH_pset(t, key, v);
+  }
+  if (hres == HOK) { luaV_finishfastset(L, o, v); return NULL; }
+  *prot = 1;
+  if (hres == HNOTFOUND && ok("skey", ttisshrstring(key)) && newfield(L, t, key, v))
+    return NULL;
+  if (t == NULL || t->metatable == NULL ||
+      (nci = luaJ_mmset(L, ci, o, key, v, cont)) == NULL)
+    luaV_finishset(L, o, key, v, hres);
+  return nci;
+}
+
 /*
 ** Slow path of every table get/set stencil (GETTABUP, GETTABLE, GETI,
 ** GETFIELD, SELF, SETTABUP, SETTABLE, SETI, SETFIELD), TAIL-called with
@@ -718,7 +753,7 @@ int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
 ** the stencils' fast paths need no stack frame.  The stencil has done
 ** 'savestate' (savedpc = PC1, L->top = ci->top); the instruction is
 ** savedpc[-1].  Its fast attempts have no visible side effects, so this
-** does the whole instruction from scratch, exactly as its case in
+** does the whole instruction from scratch, as its case in
 ** luaV_execute (lvm.c), then the 'Protect' tail: reload base, poll the
 ** trap when luaV_finishget/luaV_finishset ran (lvm.c's Protect covers
 ** only those; with hooks on: exit before pc+1 = savedpc, X1), go on at
@@ -727,110 +762,10 @@ int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
 uintptr_t luaJ_h_tabslow (lua_State *L, CallInfo *ci, StkId base,
                           void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
-  LClosure *cl = clLvalue(s2v(ci->func.p));
-  TValue *k = cl->p->k;
-  StkId ra = base + GETARG_A(i);
-  lu_byte tg;
-  int hres;
-  int prot = 0;  /* a 'Protect'-ed call ran (lvm.c's 'updatetrap') */
-  CallInfo *nci = NULL;  /* a metamethod to run (ljit_r_mm.c) */
-  switch (GET_OPCODE(i)) {
-    case OP_GETTABUP: {
-      TValue *upval = cl->upvals[GETARG_B(i)]->v.p;
-      TValue *rc = k + GETARG_C(i);
-      luaV_fastget(upval, tsvalue(rc), s2v(ra), luaH_getshortstr, tg);
-      MMGET(upval, rc)
-      break;
-    }
-    case OP_GETTABLE: {
-      TValue *rb = s2v(base + GETARG_B(i));
-      TValue *rc = s2v(base + GETARG_C(i));
-      if (ttisinteger(rc)) {
-        luaV_fastgeti(rb, ivalue(rc), s2v(ra), tg);
-      }
-      else
-        luaV_fastget(rb, rc, s2v(ra), luaH_get, tg);
-      MMGET(rb, rc)
-      break;
-    }
-    case OP_GETI: {
-      TValue *rb = s2v(base + GETARG_B(i));
-      int c = GETARG_C(i);
-      luaV_fastgeti(rb, c, s2v(ra), tg);
-      if (tagisempty(tg)) {
-        TValue key;
-        setivalue(&key, c);
-        nci = luaJ_mmget(L, ci, rb, &key, ra, tg, cont); prot = 1;
-      }
-      break;
-    }
-    case OP_GETFIELD: case OP_SELF: {
-      TValue *rb = s2v(base + GETARG_B(i));
-      TValue *rc = k + GETARG_C(i);
-      if (GET_OPCODE(i) == OP_SELF) setobj2s(L, ra + 1, rb);
-      luaV_fastget(rb, tsvalue(rc), s2v(ra), luaH_getshortstr, tg);
-      MMGET(rb, rc)
-      break;
-    }
-    case OP_SETTABUP: {
-      TValue *upval = cl->upvals[GETARG_A(i)]->v.p;
-      TValue *rb = k + GETARG_B(i);
-      TValue *rc = RKC;
-      luaV_fastset(upval, tsvalue(rb), rc, hres, luaH_psetshortstr);
-      SETEND(upval, rb)
-      break;
-    }
-    case OP_SETTABLE: {
-      TValue *rb = s2v(base + GETARG_B(i));
-      TValue *rc = RKC;
-      if (ttisinteger(rb)) {
-        if (luaJ_append(L, s2v(ra), ivalue(rb), rc, 0))
-          { prot = !luaJ_mutated("t1.append.poll"); break; }
-        luaV_fastseti(s2v(ra), ivalue(rb), rc, hres);
-      }
-      else {
-        if (ttisshrstring(rb) && ttistable(s2v(ra)) &&
-            hvalue(s2v(ra))->lsizenode >= JIT_HINTSIZE) {
-          JitHint *h = (JitHint *)(void *)G(L)->jit;
-          h->node = hvalue(s2v(ra))->node;
-          h->mask = sizenode(hvalue(s2v(ra))) - 1u;
-        }
-        if (ttisshrstring(rb) && newsmall(s2v(ra), rb, rc)) { prot = 1; break; }
-        luaV_fastset(s2v(ra), rb, rc, hres, luaH_pset);
-      }
-      SETEND(s2v(ra), rb)
-      break;
-    }
-    case OP_SETI: {
-      int b = GETARG_B(i);
-      TValue *rc = RKC;
-      if (luaJ_append(L, s2v(ra), b, rc, 0))
-        { prot = !luaJ_mutated("t1.append.poll"); break; }
-      luaV_fastseti(s2v(ra), b, rc, hres);
-      if (hres == HOK)
-        luaV_finishfastset(L, s2v(ra), rc);
-      else {
-        TValue key;
-        setivalue(&key, b);
-        finishset(s2v(ra), &key, rc);
-      }
-      break;
-    }
-    case OP_SETFIELD: {
-      TValue *rb = k + GETARG_B(i);
-      TValue *rc = RKC;
-      if (ttistable(s2v(ra)) && !ttisnil(rc) &&
-          (luaJ_t1select(cl->p)[pcRel(ci->u.l.savedpc, cl->p)].tpl != NULL ||
-           luaJ_mutated("t1.revive.ctor")))
-        revive(L, hvalue(s2v(ra)), rb);
-      if (newsmall(s2v(ra), rb, rc)) { prot = 1; break; }
-      luaV_fastset(s2v(ra), tsvalue(rb), rc, hres, luaH_psetshortstr);
-      SETEND(s2v(ra), rb)
-      break;
-    }
-    default: lua_assert(0);
-  }
-  if (nci != NULL) {
+  int prot = 0;
+  CallInfo *nci = (GET_OPCODE(i) >= OP_SETTABUP && GET_OPCODE(i) <= OP_SETFIELD)
+                  ? setslow(L, ci, base, i, cont, &prot) : getslow(L, ci, base, i, cont, &prot);
+  if (nci != NULL) {  /* a metamethod to run (ljit_r_mm.c) */
     JitCont entry = (JitCont)ci_func(nci)->p->jit_entry;
     JIT_CONTINUE(entry, luaJ_h_tabslow, nci, nci->func.p + 1, NULL);
   }
