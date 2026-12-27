@@ -71,7 +71,7 @@ A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.
 
 ## Use in a C program
 
-Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm -ldl`. C modules built for Lua 5.5 work. `liblua.a` uses the C library's allocator; only the `lua` program has its own.
+Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm -ldl`. C modules built for Lua 5.5 work. `liblua.a` uses the C library's allocator; only the `lua` program has its own. Most of Lua is one object in `liblua.a`: a program that brings its own version of one of Lua's files (a changed `lauxlib.c`, say) needs `make LTO=0`.
 
 - For a shared library, or a program linked by a compiler that makes position-independent executables by default (as in most distributions), build with `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
 - Lua has to be compiled as C, with `longjmp` for errors. Compiled as C++, or with `LUA_32BITS`, it needs `JIT=0`.
