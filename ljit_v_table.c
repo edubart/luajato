@@ -62,15 +62,22 @@ static void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int me
   V->st.v[mem] = r;
 }
 
-/* what was read of memory of kind 'mem' does not hold any more */
-static void vclobber (VC *V, int mem) {
-  vchanges(V, 0, VBIT(mem));
-  V->st.v[mem] = append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block);
+/* 'r' changed memory of these kinds */
+static void vchangedby (VC *V, uint64_t kinds, VR r) {
+  int k;
+  vchanges(V, 0, kinds);
+  for (k = 0; k < 64; k++) if (kinds >> k & 1) V->st.v[k] = r;
+}
+
+/* what was read of memory of these kinds does not hold any more */
+static void vclobber (VC *V, uint64_t kinds) {
+  int k;
+  for (k = 0; k < 64; k++) if (kinds >> k & 1) vchangedby(V, VBIT(k), vmarker(V));
 }
 
 /* A tag of type 'ty' (0: any; TY_MIX: a number) in a table became 'to' */
 static void vtagged (VC *V, int ty, int to, VR r) {
-  int num = ISNUMTY(ty) || ty == TY_MIX, tonum = ISNUMTY(to) || to == TY_MIX, k;
+  int num = ISNUMTY(ty) || ty == TY_MIX, tonum = ISNUMTY(to) || to == TY_MIX;
   uint64_t m = VBIT(VK_TAGS);
   if (ty == 0) m |= VBIT(VK_TAGINT) | VBIT(VK_TAGFLT) | VBIT(VK_NUM) | VBIT(VK_OTHER);
   else if (ty != TY_NIL && !num) m |= VBIT(VK_OTHER);
@@ -79,8 +86,7 @@ static void vtagged (VC *V, int ty, int to, VR r) {
     if (ty != TY_INT && to != TY_FLT) m |= VBIT(VK_TAG(TY_FLT));
     if (!tonum) m |= VBIT(VK_NUM) | VBIT(VK_OTHER);
   }
-  vchanges(V, 0, m);
-  for (k = 0; m >> k; k++) if (m >> k & 1) V->st.v[k] = r;
+  vchangedby(V, m, r);
 }
 
 /* the kind of memory of a 'ty' at 'P' */
@@ -129,15 +135,12 @@ static void vwriteat (VC *V, const VPlace *P, VR v, int ty) {
   VR r = vputat(V, P, v, ty, vplacemem(P, to));
   if (to != ty || to == TY_MIX) {
     if (P->kind != VP_UPV) vtagged(V, ty, to, r);
-    else if (!luaJ_mutated("t2.val.uptag")) {
-      vchanges(V, 0, VBIT(VK_UPTAG)); V->st.v[VK_UPTAG] = r;
-    }
+    else if (!luaJ_mutated("t2.val.uptag")) vchangedby(V, VBIT(VK_UPTAG), r);
   }
   if (P->kind != VP_ITEM && P->kind != VP_UPV) return;
-  if (to == TY_MIX) {  /* a number may also be read as one of its type, and the reverse */
-    vclobber(V, vplacemem(P, TY_INT)); vclobber(V, vplacemem(P, TY_FLT));
-  }
-  else if (ISNUMTY(to) || P->kind == VP_UPV) vclobber(V, vplacemem(P, TY_MIX));
+  if (to == TY_MIX)  /* a number may also be read as one of its type, and the reverse */
+    vclobber(V, VBIT(vplacemem(P, TY_INT)) | VBIT(vplacemem(P, TY_FLT)));
+  else if (ISNUMTY(to) || P->kind == VP_UPV) vclobber(V, VBIT(vplacemem(P, TY_MIX)));
 }
 
 /* the type of the value at 'P', '*ty' being that of the one seen there: what was stored
@@ -380,7 +383,7 @@ static GCObject *vseenobj (VC *V, VR r) {
 static VR vkeyed (VC *V, VR t, VR i, VR v) {
   TRFact *f = VFACT;
   Table *h = vtable(V, t);
-  int ty = VI(i)->ty, k;
+  int ty = VI(i)->ty;
   GCObject *obj;
   VR r;
   VPlace P;
@@ -409,10 +412,8 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
     vexof(V, r, &o);
     return r;
   }
-  vchanges(V, 0, VFROM(VK_FIELD0));
   vwriteat(V, &P, v, ty);
-  r = append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block);
-  for (k = VK_FIELD0; k < 64; k++) V->st.v[k] = r;
+  vchangedby(V, VFROM(VK_FIELD0), vmarker(V));
   return 0;
 }
 
@@ -465,15 +466,14 @@ static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
 
 /* any items may have changed by the last store to VK_ARR, to values of type 'ty' (0: any) */
 static void vitemsset (VC *V, int ty) {
-  int j;
   vtagged(V, 0, ty, V->st.v[VK_ARR]);
-  for (j = VK_ITEM(TY_INT); j <= VK_ITEM(TY_TAB); j++) vclobber(V, j);
-  vclobber(V, VK_KEYS);
+  vclobber(V, VBIT(VK_ITEM(TY_INT)) | VBIT(VK_ITEM(TY_FLT)) | VBIT(VK_ITEM(TY_TAB)) |
+              VBIT(VK_KEYS));
 }
 
 /* that item becomes 'v', by way of a slot, too */
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
-  int mix = VI(v)->ty == TY_MIX, j;
+  int mix = VI(v)->ty == TY_MIX;
   VR sn = vsnapnow(V);
   vnewspare(V, 0);
   append(V, VO_PUT, 0, mix ? VI(v)->a : v, 0, 0, VTMP, V->st.block);
@@ -481,10 +481,8 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
   VI(V->st.v[VK_ARR])->exit = sn;
   vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
-  if (name) {  /* (a new key may move the nodes) */
-    if (!luaJ_mutated("t2.val.setvworld")) vclobber(V, VK_WORLD);
-    for (j = VK_FIELD0; j < 64; j++) vclobber(V, j);
-  }
+  if (name)  /* (a new key may move the nodes) */
+    vclobber(V, VFROM(VK_FIELD0) | (luaJ_mutated("t2.val.setvworld") ? 0 : VBIT(VK_WORLD)));
 }
 
 /* the item b + k of 't' becomes 'v'; 'ty': what was there, TY_NIL: that or nil, or
@@ -941,7 +939,7 @@ static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
   vbarrier(V, t, v, VB_TABLE);
   if (ty != TY_MIX || P->off >= VFIELD / 2) v = vonlyflt(V, v);
   vwriteat(V, P, v, ty);
-  if (ty == 0 || (ty == TY_NIL) != (VI(v)->ty == TY_NIL)) vclobber(V, VK_KEYS);
+  if (ty == 0 || (ty == TY_NIL) != (VI(v)->ty == TY_NIL)) vclobber(V, VBIT(VK_KEYS));
 }
 
 /* field 'key' of table 't': loaded, or 'v' is stored.  'guard': what 't' needs */

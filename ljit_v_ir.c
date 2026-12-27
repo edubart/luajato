@@ -676,6 +676,27 @@ static double vlargest (VC *V, VR r, int depth) {
   return i->op == VO_MUL ? a * b : a + b;
 }
 
+static VR varith (VC *V, int op, VR a, VR b);
+
+/* the same where the result may be an integer or a float: as floats, only where the float is
+   the same number.  (Or'ed, the tags are that of an integer if both are) */
+static VR vmixarith (VC *V, int op, VR a, VR b) {
+  VR ta, tb, f;
+  a = vfloatof(V, a, &V->st, V->pc, &ta);
+  b = vfloatof(V, b, &V->st, V->pc, &tb);
+  if (V->R->why) return 1;
+  f = varith(V, op, a, b);
+  if (ta == vconstint(V, LUA_VNUMINT)) ta = tb;
+  else if (tb != vconstint(V, LUA_VNUMINT) && ta != tb) ta = vintarith(V, VO_BOR, ta, tb);
+  if (op == VO_MOD || op == VO_IDIV ||  /* (a NaN or -0.0) */
+      (op == VO_MUL && !(ISK(a) && knum(V, a) > 0) && !(ISK(b) && knum(V, b) > 0)))
+    f = PURE(VO_FIX, TY_FLT, f, ta, 0);
+  else if (vlargest(V, f, 4) > (luaJ_mutated("t2.val.largest") ? 0x1p60 : 0x1p53))
+    PURE(VO_FIT, TY_FLT, f, ta, 0);
+  return PURE(VO_NUM, TY_MIX, f, ta, 0);
+}
+
+/* 'a op b' of two numbers */
 static VR varith (VC *V, int op, VR a, VR b) {
   if (V->R->why) return 1;
   if (!vnumbers(V, a, b)) { V->R->why = "v:operand"; return 1; }
@@ -687,23 +708,8 @@ static VR varith (VC *V, int op, VR a, VR b) {
     a = vtoint(V, a); b = vtoint(V, b);
     return V->R->why ? 1 : vintarith(V, op, a, b);
   }
-  if (op != VO_DIV && VI(a)->ty != TY_FLT && VI(b)->ty != TY_FLT) {
-    /* the result may be an integer: only where the float is the same number.  (Or'ed,
-       the tags are that of an integer if both are) */
-    VR ta, tb, f;
-    a = vfloatof(V, a, &V->st, V->pc, &ta);
-    b = vfloatof(V, b, &V->st, V->pc, &tb);
-    if (V->R->why) return 1;
-    f = varith(V, op, a, b);
-    if (ta == vconstint(V, LUA_VNUMINT)) ta = tb;
-    else if (tb != vconstint(V, LUA_VNUMINT) && ta != tb) ta = vintarith(V, VO_BOR, ta, tb);
-    if (op == VO_MOD || op == VO_IDIV ||  /* (a NaN or -0.0) */
-        (op == VO_MUL && !(ISK(a) && knum(V, a) > 0) && !(ISK(b) && knum(V, b) > 0)))
-      f = PURE(VO_FIX, TY_FLT, f, ta, 0);
-    else if (vlargest(V, f, 4) > (luaJ_mutated("t2.val.largest") ? 0x1p60 : 0x1p53))
-      PURE(VO_FIT, TY_FLT, f, ta, 0);
-    return PURE(VO_NUM, TY_MIX, f, ta, 0);
-  }
+  if (op != VO_DIV && VI(a)->ty != TY_FLT && VI(b)->ty != TY_FLT)
+    return vmixarith(V, op, a, b);
   a = vtoflt(V, a); b = vtoflt(V, b);
   if (op == VO_MOD) return PURE(VO_LIB, TY_FLT, a, b, VL_MOD);
   if ((op == VO_ADD || op == VO_MUL) && ISK(a) && knum(V, a) == knum(V, a))

@@ -152,7 +152,7 @@ static void vsetmeta (VC *V, VR t, VR m, int now) {
   else {
     int fresh = (VI(t)->mem == V->st.v[VK_TAGS]);
     vwrite(V, VO_STORE, TY_TAB, t, 0, m, 0, at, VK_WORLD);
-    if (!luaJ_mutated("t2.val.lenmt")) vclobber(V, VK_TAGS);  /* (lengths: '__len') */
+    if (!luaJ_mutated("t2.val.lenmt")) vclobber(V, VBIT(VK_TAGS));  /* (lengths: '__len') */
     if (fresh) VI(t)->mem = V->st.v[VK_TAGS];
   }
   if (VI(t)->op == VO_NEW) VI(t)->d = V->st.v[VK_WORLD];
