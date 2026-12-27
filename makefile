@@ -81,11 +81,7 @@ MYLIBS= -ldl
 
 
 CC= gcc
-# x86_64 only: the CPUs that the build runs on, by default all of them (SSE2).
-# 'make MARCH=x86-64-v3' needs Haswell (2013), Zen (2017) or newer.  An -march in
-# MYCFLAGS wins.
-MARCH= x86-64
-CFLAGS= -Wall -O2 $(LTO_CFLAGS) $(MARCH_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
+CFLAGS= -Wall -O2 $(LTO_CFLAGS) $(ARCH_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
 AR= ar rc
 RANLIB= ranlib
 RM= rm -f
@@ -122,7 +118,7 @@ LTO= 1
 # PROBE: the macro of the compiler and the attribute of the stencils;
 # SFLAGS: flags of the stencils (GCC would align short loops, which the copies are not)
 JIT_PROBE_x86_64= __x86_64__ __attribute__((preserve_none))
-JIT_SFLAGS_x86_64= -mcmodel=small -fcf-protection=none -march=$(MARCH) \
+JIT_SFLAGS_x86_64= -mcmodel=small -fcf-protection=none -march=x86-64 \
 	$(if $(CLANG),,-mtune-ctrl=^align_tight_loops,sse_packed_single_insn_optimal)
 JIT_SFLAGS_clang_x86_64= $(JIT_SFLAGS_x86_64)
 JIT_SFLAGS_windows_x86_64= $(JIT_SFLAGS_x86_64) -mno-red-zone -fno-ident
@@ -173,8 +169,9 @@ endif
 endif
 
 ifneq ($(filter x86_64-%,$(MACHINE)),)
-# (results must stay those of a CPU without fused multiply-add)
-MARCH_CFLAGS= $(addprefix -march=,$(MARCH)) -ffp-contract=off
+# The build runs on every CPU (SSE2); an -march in MYCFLAGS wins for the C code, but
+# not for the stencils.  (No fused multiply-add: it gives other results.)
+ARCH_CFLAGS= -march=x86-64 -ffp-contract=off
 endif
 
 ifeq ($(JIT),1)

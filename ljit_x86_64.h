@@ -96,21 +96,12 @@
 #define JIT_XM		"xm"
 #endif
 #if defined(__SSE2_MATH__)
-#if defined(__AVX__)
-#define luaJ_numop2_(ins,r,a,b)  \
-  __asm__("v" #ins "sd %2, %1, %0" : "=x" (r) : "x" (a), JIT_XM (b))
-#else
 #define luaJ_numop2_(ins,r,a,b)  \
   __asm__(#ins "sd %2, %0" : "=x" (r) : "0" (a), JIT_XM (b))
-#endif
 #endif
 
 
 #if defined(ljit_stencil_h)	/* { stencils */
-
-#if defined(__FMA__) && !defined(__FP_FAST_FMA)
-#define __FP_FAST_FMA	1	/* (clang does not say so on x86) */
-#endif
 
 /* u32: value in [0, 2^31); GCC folds it into imm32/disp32.  JIT_PLUS: loads
    and stores use base+disp32 directly */
@@ -218,14 +209,12 @@ char *jit_plus (const void *p, const void *s) {
 #define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \
 	__asm__(#ins "q %1, %0" : "+r"(v_) : "i"(_JIT_##h) : "cc"); v_; })
 #endif
-#if !defined(__BMI2__)
 /* 1 << n: a shift by a register needs rcx and three steps */
 #define JIT_BIT(n)	({ size_t b_ = 0;  \
 	__asm__("btsq %1, %0" : "+r"(b_) : "r"((size_t)(n)) : "cc"); b_; })
 /* 'MAINPOS' of a hole: the mask's register takes it as an immediate */
 #define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
 	__asm__("andq %1, %0" : "+r"(k_) : "i"(_JIT_##h) : "cc"); gnode(t, k_); })
-#endif
 #define JIT_FREG	"x"	/* asm constraint: a float register */
 /* 'if (c-- != 0) goto l' for an integer register */
 #define JIT_DECJNZ(c,l)  \
