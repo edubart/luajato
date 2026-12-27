@@ -375,6 +375,7 @@ static void vcarrynum (VC *V, int l, int m, VR poll) {
   VR r, t, inv = 0, b = S->b, v = put ? S->d : S->c, x;
   VR to = put ? S->c : vconstint(V, LUA_VNUMFLT);
   VState st;
+  int pc = V->pc;
   VPlace P;
   if (!(put ? S->ty == TY_MIX : S->op == VO_STORE && S->ty == TY_FLT) ||
       (item ? !put && V->st.v[VK_ITEM(TY_INT)] > V->st.v[m] : m < VK_FIELD0) ||
@@ -393,11 +394,12 @@ static void vcarrynum (VC *V, int l, int m, VR poll) {
   if (put)  /* (as an item: see 'vlargest') */
     PURE(VO_FIT, TY_FLT, v, to, 0);
   st = V->st; V->st = L->in;
+  V->pc = L->head;  /* (that learns if this fails, by an integer that is no float) */
   if (sub) b = vfirst(V, L, inv, sub, k, &k);
   P = item ? vitemat(S->a, b, k, NULL) : vfieldat(S->a, k - VFIELD, m, NULL);
   P.guard = VI(r)->d;  /* (behind that check) */
   x = vloadnum(V, &P);
-  V->st = st;
+  V->st = st; V->pc = pc;
   if (V->R->why) return;
   vtophi(V, L, r, VI(x)->a, v);
   vtophi(V, L, t, VI(x)->b, to);
