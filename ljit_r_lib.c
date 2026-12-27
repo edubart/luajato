@@ -884,6 +884,36 @@ static const char *constname (lua_State *L, const TValue *o, size_t *l) {
   return s;
 }
 
+/* a number of up to two digits at '*f', which goes on after it */
+static int twodigits (const char **f) {
+  int i, n = 0;
+  for (i = 0; i < 2 && lisdigit(cast_uchar(**f)); i++) n = n * 10 + (*(*f)++ - '0');
+  return n;
+}
+
+/* the digits of |v| for '%d', or of 'v' for '%x', end at 'e'; returns where they start */
+static const char *intdigits (char *e, lua_Integer v, int conv) {
+  lua_Unsigned u = l_castS2U(v);
+  if (conv == 'd') return digits(e, v < 0 ? 0u - u : u);
+  do { *--e = "0123456789abcdef"[u & 15]; } while ((u >>= 4) != 0);
+  return e;
+}
+
+/* The same of |x| for '[.digits]f' or 'g' at '*f', which goes on to that letter; or NULL */
+static const char *fltdigits (char *e, lua_Number x, const char **f) {
+  int k = 6;  /* precision */
+  lua_Unsigned u = 0;
+  if (**f == '.') { ++*f; k = twodigits(f); }
+  if (decimalpoint() != '.') return NULL;  /* (no mutation point, as above) */
+  if (**f == 'f') {
+    if (!ok("fmt.prec", k <= 19) || (u = scaled(x, k)) == NOROOM) return NULL;
+  }
+  else if (**f != 'g' || !ok("fmt.gprec", k <= 18) ||
+           (k = x == 0 ? 0 : shortest(l_mathop(fabs)(x), k + (k == 0), &u)) < 0)
+    return NULL;
+  return pointdigits(e, u, k, k > 0 ? '.' : 0);
+}
+
 /*
 ** string.format (f, ...): '%%'; '%[-][width]s' of no object but a string;
 ** '%[-|0][width]' and 'd' or 'x' of an integer, '[.digits]f' or 'g' of a number.
@@ -901,7 +931,7 @@ static int f_format (lua_State *L, StkId a, int n) {
   for (fe = f + l; f < fe; f++) {
     char num[LUA_N2SBUFFSZ], *const e = num + sizeof(num);
     const char *s;  /* the item without sign and padding */
-    int left, zero, neg = 0, width = 0, i;
+    int left, zero, neg = 0, width;
     const TValue *o;
     if (!ok("fmt.buf", be - b >= 120)) return REFUSE;  /* its MAX_ITEM */
     if (*f != '%' || *++f == '%') { *b++ = *f; continue; }
@@ -910,9 +940,7 @@ static int f_format (lua_State *L, StkId a, int n) {
     left = (*f == '-');
     zero = (*f == '0');
     f += left + zero;
-    if (*f != '0')  /* (another flag) */
-      for (i = 0; i < 2 && lisdigit(cast_uchar(*f)); i++)
-        width = width * 10 + (*f++ - '0');
+    width = (*f != '0') ? twodigits(&f) : 0;  /* (else another flag) */
     if (*f == 's') {
       if (ttisnumber(o) && ok("fmt.nmeta", G(L)->mt[LUA_TNUMBER] == NULL))
         { l = luaJ_num2str(o, num); s = num; }
@@ -932,41 +960,20 @@ static int f_format (lua_State *L, StkId a, int n) {
     else {
       if (*f == 'd' || *f == 'x') {
         lua_Integer v;
-        lua_Unsigned u;
-        char *p = e;
+        unsigned long long w;
         if (ttisinteger(o)) v = ivalue(o);
         else if (!ok("fmt.d", ttisfloat(o) && luaV_flttointeger(fltvalue(o), &v, F2Ieq)))
           return REFUSE;
-        u = l_castS2U(v);
-        if (*f == 'x')
-          do { *--p = "0123456789abcdef"[u & 15]; } while ((u >>= 4) != 0);
-        else {
-          unsigned long long w;
-          if (width == 0 && (l = jit_int2word(v, &w)) > 0) {
-            memcpy(b, &w, 8); b += l;
-            continue;
-          }
-          neg = (v < 0);
-          p = digits(p, neg ? 0u - u : u);
+        if (*f == 'd' && width == 0 && (l = jit_int2word(v, &w)) > 0) {
+          memcpy(b, &w, 8); b += l;
+          continue;
         }
-        s = p;
+        neg = (*f == 'd' && v < 0);
+        s = intdigits(e, v, *f);
       }
       else {
-        int k = 6;  /* precision */
         lua_Number x = 0;
-        lua_Unsigned u = 0;
-        if (*f == '.')
-          for (k = 0, f++, i = 0; i < 2 && lisdigit(cast_uchar(*f)); i++)
-            k = k * 10 + (*f++ - '0');
-        if (!ok("fmt.f", tonumberns(o, x)) ||
-            decimalpoint() != '.') return REFUSE;  /* (no mutation point, as above) */
-        if (*f == 'f') {
-          if (!ok("fmt.prec", k <= 19) || (u = scaled(x, k)) == NOROOM) return REFUSE;
-        }
-        else if (*f != 'g' || !ok("fmt.gprec", k <= 18) ||
-                 (k = x == 0 ? 0 : shortest(l_mathop(fabs)(x), k + (k == 0), &u)) < 0)
-          return REFUSE;
-        s = pointdigits(e, u, k, k > 0 ? '.' : 0);
+        if (!ok("fmt.f", tonumberns(o, x)) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
         neg = (signbit(x) != 0);
       }
       l = cast_sizet(e - s);
