@@ -434,6 +434,8 @@ static VR vonebyte (VC *V, const VLibCall *c) {
 
 /* the results of the call go to 'n' slots, where all are wanted */
 static int vallopen (VC *V, const VLibCall *c, int n) {
+  if (c->to + n == 0 && !luaJ_mutated("t2.val.noneopen"))
+    return fail(V->R, "v:list");  /* ('open' 0: none are open) */
   V->st.open = (VR)(c->to + n);
   return vtop(V, c->to + n);
 }
