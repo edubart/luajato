@@ -23,7 +23,7 @@ What to run when, so that nobody waits for a test that will not tell them anythi
 - **All the time**: `soak.sh` on the newest version.
 - **At a milestone** (end of a round of work, or when asked): `check.sh --full`, all ports, clang, timing of everything.
 
-Why: of 555 removed guards the cases notice 452, `asynchook` and `decide` 38, the generators 65 (`mutate.last` on 27 December 2026, which names one check for each). What the tests did not notice was found by somebody else reading the code, or by a new generator made for the change.
+Why: of the removed guards (`mutate.last` names one check for each) the cases notice about four in five, the generators most of the others. What no test notices is found by somebody else reading the code, or by a new generator made for the change.
 
 check.sh prints one PASS/FAIL line per step and exits non-zero if any step failed.
 Logs are in `.build/check/<step>.log`; every failing step names its log and the
@@ -69,8 +69,7 @@ Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`): each value tha
 uses again, takes from a store or moves before a loop, and each tag, layout and bound that it relies on,
 is compared with memory where it is used, by plain C that knows nothing of the compiler's rules about
 what a store changes. It aborts with `value compiler check: ...`, the place in the program and both
-values. Of 35 faults planted in the compiler it named 9, most of the others only show in the output:
-wrong exits, control and arithmetic are not its business. It also looks whether each value is made
+values. Wrong exits, control and arithmetic are not its business: such faults only show in the output. It also looks whether each value is made
 before its use on every way, and follows the registers and slots through the code: what is read must
 still be there (`vlintregs`; it goes by the operands that `ljit_v_ops.h` names, so a wrong entry there
 does not show). For each load and store in memory it looks what says that it is safe: the item or node
@@ -78,7 +77,7 @@ is there, and has the type that is read; the column 'its memory' in `ljit_v_ops.
 needs and what a check says (`vprove`). That has to come before it because the guards that it and its
 operands name lead there, not by chance. An operation that names memory in a way that `vplacein` does
 not know stops the compiler. A field taken for absent without a check, and wrong values, are not its
-business; of 32 faults planted in guards it named 27, the others made nothing unsafe. The comparisons
+business. The comparisons
 with memory need 8 more slots and keep values alive for longer, so
 programs that print the size of the stack differ, and other values share registers than in the release
 build. `LUA_JIT_VCHECK=0` leaves only the comparisons out (step strip-cases).
@@ -130,7 +129,7 @@ line prints its rerun command.
 
   The items generator (`fuzzgen_items.lua`) writes nests of loops over arrays of floats and fields, with what ends the facts a region has about tables (stores of other types, holes, swaps, arrays that grow, calls that change them), mostly in late calls, after compilation.
 
-  The arr generator (`fuzzgen_arr.lua`) aims at what a region keeps of an array between two turns: its address. Most of its loops know the items of three tables and give a name another table (an assignment, a swap, a row, a callee's names) in between; the others also resize arrays, whose memory is used again at once.  Without the point `t2.arr.slot` 7 of 100 of its programs fail.
+  The arr generator (`fuzzgen_arr.lua`) aims at what a region keeps of an array between two turns: its address. Most of its loops know the items of three tables and give a name another table (an assignment, a swap, a row, a callee's names) in between; the others also resize arrays, whose memory is used again at once.
   The val generator (`fuzzgen_val.lua`) writes the loops that the value compiler takes (ljit_v.c): nests of loops over arrays, fields and upvalues with comparisons, breaks and sums whose type changes, called with other tables, sizes and types in between.
   The fill generator (`fuzzgen_fill.lua`) fills arrays in such loops: from 0 or 1 on, downwards, with holes or by `#t + 1`, with integers, floats, both, tables, strings and nil, and reads them again.
   The late generator (`fuzzgen_late.lua`) has objects that get keys after their constructor, on some ways only.
@@ -147,7 +146,7 @@ line prints its rerun command.
 
   The obj generator (`fuzzgen_obj.lua`) writes loops over objects that lead to each other: methods and metamethods that return objects, chains `o:a():b()`, objects in upvalues, several names of one object, behind `__index` functions and tables. (The mm generator has methods with scalar results only.)
 
-  The chain generator (`fuzzgen_chain.lua`) writes hot loops of such calls, typed so that they seldom fail and are inlined whole: calls in the arguments of calls, results over the object, objects that `__index` gives itself and that are called, frames and argument counts of all sizes.  It is the one that found cases/t2_mm_self.lua, in one seed of 200 or so.
+  The chain generator (`fuzzgen_chain.lua`) writes hot loops of such calls, typed so that they seldom fail and are inlined whole: calls in the arguments of calls, results over the object, objects that `__index` gives itself and that are called, frames and argument counts of all sizes.
 
   The fact generator (`fuzzgen_fact.lua`) calls the same methods of the same objects several times in an iteration, with stores between them that change what an `__index` function gives.
 
@@ -212,7 +211,7 @@ line prints its rerun command.
 
   The hook generator (`fuzzgen_hook.lua`) puts hooks and debug calls everywhere: in callees, metamethods, iterators, `__close`, coroutines, message handlers and hooks, with `FUZZHOOK_GC=1` in finalizers too.  Every event is logged with what `debug.getinfo` says.
 
-  `FUZZ_DUMP=1` makes the table generator dump every slot of a frame (cases/table_deadslot_anchor.lua is the bug it found). Stock's dead slots depend on its hash seed: use binaries with a fixed `luai_makeseed` under `setarch -R`, and compare the modes with `off`.
+  `FUZZ_DUMP=1` makes the table generator dump every slot of a frame (as cases/table_deadslot_anchor.lua does). Stock's dead slots depend on its hash seed: use binaries with a fixed `luai_makeseed` under `setarch -R`, and compare the modes with `off`.
 
 - `rpalloctest.c` tests `lrpalloc.c` alone: random operations over every size class with checked contents, impossible sizes, injected mapping failures, its bookkeeping, and that everything is given back at the end.
 
@@ -309,7 +308,7 @@ kernel with pages of 16 or 64 KB too, if there is one.
 
 ## Other compilers and systems
 
-- clang: tested with versions 23 and 24 on Linux. Tables of stencils
+- clang: Linux, version 23 or newer. Tables of stencils
   (`ljit_stencils.h`) made on another machine need the same major version there:
   ljit.c does not compile with others.
 - clang's `-fsanitize=undefined` needs `-fno-sanitize=function`, and

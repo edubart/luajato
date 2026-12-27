@@ -190,7 +190,7 @@ for _, h in ipairs{f, g, h1, h2, h3, h4, h5, h6} do
   end
 end
 
--- (the same from a search on 2026-12-24, after registers were given in another order)
+-- (the same with registers given in another order)
 do
 local U1,U2,U3,U4=1,2,3,4
 local function f(n,x)

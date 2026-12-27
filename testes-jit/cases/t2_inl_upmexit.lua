@@ -1,7 +1,6 @@
 -- tier 2: an untyped upvalue read (t2_upm_c, which cannot exit)
--- after the inlined body's last exit.  The lowering used to make an exit
--- for it anyway, which the 'lastx' safety net took for an exit it had
--- missed and rejected the loop ('inlined exit').  Pinned below
+-- after the inlined body's last exit: it must not get an exit of its own,
+-- for which the loop would be rejected ('inlined exit').  Pinned below
 -- (decide.sh; the one rejected is the metamethod); every value is printed.
 -- decide: rejected 0;
 local U = {}

@@ -5,7 +5,7 @@
 -- under the region).  Callee through an upvalue (alias) and a direct child
 -- of the loop function (child); also a write to the aliased local, a full
 -- collection, and the same inside a coroutine (small stack).
--- From the review of jit-next (alias4.lua); see also t2_upv_alias.lua.
+-- See also t2_upv_alias.lua.
 local src = [==[
 local U = 1000.0
 local function get(y) return U + y end

@@ -62,7 +62,7 @@ We run the whole test suite only on x86-64 Linux with GCC 16.2. All others are *
 
 | platform | state |
 |:--|:--|
-| Linux x86-64, clang 23 (`make CC=clang`) | experimental JIT; passed the tests in December 2026, not tested since |
+| Linux x86-64, clang 23 (`make CC=clang`) | experimental JIT; passed the tests, but not tested with each change |
 | Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; ran under emulation only (qemu), never on real hardware |
 | Linux arm64, clang | experimental JIT; as above |
 | Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | experimental JIT; ran under wine only |
@@ -102,10 +102,9 @@ The defaults are in `ljit_limits.h`, with some limits that only the build can se
 ## More
 
 - [DIFFERENCES.md](DIFFERENCES.md): what differs from stock Lua
-- [INTERNALS.md](INTERNALS.md): a tour of the compiler's sources
+- [INTERNALS.md](INTERNALS.md): goals and principles, a tour of the compiler's sources, rules for changing them, limits, and what is slow
 - [testes-jit/README.md](testes-jit/README.md): the tests; `testes-jit/check.sh` runs them
 - [bench/README.md](bench/README.md): the benchmarks
-- [JIT_REPORT.md](JIT_REPORT.md): history, measurements, and what was tried and left out
 - [LUA_BUGS.md](LUA_BUGS.md): bugs of stock Lua found on the way; QLua has them, too
 
 Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Please don't bother them with problems of QLua unless they show with stock Lua, too. The license is Lua's (MIT), at the end of `lua.h`.

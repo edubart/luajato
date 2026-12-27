@@ -37,7 +37,7 @@ D=$("$x" prepare . --cache)                 # private copy of the sources with a
 ## Rules
 
 - The split `evaluation` is for judging finished work. Do not read its cases, tune for them or name them in a task for another agent. `experiment.sh` leaves it out unless asked, and `full` prints only its mean. Once a case has guided a change, it belongs to `train`: change the first line of its file, or name it in a line `-- train: NAME...` if the file has several cases.
-- `holdout` holds many programs that earlier rounds of work already knew. It shows whether a change reaches beyond its targets, not how QLua does on unknown code.
+- `holdout` holds many programs that were known during the work on the JIT. It shows whether a change reaches beyond its targets, not how QLua does on unknown code.
 - Never change a case or an answer because of a result.
 - Report the printed `run=` folder, the cases, both hashes and the interval.
 - Timings wait for cores that tests or other timings hold, and give up with exit 75 after `CORES_WAIT` seconds (600). `count` and `check` only wait for timings.

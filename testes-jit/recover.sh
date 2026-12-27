@@ -7,7 +7,7 @@
 #   often: it leaves the region again and again.
 # - where perf works, the instructions of a turn of the loop: more than 1.6 times
 #   as many is "slow".
-# Those of KNOWN are that way today (JIT_REPORT.md); any other is a failure, and so
+# Those of KNOWN are that way; any other is a failure, and so
 # is one of KNOWN that is right by now.  -v: a line for each, with both numbers.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

@@ -25,4 +25,4 @@ v[N // 3] = 50.5
 for r = 1, 1000 do step(N, 0.05) end
 print(string.format("%.6f %.6f %.6f", u[100], v[200], p[150]))
 
--- Small functions called in a loop, and what a removal of 2026-12-22 nearly cost
+-- Small functions called in a loop
