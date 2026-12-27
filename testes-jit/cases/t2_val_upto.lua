@@ -78,7 +78,7 @@ do  -- t2.val.first1: the bytes of the first item look like tags of floats
   local _, from = load(code)()
   local t = row(12)
   t[1] = string.unpack("d", ("\x13"):rep(8))
-  for _ = 1, 100 do from(t, 1, 12) end
+  for _ = 1, 100 do from(t, 1, 12) from(t, 2, 11) end
   print("start", pcall(from, t, -11, -4))
 end
 
