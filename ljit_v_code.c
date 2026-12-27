@@ -66,12 +66,12 @@ static Exit *newexit (VC *V, int sn, int kind) {
   return x;
 }
 
-/* the exit with 'sn'; K_NEXT: it fails */
+/* the exit with 'sn'; K_NONE: it fails */
 Ref vexitref (VC *V, int sn, int kind) {
   TR *R = V->R;
   Exit *x;
   if (kind == EX_GUARD && V->snaps[sn].x >= 0) return ref(K_EXIT, V->snaps[sn].x);
-  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_NEXT, 0);
+  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_NONE, 0);
   x->pushed = R->pop;
   if (kind == EX_GUARD) V->snaps[sn].x = R->nexits;
   return ref(K_EXIT, R->nexits++);
@@ -89,12 +89,12 @@ Ref vfailref (VC *V, int sn, TRCheck c) {
   if (v->ncheck == v->maxcheck) {  /* (they stay with the version) */
     TRCheck *more = (TRCheck *)realloc(v->checks, 2u * (unsigned)v->ncheck * sizeof(*more) +
                                                   16 * sizeof(*more));
-    if (more == NULL) { R->why = "out of memory"; return ref(K_NEXT, 0); }
+    if (more == NULL) { R->why = "out of memory"; return ref(K_NONE, 0); }
     v->checks = more; v->maxcheck = 2 * v->ncheck + 16;
   }
   v->checks[v->ncheck] = c;
   x = newexit(V, sn, EX_GUARD);
-  if (x == NULL) return ref(K_NEXT, 0);
+  if (x == NULL) return ref(K_NONE, 0);
   x->check = v->ncheck++;
   return ref(K_EXIT, R->nexits++);
 }
@@ -365,7 +365,7 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   if (op >= OP_SETTABUP && op <= OP_SETFIELD) {  /* a table may have grown, and the calls
                                        that collect in tier 1 may be compiled here */
     if (!(t = item(R, JIT_ST_tr_gcstep))) return 0;
-    t->pc0 = ADDR(F->code + pc + 1);
+    t->pc0 = ADDR(F->code + pc + 1); t->a = 0;
     t->x0 = ATPC(pc + 1, EX_INTERP); t->cont = ref(K_ITEM, R->nitems);
   }
   return vpop(V, F);

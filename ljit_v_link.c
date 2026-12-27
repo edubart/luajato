@@ -40,15 +40,18 @@ Ref ref (int kind, int v) {
   Ref r; r.kind = (unsigned)kind & 7; r.v = (unsigned)v & 0x1fffffff; return r;
 }
 
-/* a new item with the stencil 'st': its index, or -1 */
+/* a new item with the stencil 'st': its index, or -1.  Who makes it sets what the holes of that
+   stencil ask for: an exit or a number that nobody has set refuses the region ('holevalue') */
 int newitem (TR *R, int st) {
+  static const Item none = {.cont = {K_NEXT, 0}, .skip = {K_NEXT, 0}, .target = {K_NEXT, 0},
+    .ra = UNSET, .rb = UNSET, .a = UNSET, .uvb = UNSET, .cs = UNSET, .pc0 = UNSET, .pc1 = UNSET,
+    .kc = -1, .ko = 127};
   Item *it;
   if (st < 0) { R->why = "missing stencil"; return -1; }
   GROW(R, R->items, R->nitems, R->maxitems, Item, -1)
   it = &R->items[R->nitems];
-  memset(it, 0, sizeof(*it));
+  *it = none;
   it->st = st;
-  it->kc = -1; it->ko = 127;
   it->srcpc = R->pc; it->role = R->role;
   return R->nitems++;
 }
@@ -252,6 +255,16 @@ static int bakedhole (const Item *item, int h, uint64_t *v) {
   return 0;
 }
 
+/* a hole that cannot be filled: a fault of the compiler, at which the check build stops */
+static int badhole (TR *R, const Item *item, int h, const char *why) {
+#if defined(LUAJ_T2CHECK)
+  fprintf(stderr, "value compiler check: %s, hole %d of %s\n", why, h, luaJ_stencilname(item->st));
+  abort();
+#endif
+  UNUSED(item); UNUSED(h);
+  return fail(R, why);
+}
+
 /* what comes into the hole 'h' of item 'it'; the pool is at 'pool', the code at 'code' */
 static int holevalue (TR *R, int it, int h, const unsigned char *pool, const unsigned char *code,
                       uint64_t *v) {
@@ -260,13 +273,13 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
   if (to != NULL && to->kind == K_ABS) *v = item->pc0;
   else if (to != NULL) {
     int t = resolveitem(R, it, *to);
-    if (t < 0 || t >= R->nitems) return fail(R, "unresolved");
+    if (t < 0 || t >= R->nitems) return badhole(R, item, h, "no exit");
     *v = ADDR(code + R->items[t].off);
   }
   else if (h == JIT_HOLE_KO) *v = item->ko;
   else if (h == JIT_HOLE_KI) *v = (uint64_t)(int32_t)item->ko;
   else if (item->baked && bakedhole(item, h, v)) ;
-  else if (h == JIT_HOLE_PC0 && item->pc0 != 0) *v = item->pc0;
+  else if (h == JIT_HOLE_PC0 && item->pc0 != UNSET) *v = item->pc0;
   else if (item->t1 != NULL) *v = luaJ_t1hole(R->L, item->t1, item->t1pc, h);
   else switch (h) {
     case JIT_HOLE_RA: *v = item->ra; break;
@@ -279,12 +292,12 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
     case JIT_HOLE_PC1: *v = item->pc1; break;
     case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
     case JIT_HOLE_KC:
-      if (item->kc < 0) return fail(R, "no constant");
+      if (item->kc < 0) return badhole(R, item, h, "no constant");
       *v = ADDR(pool + (size_t)item->kc * 8);
       break;
-    default: return fail(R, "unknown hole");
+    default: return badhole(R, item, h, "unknown hole");
   }
-  return 1;
+  return item->t1 != NULL || *v != UNSET || badhole(R, item, h, "not set");
 }
 
 /* the template of item 'it' into the code, with its holes filled */

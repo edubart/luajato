@@ -562,7 +562,7 @@ static void vdumpitems (const VC *V) {
     for (b = 0; b < V->nblocks + V->nloops; b++)
       if (R->stubs[b] == k) fprintf(stderr, " B%d:", b);
     fprintf(stderr, " %d %s a=%d", k, luaJ_stencilname(t->st), (int)t->a);
-    if (t->target.kind) fprintf(stderr, " -> %c%d", "NBXIA"[t->target.kind], t->target.v);
+    if (t->target.kind != K_NEXT) fprintf(stderr, " -> %c%d", "?NBXIA"[t->target.kind], t->target.v);
     if (t->x0.kind) fprintf(stderr, " x%d", t->x0.v);
     fprintf(stderr, "\n");
   }

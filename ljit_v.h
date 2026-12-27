@@ -227,8 +227,9 @@ typedef struct TRGuard {
   uint32_t n;          /* failures */
 } TRGuard;
 
-/* code references: 'v' is a stub (of a block), an exit or an item */
-enum { K_NEXT, K_STUB, K_EXIT, K_ITEM, K_ABS };
+/* code references: 'v' is a stub (of a block), an exit or an item; K_NONE: not set, or it failed */
+enum { K_NONE, K_NEXT, K_STUB, K_EXIT, K_ITEM, K_ABS };
+#define UNSET	0x5EED5EEDu  /* a number of an item that is not set (or happens to be that) */
 
 typedef struct Ref { unsigned kind : 3, v : 29; } Ref;
 
