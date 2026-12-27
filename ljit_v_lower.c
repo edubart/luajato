@@ -93,6 +93,12 @@ void vbranch (VC *V, int cond, VR a, VR b, int *yes, int *no) {
   *yes = V->blocks[at].succ[0]; *no = V->blocks[at].succ[1];
 }
 
+/* 'r', of any type or an option, is not nil in block '*some', and nil in '*none' */
+void vbranchnil (VC *V, VR r, int *some, int *none) {
+  if (VI(r)->ty == TY_OPT) vbranch(V, VC_EQ, VI(r)->b, vconstint(V, 1), some, none);
+  else vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, r, 0, 0), vconstint(V, LUA_VNIL), none, some);
+}
+
 VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
 
 /* all values that 'pc' needs go to their slots, at the end of the block of 'q'; 'all':
@@ -262,6 +268,10 @@ int vtier1 (VC *V, int pc) {
   }
   if (!vnewera(V, b, n, !open, vsets(i))) return 0;
   if (open) V->st.open = VOPENMEM;
+  if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP &&
+      !luaJ_mutated("t2.val.foriter"))  /* nothing to be closed */
+    V->eras[V->st.era].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);  /* (what is
+                                                    there now is the variable of the last loop) */
   if (op == OP_TFORPREP) {  /* and the calls of the iterator for the first turn */
     vsettier1(V, n, 1);
     return vtier1(V, n) && vtier1(V, n + 1);
@@ -797,7 +807,7 @@ static int vforin (VC *V, int pc) {
     if (RD(a) == vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) return vlistturn(V, pc, a, 1);
     return vnextturn(V, pc, a, 1);
   }
-  if ((V->frame == 0 && !visfn(V, a)) || VI(RD(a))->ty != TY_FN ||
+  if ((V->frame == 0 && !visfn(V, a)) || VI(RD(a))->ty != TY_FN || V->example[RD(a)] == NULL ||
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
   ra[3] = RD(a + 2); ra[2] = c;
   pc += 1 + GETARG_Bx(i);
@@ -946,9 +956,20 @@ static int vinstr (VC *V, int pc, int *isnew) {
       *isnew = 1;
       return vopen(V, pc + 1, GETARG_A(i), 0) ? pc + 1 : -1;
     case OP_TFORPREP: return vforin(V, pc);
-    case OP_TFORLOOP:  /* (only ways where there is a value come here) */
-      if (visnil(V, RD(GETARG_A(i) + 3))) return vrefuse(V, "v:iterator");
+    case OP_TFORLOOP: {  /* (no way whose value is known as nil comes here) */
+      int some, none;
+      VR r = RDOPT(GETARG_A(i) + 3);
+      if (visnil(V, r)) return vrefuse(V, "v:iterator");
+      if (VI(r)->ty == TY_OPT || VI(r)->ty == TY_WAYS) {
+        VState st;
+        vbranchnil(V, r, &some, &none);
+        st = V->st;
+        V->st.block = (VR)none; vgoto(V, pc + 1, 0);
+        V->st = st; V->st.block = (VR)some;
+        if (VI(r)->ty == TY_OPT) V->st.s[F->off + GETARG_A(i) + 3] = vsettle(V, r, 1);
+      }
       return vloopend(V, pc, luaJ_target(F->code, pc), isnew);
+    }
     case OP_TFORCALL:
       if (VI(RD(GETARG_A(i)))->ty == TY_FN) return vcall(V, pc) ? 0 : vrefuse(V, NULL);
       return vnextloop(V, pc, isnew);

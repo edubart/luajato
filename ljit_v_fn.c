@@ -29,7 +29,7 @@ static int vfncalled (const VC *V, int f, int pc) {
       if (vsets(i) >> a & 1) return 0;
     }
     else if (op == OP_MOVE) a = GETARG_A(i);
-    else if (op != OP_RETURN1 && op != OP_RETURN) return op == OP_CALL || op == OP_TAILCALL;
+    else if (op != OP_RETURN1 && op != OP_RETURN) return op == OP_CALL || op == OP_TAILCALL || op == OP_TFORPREP;
     else return F->parent >= 0 && !F->mm && vfncalled(V, F->parent, F->callpc);
   }
   return 0;

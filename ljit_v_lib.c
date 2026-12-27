@@ -944,8 +944,7 @@ static VR vlistnext (VC *V, const VLibCall *c) {
   ty = VI(x)->ty;
   if (ty == TY_NIL) return vresult(V, c, &x, 1);
   if (ty == TY_OPT || ty == TY_WAYS) {
-    if (ty == TY_OPT) vbranch(V, VC_EQ, VI(x)->b, vconstint(V, 1), &yes, &no);
-    else vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, x, 0, 0), vconstint(V, LUA_VNIL), &no, &yes);
+    vbranchnil(V, x, &yes, &no);
     if (V->R->why) return 0;
     V->st.block = (VR)no;
     r[1] = vconstbits(V, TY_NIL, 0);

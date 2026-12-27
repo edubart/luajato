@@ -837,6 +837,7 @@ V_FUNC int vtruth (const VC *V, VR r);
 V_FUNC int visnil (const VC *V, VR r);
 V_FUNC void vgoto (VC *V, int pc, int cold);
 V_FUNC void vbranch (VC *V, int cond, VR a, VR b, int *yes, int *no);
+V_FUNC void vbranchnil (VC *V, VR r, int *some, int *none);
 V_FUNC VR vmarker (VC *V);
 V_FUNC void vstoreall (VC *V, VState *q, int pc, int all);
 V_FUNC int vnewera (VC *V, int b, int pc, int call, VSet set);
