@@ -5,21 +5,20 @@
 #                     asynchronous hooks (asynchook.c), dumped-code verifier,
 #                     the Lua tests against stock and in the ltests build
 #                     (run.sh), pinned JIT decisions (decide.sh), regions
-#                     after a change (recover.sh), small
-#                     fuzz batches of every generator against stock
+#                     after a change (recover.sh), 12 new programs of
+#                     every generator against stock (fuzzall.sh)
 #   check.sh --full   adds the asan and hardstack builds, the Lua tests
 #                     under asan, the allocator test under asan+ubsan, large
-#                     fuzz batches and mutation testing (mutate.sh).  The
-#                     batches have other seeds in every run (the last line says
-#                     from where; FUZZ_BASE=N in the environment repeats one)
+#                     fuzz batches and mutation testing (mutate.sh)
 #   check.sh --light  under a minute, for CC=clang between two full checks:
 #                     cases, Lua tests, dumped code and a few fuzz seeds
+# Generated programs are new in every run.  A failure names its seed.  The last line has
+# the first seed of all batches but fuzzall's: FUZZ_BASE=N in the environment repeats them.
 # Every process runs under 'timeout'.  gate.sh first builds the binaries, then
 # all steps run at the same time, their jobs sharing one CPU each of GATE_CPUS
 # (default 16-31; pool.sh).  One line per step as it ends, logs in
 # .build/check/; exit status 1 if any step failed.
-# CC=clang in the environment: the same with clang.  NOFUZZ=1:
-# a minute of all generators (fuzzall.sh) in place of a batch of each.
+# CC=clang in the environment: the same with clang.
 set -u
 export CC=${CC:-gcc}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -50,7 +49,6 @@ T0=$(date +%s%N); STMO=${STEP_TIMEOUT:-$((FULL ? 3600 : 300))}
 # $LOG/NAME.log, then print one line and add it to $LOG/steps
 step() {
   local name=$1; shift
-  case ${NOFUZZ:+$name} in fuzz-*|corohost|strip|strip-force) return ;; esac
   { local rc st out t0=$(date +%s%N)
     timeout -k 5 "$STMO" bash -c '"$@"' _ "$@" > "$LOG/$name.log" 2>&1; rc=$?
     case $rc in 0) st=PASS ;; 124|137) st=TIMEOUT ;; *) st=FAIL ;; esac
@@ -141,7 +139,7 @@ force() {      # NAME SEEDS MODES [OPTION]: every generator, with checks of regi
                # that fail on purpose (LUA_JIT_FORCE; mode 'force': a new seed)
   local g d=$HERE/.build/$1 rc=0 p=; rm -rf "$d"; mkdir -p "$d"
   for g in $(cd "$HERE" && ls fuzzgen*.lua | sed 's/^fuzzgen_*//; s/\.lua$//; s/^$/general/'); do
-    FUZZ_NOTEMPS=1 fuzz "$g" "$2" "$3" --out "$d/$g" "${@:4}" > "$d/$g.log" 2>&1 & p="$p $!"
+    fuzz "$g" "$2" "$3" --out "$d/$g" "${@:4}" > "$d/$g.log" 2>&1 & p="$p $!"
   done
   for p in $p; do wait "$p" || rc=1; done
   cat "$d"/*.log
@@ -158,8 +156,8 @@ corohost() {   # SEEDS: the programs of fuzzgen_coro.lua in a host (corohost.c),
 }
 
 BASE=${FUZZ_BASE:-$((RANDOM * 32768 + RANDOM + 100000))}
-[ $FULL = 0 ] || export FUZZ_NOTEMPS=1
-from() { echo "$BASE..$((BASE + $1 - 1))"; }  # N: that many seeds, --full
+export FUZZ_NOTEMPS=1
+from() { echo "$BASE..$((BASE + $1 - 1))"; }  # N: that many seeds
 
 export -f corohost rpalloc asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
 export SRC HERE REL STOCK CPUS NCPU
@@ -184,7 +182,7 @@ else
     step suite "$HERE/run.sh" --stock "$STOCK" --mode thr0 "$HERE/suite"
     step cases "$HERE/run.sh" --stock "$STOCK" --mode dflt,thr0 --out "$HERE/.build/cases" "$HERE/cases"
     step decide pooljob "$HERE/decide.sh" --lua "$REL/lua"
-    for g in general t2 reg items ipairs; do step "fuzz-$g" fuzz "$g" 1..100 thr0,r1; done
+    for g in general t2 reg items ipairs; do step "fuzz-$g" fuzz "$g" $(from 100) thr0,r1; done
   else
   step rpalloc rpalloc plain "1 2" -O2
   step asynchook pooljob asynchook
@@ -201,7 +199,6 @@ else
     step run-ltests "$HERE/run.sh" --self --mode def,thr0,exit --lua "$HERE/.build/ltests/lua" --out "$HERE/.build/run-ltests"
   step decide pooljob "$HERE/decide.sh" --lua "$REL/lua"
   step recover pooljob "$HERE/recover.sh" --lua "$REL/lua"
-  [ -z "${NOFUZZ:-}" ] || step fuzzall "$HERE/fuzzall.sh" --stock "$STOCK" --mode thr0,def,r1
   fi
   if [ $FULL = 1 ]; then
     ASAN_OPTIONS=detect_leaks=0 step rpalloc-san rpalloc san 3 -O1 \
@@ -266,46 +263,11 @@ else
     step strip-force force strip-force $(from 50) force --strip
     step mutate "$HERE/mutate.sh"
   elif [ $LIGHT = 0 ]; then
-    for g in general t2 call table items arr alias gc hook open; do step "fuzz-$g" fuzz "$g" 1..500; done
-    step fuzz-reg fuzz reg 1..300 def,thr0,exit,r1,r3
-    step fuzz-slot fuzz slot 1..500 def,thr0,exit,r1,r3
-    step fuzz-str fuzz str 1..200
-    step fuzz-coro fuzz coro 1..100
-    step corohost corohost 1..100
-    step fuzz-spec fuzz spec 1..500 off,def,thr0,exit
-    step fuzz-mm fuzz mm 1..500 def,thr0,exit,r1
-    step fuzz-obj fuzz obj 1..500 def,thr0,exit,r1
-    step fuzz-chain fuzz chain 1..500 def,thr0,exit,r1
-    step fuzz-meta fuzz meta 1..500 def,thr0,exit
-    step fuzz-fact fuzz fact 1..500 def,thr0,exit,r1
-    step fuzz-mix fuzz mix 1..300
-    step fuzz-glob fuzz glob 1..500
-    step fuzz-lib fuzz lib 1..150
-    step fuzz-given fuzz given 1..200
-    step fuzz-fixed fuzz fixed 1..200
-    step fuzz-store fuzz store 1..300 thr0,r0,r1
-    step fuzz-stpress fuzz stpress 1..200 thr0,r1,r2,r3
-    step fuzz-parents fuzz parents 1..200 thr0,r1
-    step fuzz-long fuzz long 1..200 thr0,r1
-    step fuzz-concat fuzz concat 1..200 thr0,r1
-    step fuzz-pair fuzz pair 1..300
-    step fuzz-ipairs fuzz ipairs 1..400
-    step fuzz-hof fuzz hof 1..400
-    step fuzz-iter fuzz iter 1..400
-    step fuzz-all fuzz all 1..200 thr0,def
-    step fuzz-zero fuzz zero 1..400
-    step fuzz-carry fuzz carry 1..400
-    step fuzz-fields fuzz fields 1..400
-    step fuzz-sum fuzz sum 1..400
-    step fuzz-keep fuzz keep 1..400
-    step fuzz-val fuzz val 1..400
-    step fuzz-fill fuzz fill 1..400
-    step fuzz-opt fuzz opt 1..400
-    step fuzz-ways fuzz ways 1..400
-    step fuzz-live fuzz live 1..300
-    step fuzz-dead fuzz dead 1..200
-    step fuzz-temps fuzz temps 1..500 def,thr0,exit,r0,r1
-    step strip nodebug 1..150 thr0,r1 t2 temps reg slot live open mix
+    # new programs of all generators, by number and not by time: on a busy machine a
+    # minute would run few of them
+    step fuzzall "$HERE/fuzzall.sh" --stock "$STOCK" --mode thr0,def,exit,r1 --rounds 4
+    step corohost corohost $(from 30)
+    step strip nodebug $(from 30) thr0,r1 t2 temps reg slot live open mix
     step strip-cases env LUA_JIT_VCHECK=0 "$HERE/run.sh" --strip --stock "$STOCK" --mode thr0 --lua "$HERE/.build/check/lua" --out "$HERE/.build/strip-cases" \
       $(ls "$HERE"/cases/*.lua | grep -v /call_tailn.lua)  # (it prints the stack's size)
     step force "$HERE/run.sh" --stock "$STOCK" --mode force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
@@ -320,5 +282,5 @@ FAILS=$(grep -vc '^PASS' "$LOG/steps")
 printf 'check%s: %s (%d steps, %.1fs)\n' "$([ $FULL = 1 ] && echo ' --full'; [ $LIGHT = 1 ] && echo ' --light')" \
   "$([ $FAILS = 0 ] && echo "ALL PASS" || echo "$FAILS FAILED")" "$N" \
   "$(( ($(date +%s%N) - T0) / 1000000 ))e-3"
-[ $FULL = 0 ] || echo "check --full: fuzz seeds from FUZZ_BASE=$BASE"
+echo "check: fuzz seeds from FUZZ_BASE=$BASE"
 [ $FAILS = 0 ]

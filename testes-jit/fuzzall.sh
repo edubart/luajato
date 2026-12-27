@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
-# testes-jit/fuzzall.sh [--lua BIN] [--stock BIN] [--mode M,...] [--out DIR] [SECONDS]
+# testes-jit/fuzzall.sh [--lua BIN] [--stock BIN] [--mode M,...] [--out DIR] [SECONDS | --rounds N]
 # A few new programs of every generator within a time limit (default 60 s): three of
 # each at a time, all generators at once, one per CPU of GATE_CPUS, in random order and
-# again until the time is up.  Many generators find more than many programs of one.
-# BIN is a build with the self-check of regions (default .build/check/lua).  A program
-# that fails is run again alone, as in soak.sh; exit status 1 if one fails twice (ONCE:
-# it did not).
-set -u; export FUZZ_NOTEMPS=1 FUZZ_REFRUNS=1 FUZZ_RECHECK=${FUZZ_RECHECK:-300} J=1
+# again until the time is up; or N times, however long it takes.  Many generators find more than many programs of one.
+# BIN is a build with the self-check of regions (default .build/check/lua).  Exit status
+# 1 if a program fails.  One that only took too long is run again alone (ONCE: it did
+# not then).
+set -u; export FUZZ_NOTEMPS=1 FUZZ_REFRUNS=1 J=1
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-LUA=$HERE/.build/check/lua STOCK=$HERE/../bench/.build/lua-stock MODES=thr0,r1 O=$HERE/.build/fuzzall SECS=60
+LUA=$HERE/.build/check/lua STOCK=$HERE/../bench/.build/lua-stock MODES=thr0,r1 O=$HERE/.build/fuzzall SECS=60 ROUNDS=50
 while [ $# -gt 0 ]; do
   case $1 in
     --lua) LUA=$(realpath "$2"); shift ;;
     --stock) STOCK=$(realpath "$2"); shift ;;
     --mode) MODES=$2; shift ;;
     --out) O=$2; shift ;;
+    --rounds) ROUNDS=$2 SECS=100000; shift ;;
     [0-9]*) SECS=$1 ;;
     *) sed -n 2,8p "$0"; exit 2 ;;
   esac
@@ -36,6 +37,8 @@ batch() {      # GENERATOR FIRSTSEED: prints "ok N GENERATOR", or what failed
   # (it failed without naming a program, which three discarded ones may do)
   [ $rc = 0 ] || [ -n "$s" ] || [ "${nd:-0}" = 3 ] || echo "FAILED (see $o.log)"
   for i in $s; do
+    ! grep -q "^DIFF seed $i\>" "$o.log" ||  # (a crash may come in one run of many)
+      { echo "FAILED testes-jit/fuzz.sh ${g[*]} --seeds $i..$i (see $o.log)"; continue; }
     "$HERE/fuzz.sh" "${g[@]}" --seeds "$i..$i" --out "$o-$i" > "$o-$i.log" 2>&1 ||
       { echo "FAILED testes-jit/fuzz.sh ${g[*]} --seeds $i..$i"; continue; }
     echo "ONCE testes-jit/fuzz.sh ${g[*]} --seeds $i..$i (see $o.log)"
@@ -43,7 +46,7 @@ batch() {      # GENERATOR FIRSTSEED: prints "ok N GENERATOR", or what failed
 }
 export -f batch
 GENS="general $(cd "$HERE" && ls fuzzgen_*.lua | sed 's/fuzzgen_//; s/\.lua//')"
-for _ in $(seq 50); do for g in $(shuf -e $GENS); do echo "$g $((RANDOM * 32768 + RANDOM + 100000))"; done; done |
+for _ in $(seq "$ROUNDS"); do for g in $(shuf -e $GENS); do echo "$g $((RANDOM * 32768 + RANDOM + 100000))"; done; done |
   taskset -c "$CPUS" xargs -P "$NCPU" -L 1 bash -c 'batch "$@"' _ > "$O/results"
 grep -E '^(FAILED|ONCE)' "$O/results"
 bad=$(grep -c '^FAILED' "$O/results")
