@@ -32,3 +32,20 @@ local big = load("local g = ...; return function(n) local " .. list(190, var"v")
 local all = load("local w = ...; return function(n) local s = 0; for i = 1, n do s = s + w(" ..
   list(140, function() return "i" end) .. ") end return s end")(wide)
 print(few(60), big(60), all(60))
+-- a function that is not made changes the caller's variables, in a loop whose index lies 128
+-- slots after one of them; and variables of an inlined function, up to the last that has a bit
+local function closure(n, k)
+  return load("local function h(n, f)\n  local " .. list(k, var"b") .. " = n; local s = 0\n" ..
+    "  for i = 1, n do f(i); s = s + i end\n  return s\nend\nlocal function g(n)\n  local " ..
+    list(k, var"c") .. " = n; local x, y, z = 0, 0, 0\n" ..
+    "  for i = 1, 3 do n = n + h(n, function(i) x = x + i; y = y + x; z = z + 1 end) end\n" ..
+    "  return n + x + y + z\nend\nreturn function(m, n)\n  local x, y, z = 0, 0, 0; local " ..
+    list(n, var"v") .. " = m; local s = 0\n  for j = 1, m do\n" ..
+    "    s = s + h(n, function(i) x = x + i; y = y + x; z = z + 1 end) + x + y + z\n" ..
+    "    s = s + g(3)\n  end\n  return s, x, y, z\nend")()
+end
+for k = 6, 26 do
+  local f = closure(100, k)
+  for _ = 1, 60 do f(3, 5) end
+  print(k, f(4, 10))
+end

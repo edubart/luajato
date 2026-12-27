@@ -262,7 +262,7 @@ static int vopen (VC *V, int head, int a, int run) {
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
   if (a >= 0 && !run) {  /* (its step; 'up' may be of a copy of the function in other slots) */
     set &= ~VSBIT(a + 1);
-    if (!luaJ_mutated("t2.val.upstep")) L->up &= ~VSBIT(off + a + 1);
+    if (off + a + 1 < VSETBITS && !luaJ_mutated("t2.val.upstep")) L->up &= ~VSBIT(off + a + 1);
   }
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);

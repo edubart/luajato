@@ -569,7 +569,7 @@ static void vobwritten (VC *V, int l, VSet set, VHeld *h, unsigned char *w) {
   memset(w, 0, VNAMES);
   vheld(V, &V->st, L->head, h);
   for (s = 0; s < VF->scan->p->maxstacksize; s++) w[VF->off + s] = (unsigned char)(set >> s & 1);
-  for (s = 0; L->up >> s; s++) if (L->up >> s & 1) w[s] = 1;
+  for (s = 0; s < VSETBITS; s++) if (L->up >> s & 1) w[s] = 1;
   for (k = 0; k < V->nobjs; k++)
     for (j = 0; h->n[k] > 0 && j < V->objs[k].n; j++)
       w[V->objs[k].f[j].name] = (L->kill & VKEYS(&V->objs[k].f[j])) != 0;
