@@ -115,20 +115,16 @@ static int vfarfn (VC *V, VR t, const TString *key) {
    layout; and if that failed too, or tier 1 saw several classes, whatever it has there */
 static VR vmethod (VC *V, VR t, const TString *key) {
   const TRFact *f = vfact(V, VF->code + V->pc);
-  int failed = f ? f->failed : 0, early = failed & (FAILED_AGAIN | FAILED_EARLY);
+  int failed = f ? f->failed : 0;
   int onlyplace = f && f->types == 0 &&
                   (failed & (FAILED_OTHER | FAILED_PLACE | FAILED_STUCK)) == FAILED_PLACE;
   VR r;
   if (VI(t)->ty == TY_STR) return vstrself(V, key);
   if (!ISTAB(t)) return 1;
   if (failed == FAILED_NUM) luaJ_t1forget(VF->scan->p, V->pc);
-  if (VI(t)->ty != TY_TAB) {  /* (not made) */
-    if (failed & FAILED_AGAIN) return (VR)!fail(V->R, "v:method");
-    return vclassfn(V, t, key, early);
-  }
   if (luaJ_t1moved(VF->scan->p, V->pc)) return vanynamed(V, t, key);
   if (!(failed & (FAILED_AGAIN | FAILED_OTHER)) || onlyplace) {
-    r = vclassfn(V, t, key, early);
+    r = vclassfn(V, t, key, failed & (FAILED_AGAIN | FAILED_EARLY));
     if (V->R->why == NULL) return r;
   }
   if (failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key))) {
