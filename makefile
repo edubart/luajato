@@ -308,11 +308,13 @@ o:	$(ALL_O)
 a:	$(ALL_A)
 
 ifneq ($(LTO_T),)
-# (the allocator of 'lua' is in it to be inlined; only 'lrp_newstate' uses it)
+# (the allocator of 'lua' is in it to be inlined; only 'lrp_newstate' uses it;
+# objcopy: GCC names static functions '*.lto_priv.N' in a host's LTO, too)
 ljit_hot.o: $(HOT_O) $(RPMALLOC_O)
 ljit_regions.o: ljit_v.o
 $(LTO_T):
 	$(CC) -r -flinker-output=nolto-rel $(LTO_FLAGS) -Wno-stringop-overflow -o $@ $^
+	$(shell $(CC) -print-prog-name=objcopy) -w --localize-symbol='*.lto_priv.*' $@
 endif
 
 $(CORE_T): $(filter-out $(LTO_O),$(CORE_O) $(AUX_O) $(LIB_O)) $(LTO_T)
