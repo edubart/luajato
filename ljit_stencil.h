@@ -133,7 +133,9 @@
 /* tail call of helper 'f' with more arguments than a stencil has.  clang's
    musttail does not take it, and GCC 14 has none: they make it one at -O2, and
    ljitgen, which reads '.ljit.tail', fails if they did not */
-#if defined(__clang__) || !__has_attribute(musttail)
+#if defined(JIT_INFILE) && !__has_attribute(musttail)
+#define JIT_TAILHELPER(f)	return f
+#elif defined(__clang__) || !__has_attribute(musttail)
 #define JIT_TAILHELPER(f)  \
 	return __extension__ ({ JIT_NOTE(".ljit.tail", tail_, #f); f; })
 #else
@@ -147,8 +149,21 @@
 
 typedef JIT_PN uintptr_t (*JitFn) (JIT_PARAMS);
 
-/* define the stencil 'jit_st_<name>' */
-#define JIT_STENCIL(name)	JIT_PN uintptr_t jit_st_##name (JIT_PARAMS)
+/* define the stencil 'jit_st_<name>' with the parameters P */
+#if defined(JIT_INFILE)  /* (in the program: ljit_gen.h) */
+#define JIT_DEFINE(name,P)  \
+	static JIT_INPROGRAM JIT_PN uintptr_t jit_st_##name P;  \
+	static const JitSource jit_src_##name __attribute__((used, section("ljit_list"),  \
+	  aligned(8))) = { (JitCont)(void (*)(void))jit_st_##name, #name };  \
+	static JIT_PN uintptr_t jit_st_##name P
+/* no option of the compiler may add anything to a stencil */
+#define JIT_INPROGRAM	__attribute__((section("ljit_text"), noipa, no_stack_protector,  \
+	no_instrument_function, no_profile_instrument_function, no_sanitize("all"),  \
+	no_sanitize("coverage"), patchable_function_entry(0), aligned(1)))
+#else
+#define JIT_DEFINE(name,P)	JIT_PN uintptr_t jit_st_##name P
+#endif
+#define JIT_STENCIL(name)	JIT_DEFINE(name, (JIT_PARAMS))
 
 /*
 ** define a "straight" stencil: like every stencil, only its hot trace
@@ -156,9 +171,13 @@ typedef JIT_PN uintptr_t (*JitFn) (JIT_PARAMS);
 ** re-lay it out (e.g. the table fast paths); ljitgen reads
 ** '.ljit.straight' (names, maybe with zeros between them).
 */
+#if defined(JIT_INFILE)
+#define JIT_NOTE(sec,var,text)	struct lua_State
+#else
 #define JIT_NOTE(sec,var,text)  \
 	static const char var[] __attribute__((used, section(sec),  \
 	                                       aligned(1))) = text
+#endif
 #define JIT_STENCIL_STRAIGHT(name)  \
 	JIT_NOTE(".ljit.straight", jit_straight_##name, #name);  \
 	JIT_STENCIL(name)
@@ -325,6 +344,12 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 #if !defined(JIT_EQ8)
 #define JIT_EQ8(m,h)	((m) == JIT_U32(h))
 #endif
+#if !defined(JIT_SQRT)
+#define JIT_SQRT(f)	__builtin_sqrt(f)
+#endif
+#if !defined(JIT_EQ32)
+#define JIT_EQ32(m,h)	((m) == JIT_U32(h))
+#endif
 #if !defined(JIT_SAME)  /* are two integers equal? */
 #define JIT_SAME(a,b)	((a) == (b))
 #endif
@@ -438,6 +463,7 @@ int jit_ftoi (lua_Number n, lua_Integer *i) {
 }
 
 
+#if !defined(JIT_INFILE)
 /* layout fingerprint of this configuration (see ljit_emit.h): names and
    values, one after the other (ljitgen reads them) */
 #define JIT_FP_FIELD(name,expr)	char n_##name[sizeof(#name)]; int64_t v_##name;
@@ -447,6 +473,7 @@ static const struct __attribute__((packed)) {
 } jit_fingerprint_ __attribute__((used, section(".ljit.fp"))) = {
   JIT_FINGERPRINT(JIT_FP_VALUE)
 };
+#endif
 
 /* 'luaC_barrierback(L, h, v)' of a value with tag 'vt', in line, and on */
 #define JIT_BARRIERNEXT(h,vt,vv)  \

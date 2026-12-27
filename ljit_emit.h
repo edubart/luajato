@@ -194,8 +194,13 @@ typedef struct JitStencil {
   int8_t tail_hole;  /* code hole of a final jump (JIT_ARCH_JUMPSIZE), or -1 */
 } JitStencil;
 
+#if defined(JIT_INFILE)
+LUAI_FUNC const unsigned char *luaJ_stcode;
+LUAI_FUNC const JitReloc *luaJ_strel;
+#else
 LUAI_DDEC(const unsigned char luaJ_stcode[];)
 LUAI_DDEC(const JitReloc luaJ_strel[];)
+#endif
 #define jit_stcode(s)	(luaJ_stcode + (s)->code)
 #define jit_strel(s)	(luaJ_strel + (s)->rel)
 

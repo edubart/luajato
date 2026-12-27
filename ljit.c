@@ -40,6 +40,9 @@
 #include "ljit_t2.h"
 #define JIT_STENCIL_TABLES
 #include "ljit_stencils.h"
+#if defined(JIT_INFILE)
+#include "ljit_gen.h"
+#endif
 
 /* trampoline into compiled code (backend) */
 #if !defined(luaJ_enter_asm)
@@ -48,12 +51,14 @@ extern JIT_HIDDEN JIT_ENTERABI uintptr_t luaJ_enter_asm (lua_State *L,
 #endif
 
 
+#if !defined(JIT_INFILE)
 /* the stencils were compiled for this very layout (ljit_emit.h) */
 #define JIT_FPV(n,v)	JIT_FPV_##n = (v),
 enum { JIT_FP_LIST(JIT_FPV) JIT_FPV_dummy_ };
 #define JIT_FPCHK(n,e)  /* fails: stencils built for another layout */ \
   typedef char jit_fp_mismatch_##n[((long)(e) == (long)JIT_FPV_##n) ? 1 : -1];
 JIT_FINGERPRINT(JIT_FPCHK)
+#endif
 
 
 /*
@@ -101,7 +106,11 @@ typedef struct JitState {
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
+#if defined(JIT_INFILE)
+  void *helpers[GEN_MAXABS + 1];
+#else
   void *helpers[JIT_NHELPERS + 1];
+#endif
   int own;          /* 'luaJ_own' was made */
   JitT2Stats t2;
 } JitState;
@@ -132,6 +141,7 @@ static int envint (const char *name, int def) {
 }
 
 
+#if !defined(JIT_INFILE)
 #define jit_stname(i)	(jit_stencil_nblob + jit_stencil_noff[i])
 
 /* the stencil of a name, by the generated hash table 'jit_byname' (numbers + 1;
@@ -148,6 +158,7 @@ int luaJ_findstencil (const char *name, uint64_t hash) {
     }
   return JIT_ST_NONE;
 }
+#endif
 
 
 /* tier 2 compiles for a loop or a function, or for a failing guard, that ran
@@ -171,6 +182,9 @@ void luaJ_initstate (lua_State *L) {
   g->jit = NULL;
   if (envint("LUA_JIT", 1) == 0)
     return;
+#if defined(JIT_INFILE)
+  if (!gen_ready()) return;
+#endif
   js = (JitState *)calloc(1, sizeof(JitState));
   if (js == NULL)
     return;  /* JIT off */
@@ -312,16 +326,14 @@ static int reachable (JitState *js, const void *p) {
 }
 
 
-#if !defined(LUA_IMPL)
+#if !defined(JIT_INFILE)
 #define JIT_HADDR(n)	extern char jit_hsym_##n[] __asm__(#n);
 JIT_HELPER_LIST(JIT_HADDR)
 #define JIT_HENTRY(n)	(void *)jit_hsym_##n,
-#else  /* (miniqlua.h: all are declared, and some are static) */
-#define JIT_HENTRY(n)	(void *)n,
-#endif
 static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
   JIT_HELPER_LIST(JIT_HENTRY) NULL
 };
+#endif
 
 
 static int arenainit (JitState *js) {
@@ -340,8 +352,12 @@ static int arenainit (JitState *js) {
     goto fail;
   js->fresh = 2 * ARENA_PAGE;
   /* first code page: rodata blob and veneers for far helpers */
+#if defined(JIT_INFILE)
+  off = 16;
+#else
   memcpy(js->arena, jit_rodata, sizeof(jit_rodata));
   off = (sizeof(jit_rodata) + 15) & ~(size_t)15;
+#endif
   for (i = 0; i < JIT_NHELPERS; i++) {
     void *h = jit_helper_addr[i];
     if (reachable(js, h))

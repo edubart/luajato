@@ -21,7 +21,7 @@
 #undef JIT_STENCIL
 #undef JIT_NEXT
 #undef JIT_GOTO
-#define JIT_STENCIL(name)	JIT_PN uintptr_t jit_st_tm_##name (T2_PARAMS)
+#define JIT_STENCIL(name)	JIT_DEFINE(tm_##name, (T2_PARAMS))
 #define JIT_NEXT()	T2_NEXT()
 #define JIT_GOTO(h)	T2_GOTO(h)
 
@@ -63,7 +63,7 @@ typedef uint64_t T2Tags2 __attribute__((vector_size(16)));
 JIT_STENCIL(lid_##t) {  \
   Table *h = PH(t);  \
   int id;  \
-  if (jit_likely(h->node->u.lid == JIT_U32(B))) JIT_NEXT();  \
+  if (jit_likely(JIT_EQ32(h->node->u.lid, B))) JIT_NEXT();  \
   T_COLDREGS();  \
   T2_KEEP(id = luaJ_h_haslid(L, h, (int)JIT_U32(B)))  \
   if (t == 5) I(5) = (lua_Integer)(uintptr_t)h;  \

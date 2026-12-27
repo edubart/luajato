@@ -35,19 +35,51 @@ local function read (name)
   return s
 end
 
+local JITC <const> = {}  -- the JIT's C files, without the stencils
+for name in ("ljit ljit_v ljit_r_arith ljit_r_call ljit_r_cmp ljit_r_lib ljit_r_load ljit_r_mm \
+              ljit_r_t2 ljit_r_table"):gmatch("%S+") do JITC[#JITC + 1] = name .. ".c" end
+for name in read("ljit_v.c"):gmatch('\n#include "(ljit_v_%w+%.c)"') do
+  if name ~= "ljit_v_test.c" then JITC[#JITC + 1] = name end  -- (for test builds)
+end
+
 local out = {}
 local function w (s) out[#out + 1] = s end
 
--- all stencils that were given, and the condition that there are some
-local stencils, known = {}, {}
-for i = 2, #arg, 2 do
-  -- (decimal numbers, no comments and spaces: two thirds of the size)
-  local s = read(arg[i + 1]):gsub("0x(%x%x),", function (x) return tonumber(x, 16) .. "," end)
-              :gsub("\n  +", "\n"):gsub("%s*/%*[^\n]-%*/", ""):gsub("([{,]) ", "%1")
-  known[#known + 1] = "(" .. arg[i] .. ")"
-  stencils[i // 2] = (i == 2 and "#if " or "#elif ") .. arg[i] .. "\n" .. s
+-- what stands for ljit_stencils.h: the holes, their marks (ljit_gen.h), and numbers for
+-- the stencils that the C code names
+local JIT <const> = "defined(__x86_64__) && defined(__linux__) && !defined(__clang__) && __GNUC__ >= 14"
+local known = { JIT }
+local stencils
+do
+  local t, holes, marks, i = {}, {}, {}, 0
+  local gen = read("ljitgen.lua"):match("\nlocal HOLES = {\n(.-)\n}\n")
+  for h in gen:gmatch('{ "([%w_]+)"') do
+    holes[#holes + 1] = "  JIT_HOLE_" .. h .. ",\n"
+    marks[#marks + 1] = string.format('  ".globl _JIT_%s\\n.hidden _JIT_%s\\n_JIT_%s = 1b + %d\\n"\n',
+                                      h, h, h, i * 256 + 128)
+    i = i + 1
+  end
+  local seen, list = {}, {}
+  for _, f in ipairs(JITC) do
+    for n in read(f):gsub("/%*.-%*/", ""):gmatch("JIT_ST_([%w_]+)") do
+      if not seen[n] and n ~= "NONE" and n ~= "LIST" and n ~= "n__k0" and n ~= "n__k1" then
+        seen[n] = true; list[#list + 1] = n
+      end
+    end
+  end
+  -- (those that ljit_r_cmp.c makes)
+  for n in read("ljit_r_cmp.c"):gmatch("CMP%((%u+)%)") do
+    for _, k in ipairs{"__k0", "__k1"} do
+      if not seen[n .. k] then seen[n .. k] = true; list[#list + 1] = n .. k end
+    end
+  end
+  for k = #list, 1, -1 do if list[k]:find("^__") or list[k]:find("_$") then table.remove(list, k) end end
+  stencils = "enum {\n" .. table.concat(holes) .. "  JIT_NHOLES\n};\n__asm__(\n" ..
+    '  ".pushsection ljit_marks, \\"a\\"\\n.balign 16\\n1:\\n.skip ' .. i * 256 .. '\\n"\n' ..
+    table.concat(marks) .. '  ".popsection\\n");\n' ..
+    "enum {\n  JIT_ST_" .. table.concat(list, ",\n  JIT_ST_") .. "\n};\n#define JIT_ST_LIST  \\\n  \"" ..
+    table.concat(list, "\",  \\\n  \"") .. "\"\n#define JIT_MAXSTENCILS\t16384\n"
 end
-stencils = table.concat(stencils) .. "#endif\n"
 
 local hmacros = {}  -- macros of the headers that were written
 local seen = {}  -- headers that were written: what follows their guard
@@ -211,10 +243,14 @@ w[[
 #if !defined(LUA_USE_JIT)
 #define LUA_USE_JIT
 #endif
+#define JIT_INFILE
 #elif defined(LUA_USE_JIT)
 #error "miniqlua.h has no JIT for this compiler and machine"
 #endif
 
+#if defined(JIT_INFILE)
+#pragma GCC system_header
+#endif
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -227,6 +263,16 @@ w[[
 #pragma GCC diagnostic ignored "-Wmaybe-musttail-local-addr"
 #endif
 #pragma GCC push_options
+#if defined(JIT_INFILE)
+/* (stencils have rbp for a value) */
+#pragma GCC optimize ("omit-frame-pointer")
+#if !defined(__OPTIMIZE__)
+#pragma GCC optimize ("O2")
+#endif
+#if defined(__AVX__) || defined(__SSE3__)
+#pragma GCC target ("arch=x86-64")
+#endif
+#endif
 #if defined(__FP_FAST_FMA)
 /* a fused multiply-add would give other results than compiled code */
 #pragma GCC optimize ("fp-contract=off")
@@ -278,8 +324,8 @@ for name in read("onelua.c"):gmatch('\n#include "(%w+%.c)"') do
   if name ~= "ltests.c" and name ~= "lua.c" and name ~= "luac.c" then source(name) end
 end
 w("\n#if defined(LUA_USE_JIT)\n")
-for name in ("ljit.c ljit_v.c ljit_r_arith.c ljit_r_call.c ljit_r_cmp.c ljit_r_lib.c \
-              ljit_r_load.c ljit_r_mm.c ljit_r_t2.c ljit_r_table.c"):gmatch("%S+") do
+for i = 1, 10 do
+  local name = JITC[i]
   -- (the helpers that must end in a tail call, see the makefile)
   local tails = name:find("_call") or name:find("_mm") or name:find("_table")
   if tails then
@@ -290,6 +336,25 @@ for name in ("ljit.c ljit_v.c ljit_r_arith.c ljit_r_call.c ljit_r_cmp.c ljit_r_l
 end
 w("#endif\n\n#if defined(LUA_USE_LRPALLOC)\n")
 source("lrpalloc.c")
+w("#endif\n\n#if defined(LUA_USE_JIT)\n")
+w[[
+#undef ljit_c
+#undef ljit_x86_64_h
+#define ljit_stencil_h
+#pragma GCC push_options
+#pragma GCC optimize ("O2", "no-jump-tables", "fp-contract=off", "no-stack-clash-protection",  \
+  "no-exceptions", "no-strict-aliasing", "no-tree-vectorize", "no-math-errno",  \
+  "align-functions=1", "align-loops=1", "align-jumps=1", "align-labels=1", "no-ipa-icf",  \
+  "live-range-shrinkage", "no-crossjumping", "no-reorder-blocks-and-partition", "no-inline",  \
+  "no-ipa-ra", "omit-frame-pointer")
+]]
+hmacros.ljit_stencil_h = nil
+expand(read("ljit_x86_64.h"))
+w("#undef ljit_stencil_h\n")
+for name in ("arith call cmp core load loop table t2 tm"):gmatch("%S+") do
+  source("ljit_s_" .. name .. ".c")
+end
+w("#pragma GCC pop_options\n")
 w("#endif\n\n#if defined(LUA_MAKE_LUA)\n")
 source("lua.c")
 w[[

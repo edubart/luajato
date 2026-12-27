@@ -51,7 +51,7 @@
 #define CALL_BODY(b0)  \
   StkId ra = JIT_RA;  \
   TValue *f = s2v(ra);  \
-  StkId top = (b0) ? L->top.p : (StkId)JIT_PLUS(ra, RB);  \
+  StkId top = (b0) ? L->top.p : (StkId)((char *)ra + JIT_U32(RB));  \
   if (!(b0))  \
     L->top.p = top;  /* ra + b */  \
   JIT_SAVEPC();  \

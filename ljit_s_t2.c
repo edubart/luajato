@@ -45,7 +45,7 @@
 #include "ljit_t2regs.h"
 
 
-#define T2_STENCIL(name)	JIT_PN uintptr_t jit_st_t2_##name (T2_PARAMS)
+#define T2_STENCIL(name)	JIT_DEFINE(t2_##name, (T2_PARAMS))
 
 /* a number of slot v as such: values that regions keep in memory have no tag */
 #define T2_MF(v)	(val_(v).n)
@@ -114,7 +114,7 @@ T2_FD7(FCVT_D)
 /* -x, and the builtins math.sqrt and math.abs of a float, in place */
 #define FBI(d)  \
 T2_STENCIL(fneg_##d) { F(d) = luai_numunm(L, F(d)); T2_NEXT(); }  \
-T2_STENCIL(fsqrt_##d) { F(d) = __builtin_sqrt(F(d)); T2_NEXT(); }  \
+T2_STENCIL(fsqrt_##d) { F(d) = JIT_SQRT(F(d)); T2_NEXT(); }  \
 T2_STENCIL(fabs_##d) { F(d) = __builtin_fabs(F(d)); T2_NEXT(); }
 T2_FD7(FBI)
 
@@ -382,7 +382,7 @@ T2_STENCIL(count) {
 */
 
 #undef T2_STENCIL
-#define T2_STENCIL(name)	JIT_PN uintptr_t jit_st_##name (T2_PARAMS)
+#define T2_STENCIL(name)	JIT_DEFINE(name, (T2_PARAMS))
 
 typedef lua_Number (*T2Fn1) (lua_Number);
 typedef lua_Number (*T2Fn2) (lua_Number, lua_Number);

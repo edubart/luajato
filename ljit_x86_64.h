@@ -110,7 +110,63 @@
 #endif
 
 
+#define JIT_MAGIC0	0x60000000	/* see JIT_MAGIC */
+#define JIT_MAGICSTEP	0x103940
+
 #if defined(ljit_stencil_h)	/* { stencils */
+
+#if defined(JIT_INFILE)	/* { the stencils are functions of the program (ljit_gen.h) */
+
+/* the last 'n' bytes before here are the hole [hole], plus 'add'; kind: JIT_R_* */
+#define JIT_HOLEHERE(n,kind,add)  \
+	"\n77:\t.pushsection ljit_holes, \"a\"\n\t.long 77b - " #n " - .\n\t"  \
+	".short %c[hole]\n\t.byte " #kind ", " #add "\n\t.popsection"
+#define JIT_H(h)	[hole] "i"(JIT_HOLE_##h)
+/* a displacement: GCC adds it to others.  No code has such a number */
+#define JIT_MAGIC(h)	((intptr_t)JIT_MAGIC0 + JIT_HOLE_##h * JIT_MAGICSTEP)
+#define JIT_VALUE(name,T,code)  \
+	static inline __attribute__((always_inline, const)) T name (const int h_) {  \
+	  T v; __asm__(code : "=r"(v) : [hole] "i"(h_)); return v; }
+JIT_VALUE(jit_u32, uintptr_t, "movl $0x7ffffff0, %k0" JIT_HOLEHERE(4, 3, 0))
+JIT_VALUE(jit_s32, int64_t, "movq $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0))
+JIT_VALUE(jit_u64, uint64_t, "movabs $0x7ffffffffffffff0, %0" JIT_HOLEHERE(8, 0, 0))
+#define JIT_U32(h)	jit_u32(JIT_HOLE_##h)
+#define JIT_S32(h)	jit_s32(JIT_HOLE_##h)
+#define JIT_U64(h)	jit_u64(JIT_HOLE_##h)
+#define JIT_PLUS(p,h)	((char *)(p) + JIT_MAGIC(h))
+#define JIT_DISP(h)	JIT_MAGIC(h)
+#define JIT_PLUSOPAQUE(p,h)	({ char *p_;  \
+	__asm__("leaq 0x7ffffff0(%1), %0" JIT_HOLEHERE(4, 3, 0) : "=r"(p_) : "r"(p), JIT_H(h)); p_; })
+#define JIT_PLUSS32(i,h)	({ int64_t v_;  \
+	__asm__("leaq 0x7ffffff0(%1), %0" JIT_HOLEHERE(4, 3, 0)  \
+	        : "=r"(v_) : "r"((int64_t)(i)), JIT_H(h)); v_; })
+#define JIT_PLUSIDX(i,h)	({ uint64_t v_;  \
+	__asm__("leaq 1(%1), %0" JIT_HOLEHERE(1, 1, -128)  \
+	        : "=r"(v_) : "r"((int64_t)(i)), JIT_H(h)); v_; })
+#define JIT_EQ8(m,h)	({ int f_;  \
+	__asm__("cmpb $1, %b1" JIT_HOLEHERE(1, 1, 0) : "=@cce"(f_) : "qm"(m), JIT_H(h)); f_; })
+#define JIT_SAME(a,b)	({ int f_;  \
+	__asm__("cmpq %2, %1" : "=@cce"(f_) : "r"(a), "rm"(b)); f_; })
+#define JIT_EQ32(m,h)	({ int f_;  \
+	__asm__("cmpl $0x7ffffff0, %k1" JIT_HOLEHERE(4, 3, 0)  \
+	        : "=@cce"(f_) : "rm"(m), JIT_H(h)); f_; })
+#define JIT_SET8(m,h)	__asm__("movb $1, %0" JIT_HOLEHERE(1, 1, 0) : "=m"(m) : JIT_H(h));
+#define JIT_SETU32(m,h)	__asm__("movl $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0) : "=m"(m) : JIT_H(h))
+#define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \
+	__asm__(#ins "q $2, %0" JIT_HOLEHERE(1, 1, 0) : "+r"(v_) : JIT_H(h) : "cc"); v_; })
+#define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
+	__asm__("andq $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0) : "+r"(k_) : JIT_H(h) : "cc");  \
+	gnode(t, k_); })
+/* (a pragma cannot set -fno-math-errno for a function of the C library) */
+#define JIT_SQRT(f)	({ double r_; __asm__("sqrtsd %1, %0" : "=x"(r_) : "xm"((double)(f))); r_; })
+#if defined(__PIC__)
+#define JIT_ADDR(h)	((void *)_JIT_##h)
+#define JIT_FNADDR(f)	((void *)(f))
+#define JIT_DADDR(h)	(&_JIT_##h)
+#endif
+#define JIT_DATAATTR	visibility("hidden")
+
+#else				/* }{ */
 
 /* u32: value in [0, 2^31); GCC folds it into imm32/disp32.  JIT_PLUS: loads
    and stores use base+disp32 directly */
@@ -150,12 +206,6 @@ char *jit_plus (const void *p, const void *s) {
 #define JIT_SET8(m,h)	__asm__("movb $1, %0\n\t.reloc .-1, R_X86_64_8, %c1"  \
 	                        : "=m"(m) : "i"(_JIT_##h));
 #endif
-/* 'cvttsd2si': LUA_MININTEGER for NaN and what is out of range */
-#define JIT_F2I(f)	({ int64_t i_;  \
-	__asm__("cvttsd2siq %1, %0" : "=r"(i_) : "x"((double)(f))); i_; })
-/* (3 cycles less than by JIT_F2I; else any integer) */
-#define JIT_TRUNC32(f)	({ double t_;  \
-	__asm__("cvttpd2dq %1, %0; cvtdq2pd %0, %0" : "=x"(t_) : "x"((double)(f))); t_; })
 /* s32: any int32; 'movq $imm32' is sign-extending (R_X86_64_32S only) */
 #define JIT_S32(h)	({ int64_t v_;  \
 	__asm__("movq $%c1, %0" : "=r"(v_) : "i"(_JIT_##h)); v_; })
@@ -167,17 +217,6 @@ char *jit_plus (const void *p, const void *s) {
 /* u64: any 64-bit value (movabs, R_X86_64_64) */
 #define JIT_U64(h)	({ uint64_t v_;  \
 	__asm__("movabs $%c1, %0" : "=r"(v_) : "i"(_JIT_##h)); v_; })
-/* address of code hole 'h' as a value (RIP-relative lea) */
-#define JIT_ADDR(h)	({ void *v_;  \
-	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(_JIT_##h)); v_; })
-/* address of external function 'f' as a value */
-#define JIT_FNADDR(f)	({ void *v_;  \
-	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(f)); v_; })
-/* address of data hole 'h' as a value (never let GCC materialize it:
-   in the small code model it would use an absolute imm32) */
-#define JIT_DADDR(h)	({ __typeof__(&_JIT_##h) v_;  \
-	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(&_JIT_##h)); v_; })
-#define JIT_DATA(h)	(_JIT_##h)	/* (GCC accesses it directly) */
 #if defined(__ELF__)
 #define JIT_DATAATTR	weak, visibility("hidden")
 #else
@@ -189,6 +228,37 @@ char *jit_plus (const void *p, const void *s) {
 	__asm__("leaq %c1(%2), %0" : "=r"(p_) : "i"(_JIT_##h), "r"(p));  \
 	p_; })
 
+/* the 32-bit field 'm' in memory gets the value of hole 'h', not by a register */
+#define JIT_SETU32(m,h)	__asm__("movl %1, %0" : "=m"(m) : "i"(_JIT_##h))
+#if !defined(_WIN64)	/* (COFF has no 8-bit relocation) */
+#define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \
+	__asm__(#ins "q %1, %0" : "+r"(v_) : "i"(_JIT_##h) : "cc"); v_; })
+#endif
+/* 'MAINPOS' of a hole: the mask's register takes it as an immediate */
+#define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
+	__asm__("andq %1, %0" : "+r"(k_) : "i"(_JIT_##h) : "cc"); gnode(t, k_); })
+
+#endif				/* } */
+
+/* 'cvttsd2si': LUA_MININTEGER for NaN and what is out of range */
+#define JIT_F2I(f)	({ int64_t i_;  \
+	__asm__("cvttsd2siq %1, %0" : "=r"(i_) : "x"((double)(f))); i_; })
+/* (3 cycles less than by JIT_F2I; else any integer) */
+#define JIT_TRUNC32(f)	({ double t_;  \
+	__asm__("cvttpd2dq %1, %0; cvtdq2pd %0, %0" : "=x"(t_) : "x"((double)(f))); t_; })
+#if !defined(JIT_ADDR)
+/* address of code hole 'h' as a value (RIP-relative lea) */
+#define JIT_ADDR(h)	({ void *v_;  \
+	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(_JIT_##h)); v_; })
+/* address of external function 'f' as a value */
+#define JIT_FNADDR(f)	({ void *v_;  \
+	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(f)); v_; })
+/* address of data hole 'h' as a value (never let GCC materialize it:
+   in the small code model it would use an absolute imm32) */
+#define JIT_DADDR(h)	({ __typeof__(&_JIT_##h) v_;  \
+	__asm__("leaq %c1(%%rip), %0" : "=r"(v_) : "i"(&_JIT_##h)); v_; })
+#endif
+#define JIT_DATA(h)	(_JIT_##h)	/* (GCC accesses it directly) */
 /* is the field 'm' in memory not zero?  (one fused compare and branch; GCC
    loads it into a register first) */
 #if defined(__clang__)
@@ -201,12 +271,14 @@ char *jit_plus (const void *p, const void *s) {
 #define JIT_ISNZ(m)	({ int f_;  \
 	__asm__("cmp%z1 $0, %1" : "=@ccne"(f_) : "m"(m)); f_; })
 #endif
-/* the 32-bit field 'm' in memory gets the value of hole 'h', not by a register */
-#define JIT_SETU32(m,h)	__asm__("movl %1, %0" : "=m"(m) : "i"(_JIT_##h))
 /* tier 2: I0-I2 in r15, rdi, rsi (JIT_CREGS: rcx, r8, r9), F0-F7 in xmm0-xmm7 */
 #if !defined(__clang__)	/* (clang: arguments, in rdx, rcx and r8) */
 #define JIT_T2_I3	"rbx"
+#if defined(JIT_CREGS) && defined(JIT_INFILE)
+#define JIT_T2_I4	"r13"  /* (all of the program loses it: rather not the frame pointer) */
+#else
 #define JIT_T2_I4	"rbp"
+#endif
 #define JIT_SCRATCH	"r11"
 #if defined(JIT_CREGS)
 #define JIT_T2_I7	"r12"
@@ -219,16 +291,9 @@ char *jit_plus (const void *p, const void *s) {
 	{ __typeof__(r) m_; __asm__ ("movq %1, %0" : "=rm"(m_) : "r"(r)); r = m_; }
 #endif
 #define JIT_V64(h)	JIT_U64(h)
-#if !defined(_WIN64)	/* (COFF has no 8-bit relocation) */
-#define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \
-	__asm__(#ins "q %1, %0" : "+r"(v_) : "i"(_JIT_##h) : "cc"); v_; })
-#endif
 /* 1 << n: a shift by a register needs rcx and three steps */
 #define JIT_BIT(n)	({ size_t b_ = 0;  \
 	__asm__("btsq %1, %0" : "+r"(b_) : "r"((size_t)(n)) : "cc"); b_; })
-/* 'MAINPOS' of a hole: the mask's register takes it as an immediate */
-#define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
-	__asm__("andq %1, %0" : "+r"(k_) : "i"(_JIT_##h) : "cc"); gnode(t, k_); })
 #define JIT_FREG	"x"	/* asm constraint: a float register */
 /* 'if (c-- != 0) goto l' for an integer register */
 #define JIT_DECJNZ(c,l)  \
@@ -321,6 +386,163 @@ static void jit_arch_veneer (unsigned char *at, const void *target) {
 
 /* x86 keeps instruction fetch coherent with stores */
 #define jit_arch_flush(p,n)	((void)(p), (void)(n), 1)
+
+
+
+#if defined(JIT_INFILE)		/* { for ljit_gen.h */
+
+typedef struct JitIns {
+  const unsigned char *src;
+  const unsigned char *dst;   /* where a branch, a call or an address leads, or NULL */
+  uint8_t len, br;            /* br: 1 a jump, 2 a branch that can go on */
+  uint8_t term, slow, call;   /* the code ends; as in ljitgen.lua */
+  uint8_t cc;                 /* condition of a branch */
+  uint8_t bad;                /* holes were joined */
+  uint8_t imm;                /* it may have a hole that is noted */
+  uint8_t relat, relkind;     /* place of the relocation to 'dst'... */
+  int8_t bias;                /* ... and what is added */
+  uint8_t mhole[2], mat[2], mkind[2];  /* JIT_MAGIC: hole + 1, place, kind */
+  int32_t madd[2];
+} JitIns;
+
+/* behind the landing pad */
+#define jit_arch_entry(p)	((p) + (memcmp(p, "\xf3\x0f\x1e\xfa", 4) == 0 ? 4 : 0))
+#define jit_arch_brinvert(x)	((x)->cc ^= 1)
+
+/* is the constant of 32 bits at 'at' a hole? */
+static void jit_arch_magic (JitIns *x, int k, int at, int kind) {
+  int32_t v;
+  uint32_t a, h;
+  memcpy(&v, x->src + at, 4);
+  a = (uint32_t)v - JIT_MAGIC0 + JIT_MAGICSTEP / 2;
+  h = a / JIT_MAGICSTEP;
+  if (h >= 64) {  /* the sum or the difference of two? */
+    a = (uint32_t)v - 2u * JIT_MAGIC0;
+    if (a > 0x80000000u) a = (v < 0 ? 0u - (uint32_t)v : (uint32_t)v);
+    x->bad |= (a < 128u * JIT_MAGICSTEP && a >= JIT_MAGICSTEP / 2 &&
+               (a + 0x400) % JIT_MAGICSTEP < 0x800);
+    return;
+  }
+  x->mhole[k] = (uint8_t)(h + 1);
+  x->mat[k] = (uint8_t)at; x->mkind[k] = (uint8_t)kind;
+  x->madd[k] = (int32_t)(a % JIT_MAGICSTEP) - JIT_MAGICSTEP / 2;
+}
+
+/* what GCC writes for SSE2, without x87 */
+static int jit_arch_decode (const unsigned char *p, JitIns *x) {
+  /* one bit for each opcode that has a ModR/M byte */
+  static const uint32_t modrm1[8] = {
+    0x0f0f0f0f, 0x0f0f0f0f, 0, 0x00000a08, 0x0000ffff, 0, 0xff0f00c3, 0xc0c00000 };
+  static const uint32_t modrm2[8] = {
+    0xffff2000, 0x0000ff00, 0xffffffff, 0xff7fffff, 0xffff0000, 0xfffff838, 0xffff00ff, 0xffffffff };
+  const unsigned char *s = p;
+  int op, two = 0, w = 0, op16 = 0, immsize = 0, m = -1, hasmodrm, dispat = 0;
+  memset(x, 0, sizeof(*x));
+  x->src = p;
+  for (;; p++) {  /* prefixes */
+    if (*p == 0x66) op16 = 1;
+    else if (*p != 0xf2 && *p != 0xf3 && *p != 0x2e && *p != 0x3e) break;
+  }
+  if ((*p & 0xf0) == 0x40) w = *p++ & 8;
+  op = *p++;
+  if (op == 0x0f) {
+    op = *p++; two = 1;
+    if (op == 0x38 || op == 0x3a) { immsize = (op == 0x3a); p++; two = 2; }
+  }
+  hasmodrm = two == 2 || ((two ? modrm2 : modrm1)[op >> 5] >> (op & 31) & 1);
+  if (hasmodrm) {
+    int mod = *p >> 6, rm = *p & 7;
+    m = *p++;
+    if (mod != 3) {
+      int size = mod == 1 ? 1 : mod == 2 ? 4 : 0;
+      if (rm == 4 && (*p++ & 7) == 5 && mod == 0) size = 4;
+      if (mod == 0 && rm == 5) { size = 4; dispat = -1; }
+      if (size == 4) {
+        int at = (int)(p - s);
+        if (dispat == 0) jit_arch_magic(x, 0, at, JIT_R_ABS32S);
+        dispat = at * (dispat ? -1 : 1);
+      }
+      p += size;
+    }
+  }
+  if (two == 1) {
+    if (op >= 0x80 && op <= 0x8f) { x->br = 2; x->cc = (uint8_t)(op & 15); immsize = 4; }
+    else if ((op >= 0x70 && op <= 0x73) || op == 0xa4 || op == 0xac || op == 0xba ||
+             op == 0xc2 || (op >= 0xc4 && op <= 0xc6)) immsize = 1;
+    else if (op == 0x0b) x->term = 1;
+    else if (!hasmodrm && (op < 0xc8 || op > 0xcf) && op != 0x05 && op != 0xa2) return 0;
+  }
+  else if (!two) {
+    int z = op16 ? 2 : 4;
+    if (op < 0x40) {
+      if ((op & 7) == 4) immsize = 1;
+      else if ((op & 7) == 5) immsize = z;
+      else if ((op & 7) > 5) return 0;
+    }
+    else if (op >= 0x50 && op < 0x58) x->slow = 1;  /* push */
+    else if (op >= 0x58 && op < 0x60) ;
+    else if (op == 0x68 || op == 0x69 || op == 0x81 || op == 0xc7 || op == 0xa9) immsize = z;
+    else if (op == 0x6a || op == 0x6b || op == 0x80 || op == 0x83 || op == 0xc0 || op == 0xc1 ||
+             op == 0xc6 || op == 0xa8 || (op >= 0xb0 && op < 0xb8)) immsize = 1;
+    else if (op >= 0x70 && op < 0x80) { x->br = 2; x->cc = (uint8_t)(op & 15); immsize = 1; }
+    else if (op >= 0xb8 && op < 0xc0) immsize = w ? 8 : z;
+    else if (op == 0xc3) x->term = x->slow = 1;
+    else if (op == 0xe8) { x->call = x->slow = 1; immsize = 4; }
+    else if (op == 0xe9) { x->br = 1; immsize = 4; }
+    else if (op == 0xeb) { x->br = 1; immsize = 1; }
+    else if (op == 0xf6) immsize = (m & 0x38) < 0x10;
+    else if (op == 0xf7) immsize = (m & 0x38) < 0x10 ? z : 0;
+    else if (op == 0xff) {
+      if ((m & 0x38) == 0x10) x->call = x->slow = 1;
+      else if ((m & 0x38) == 0x20) x->term = 1;
+    }
+    else if (op != 0x63 && (op < 0x84 || op > 0x99) && (op < 0xa4 || op > 0xaf) && op != 0xcc &&
+             (op < 0xd0 || op > 0xd3) && op != 0xfe) return 0;
+    if ((op == 0x81 || op == 0x83) && m == 0xec) x->slow = 1;  /* sub $n, %rsp */
+  }
+  if (x->br || (op == 0xe8 && !two)) {
+    int32_t d = (signed char)*p;
+    if (immsize == 4) memcpy(&d, p, 4);
+    x->dst = p + immsize + d;
+    x->relat = (uint8_t)(p - s); x->relkind = JIT_R_PC32; x->bias = -4;
+  }
+  else {
+    if (immsize == 4) jit_arch_magic(x, 1, (int)(p - s), op == 0xb8 && !w ? JIT_R_ABS32 : JIT_R_ABS32S);
+    x->imm = 1;
+  }
+  p += immsize;
+  if (dispat < 0) {  /* relative to the next instruction */
+    int32_t d;
+    memcpy(&d, s - dispat, 4);
+    x->dst = p + d; x->relat = (uint8_t)-dispat; x->relkind = JIT_R_PC32;
+    x->bias = (int8_t)((s - dispat) - p);
+  }
+  x->len = (uint8_t)(p - s);
+  return 1;
+}
+
+#define jit_arch_brsize(x,lng)	((lng) ? ((x)->br == 1 ? 5 : 6) : 2)
+#define jit_arch_brfits(x,d)	((d) >= -126 && (d) <= 129)
+
+/* the branch 'x' to 'd' bytes from its start; returns the place of the relocation that
+   sets its target */
+static int jit_arch_brencode (unsigned char *to, const JitIns *x, int lng, int d,
+                              int *kind, int *bias) {
+  int n = 0;
+  if (!lng) {
+    to[0] = (unsigned char)(x->br == 1 ? 0xeb : 0x70 | x->cc);
+    to[1] = (unsigned char)(d - 2);
+    return 1;
+  }
+  if (x->br == 1) to[n++] = 0xe9;
+  else { to[n++] = 0x0f; to[n++] = (unsigned char)(0x80 | x->cc); }
+  d -= n + 4;
+  memcpy(to + n, &d, 4);
+  *kind = JIT_R_PC32; *bias = -4;
+  return n;
+}
+
+#endif				/* } */
 
 
 /*

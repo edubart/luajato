@@ -237,7 +237,7 @@ LUAI_FUNC void luaJ_numtostr (lua_State *L, TValue *o);
 ** Protected calls (ldo.c) without the C library: only the stack and the frame
 ** pointer are saved, and the function that has the 'try' keeps the registers.
 */
-#if defined(__GNUC__) && !defined(__clang__) && !defined(LUAI_THROW)
+#if defined(__GNUC__) && !defined(__clang__) && !defined(LUAI_THROW) && !defined(JIT_INFILE)
 #define LUAI_THROW(L,c)		__builtin_longjmp((void **)(void *)(c)->b, 1)
 #define LUAI_TRY(L,c,f,ud)  \
 	if (__builtin_setjmp((void **)(void *)(c)->b) == 0) ((f)(L, ud))
