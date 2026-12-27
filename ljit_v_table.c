@@ -181,7 +181,7 @@ static VR vmeta (VC *V, VR t, VR *guard) {
   *guard = 0;
   if (ISFRESH(t) && VI(t)->d == V->st.v[VK_WORLD]) return VI(t)->c;  /* (as it was
                                               set on this way, and in this turn) */
-  m = WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, metatable));
+  m = METAOF(t);
   if (h == NULL || h->metatable == NULL) *guard = PURE(VO_IS, 0, m, vconstint(V, 0), 0);
   else { *guard = PURE(VO_NZ, 0, m, 0, 0); vexis(V, m, h->metatable); }
   return h && h->metatable ? m : 0;

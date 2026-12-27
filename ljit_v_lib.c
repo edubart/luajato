@@ -812,7 +812,7 @@ static VR vsetmetatable (VC *V, VLibCall *c) {
     if (VISCOPY(t) ? vtable(V, t)->metatable == NULL :
                      VI(t)->op == VO_NEW && VI(t)->c == 0) {
       if (!ISFRESH(t) || VI(t)->d != V->st.v[VK_WORLD])
-        PURE(VO_IS, 0, WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, metatable)),
+        PURE(VO_IS, 0, METAOF(t),
              vconstint(V, 0), 0);  /* (it has none, whatever the one in its slot has) */
       vbarrier(V, t, m, VB_TABLE);
       vsetmeta(V, t, m, 0);

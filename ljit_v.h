@@ -756,6 +756,7 @@ enum { VP_ITEM = -1, VP_UPV = -2 };
 #define TAGGED(op,ty,a,b,k)	vemit(V, op, ty, a, b, 0, k, VK_TAGS, 0)
 #define ARRAYOF(t)  \
 	vemit(V, VO_PTR, TY_TAB, t, 0, 0, (int)offsetof(Table, array), VK_ARR, 0)
+#define METAOF(t)	WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, metatable))
 
 #define vkbool(V,b)	vconstbits(V, TY_BOOL, (uint64_t)(b))
 #define VEVENT(V,e)	(G((V)->R->L)->tmname[e])  /* its name */

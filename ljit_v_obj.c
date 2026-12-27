@@ -275,7 +275,7 @@ static int vobevent (VC *V, VR r, TMS e) {
   uint32_t nc;
   if (m == 0) return 0;
   if ((mt = vtable(V, m)) == NULL) return -1;
-  if (nodeof(mt, G(V->R->L)->tmname[e], &nc) != NULL) return 1;
+  if (nodeof(mt, VEVENT(V, e), &nc) != NULL) return 1;
   vhasnt(V, m, e, 0);
   return 0;
 }

@@ -66,7 +66,7 @@ static const TValue *vmethodof (VC *V, const Table *mt, const TString *key, uint
   const TValue *o = NULL;
   int d;
   for (d = 0; d < 2 && o == NULL && mt != NULL; d++) {
-    o = nodeof(mt, G(V->R->L)->tmname[TM_INDEX], &n[d]);
+    o = nodeof(mt, VEVENT(V, TM_INDEX), &n[d]);
     if (o == NULL || !ttistable(o) || gcvalue(o) == NULL) return NULL;
     mt = hvalue(o)->metatable; o = nodeof(hvalue(o), key, &n[2]);
   }
@@ -153,12 +153,12 @@ static Item *vleads (VC *V, const VIns *i) {
   const LClosure *cl = (const LClosure *)KPTR(i->c);
   const Table *mt = (const Table *)KPTR(i->a);
   const TString *key = (const TString *)KPTR(i->b);
-  uint64_t k[7] = {ADDR(cl->p), ADDR(G(R->L)->tmname[TM_INDEX]), ADDR(mt), seenat(R)};
+  uint64_t k[7] = {ADDR(cl->p), ADDR(VEVENT(V, TM_INDEX)), ADDR(mt), seenat(R)};
   uint32_t n[3];
   Item *t;
   vmethodof(V, mt, key, n);
   if (n[1]) {  /* (see 'tr_leadsto2') */
-    const TValue *o = nodeof(mt, G(R->L)->tmname[TM_INDEX], n);
+    const TValue *o = nodeof(mt, VEVENT(V, TM_INDEX), n);
     Table *c = hvalue(o);
     int id = luaJ_givelid(R->L, c);
     if (id > 0 && luaJ_lidlacks(R->L, c, key) == id) {
@@ -260,10 +260,13 @@ int vtop (VC *V, int to) {
   return 1;
 }
 
+/* how many extra arguments the inlined function of 'F' got */
+#define VEXTRAS(F)	((F)->nextra - 1 - (F)->scan->p->numparams)
+
 /* the extra argument 'n' of an inlined function */
 static VR vextra (VC *V, lua_Integer n) {
   const VFrame *F = VF;
-  int extra = F->nextra - 1 - F->scan->p->numparams;
+  int extra = VEXTRAS(F);
   return l_castS2U(n) - 1u < (lua_Unsigned)extra ? RDSLOT(F->off - 2 - extra + (int)n)
                                                 : vconstbits(V, TY_NIL, 0);
 }
@@ -279,7 +282,7 @@ static VR vgetextra (VC *V, VR key, int c) {
   if (VI(key)->ty == TY_STR) {
     const char *s = ISK(key) ? getstr((const TString *)V->example[key]) : "";
     if (s[0] != c || (c == 'n' && s[1] != '\0')) return 0;
-    return F->nextra ? vconstint(V, F->nextra - 1 - F->scan->p->numparams) :
+    return F->nextra ? vconstint(V, VEXTRAS(F)) :
                    PURE(VO_NEXTRA, TY_INT, 0, 0, 0);
   }
   if (VI(key)->ty != TY_INT || (ISK(key) && KINT(key) < 1)) return 0;
@@ -315,7 +318,7 @@ static int vvarargs (VC *V, Instruction i) {
   int k, to = F->off + GETARG_A(i), n = GETARG_C(i) - 1;
   if (F->nextra == 0) return fail(V->R, "v:vararg");
   if (n < 0) {
-    n = F->nextra - 1 - F->scan->p->numparams;
+    n = VEXTRAS(F);
     if (!vopened(V, F->off, to, n)) return 0;
   }
   for (k = 0; k < n; k++) V->st.s[to + k] = vextra(V, k + 1);
@@ -688,20 +691,18 @@ static int vcall (VC *V, int pc) {
 
 /* the metamethod 'e' of the value 'x', a table that has one; or 0 */
 VR vevent (VC *V, VR x, TMS e) {
-  const Table *h, *mt;
+  const Table *h = NULL, *mt;
   uint32_t nc;
-  VR m;
-  if (VISOBJ(x)) {
-    if ((m = vobmeta(V, x)) == 0 || (mt = vtable(V, m)) == NULL ||
-        nodeof(mt, G(V->R->L)->tmname[e], &nc) == NULL) return 0;
-    return vnamed(V, m, G(V->R->L)->tmname[e], 0, 0);
+  VR m = 0, guard = 0;
+  if (VISOBJ(x)) mt = (m = vobmeta(V, x)) != 0 ? vtable(V, m) : NULL;
+  else mt = VI(x)->ty == TY_TAB && (h = vtable(V, x)) != NULL ? h->metatable : NULL;
+  if (mt == NULL || nodeof(mt, VEVENT(V, e), &nc) == NULL) return 0;
+  if (h) {
+    m = METAOF(x);
+    vexis(V, m, mt);
+    guard = PURE(VO_IS, TY_INT, m, vconstint(V, 0), 1);
   }
-  if (VI(x)->ty != TY_TAB || (h = vtable(V, x)) == NULL ||
-      (mt = h->metatable) == NULL ||
-      nodeof(mt, G(V->R->L)->tmname[e], &nc) == NULL) return 0;
-  m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
-  vexis(V, m, mt);
-  return vnamed(V, m, G(V->R->L)->tmname[e], 0, PURE(VO_IS, TY_INT, m, vconstint(V, 0), 1));
+  return vnamed(V, m, VEVENT(V, e), 0, guard);
 }
 
 /* a check that table 't' has a layout without 'key', as the one seen; or 0 */
@@ -719,10 +720,10 @@ static int vnoevent (VC *V, VR x, TMS e) {
   const Table *h = vtable(V, x);
   VR m, guard;
   if (h == NULL) return 0;
-  m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
+  m = METAOF(x);
   vexis(V, m, h->metatable);
   guard = PURE(VO_IS, TY_INT, m, vconstint(V, 0), h->metatable != NULL);
-  return h->metatable == NULL || vlacks(V, m, G(V->R->L)->tmname[e], guard);
+  return h->metatable == NULL || vlacks(V, m, VEVENT(V, e), guard);
 }
 
 /* the metamethod 'fn' is called by the instruction at 'pc' with 'x', 'y' and, if that
@@ -751,7 +752,7 @@ static VR vbinevent (VC *V, VR x, VR y, TMS e) {
     x = y;
   }
   else if (e == TM_CONCAT && VI(x)->ty == TY_STR) {  /* (for operators strings have some) */
-    if (!vlacks(V, vmetaof(V, LUA_TSTRING), G(V->R->L)->tmname[e], 0)) return 0;
+    if (!vlacks(V, vmetaof(V, LUA_TSTRING), VEVENT(V, e), 0)) return 0;
     x = y;
   }
   return vevent(V, x, e);
@@ -786,13 +787,13 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
     VR x = vobvalue(V, *t, key, 0);
     if (x != 0 && !visnil(V, x)) return 0;
     return ((h = vtable(V, m)) != NULL &&
-            (o = nodeof(h, G(V->R->L)->tmname[e], &nc)) != NULL && ttisLclosure(o)) ?
+            (o = nodeof(h, VEVENT(V, e), &nc)) != NULL && ttisLclosure(o)) ?
            vevent(V, *t, e) : 0;
   }
   if (VI(*t)->ty != TY_TAB) return 0;
   for (;; n++) {
     if (h == NULL || h->metatable == NULL || nodeof(h, key, &nc) != NULL || n > VMAXINDEX ||
-        (o = nodeof(h->metatable, G(V->R->L)->tmname[e], &nc)) == NULL) return 0;
+        (o = nodeof(h->metatable, VEVENT(V, e), &nc)) == NULL) return 0;
     if (ttisLclosure(o)) break;
     h = VTABOF(o);
   }
@@ -871,7 +872,7 @@ static int vpushto (VC *V, int f, int end) {
   }
   else if (F->nextra) {
     t->st = JIT_ST_tr_pushva;
-    t->baked = 1; t->bn[0].off = (uint32_t)(F->nextra - 1 - F->scan->p->numparams);
+    t->baked = 1; t->bn[0].off = (uint32_t)VEXTRAS(F);
   }
   return 1;
 }
