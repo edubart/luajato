@@ -152,13 +152,31 @@ static VR vconststep (VC *V, int head, int a) {
   return st;
 }
 
+/* to write what the last step of a generic loop left */
+static VStep *vlaststep (VC *V, VSeen *seen) {
+  vkeep(V, &seen->at, sizeof(seen->at));
+  return &seen->at;
+}
+
+/* a loop over 'ipairs' has 'count' items of type 'ty' from now on */
+static void vitems (VC *V, VSeen *seen, VR count, int ty) {
+  VStep *at = vlaststep(V, seen);
+  at->count = count; at->ver = V->st.v[VK_TAGS]; at->tver = V->st.v[VK_TAG(ty)];
+}
+
+/* the nodes of the table that a loop goes through are at 'nodes' now (0: it has items) */
+static void vnodesat (VC *V, VSeen *seen, VR nodes) {
+  VStep *at = vlaststep(V, seen);
+  at->world = V->st.v[VK_KEYS]; at->nodes = nodes;
+}
+
 /* the variables of a loop over 'ipairs': 'i' and that item (maybe not asked for),
    which the loop from 'head' on gets next */
 static void vlistvars (VC *V, int head, int a, VR i) {
   const VSeen *seen = &VF->seen[head - VF->scan->head];
   int pc = head + GETARG_Bx(VF->code[head - 1]);  /* its TFORCALL, by the TFORPREP */
   int ty = seen->run, at = V->pc;
-  int check = V->st.v[VK_TAG(ty)] != seen->tver;
+  int check = V->st.v[VK_TAG(ty)] != seen->at.tver;
   VR t, b, snap = V->st.snap;
   VPlace P;
   lua_Integer k;
@@ -194,7 +212,7 @@ static VR vrun (VC *V, VR t, VR i, int ty) {
    as they are.  Where tags changed in it, that was not seen before it */
 static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
   VR *s = &V->st.s[VF->off + a];
-  if (i && V->st.v[VK_TAGS] != seen->ver) {
+  if (i && V->st.v[VK_TAGS] != seen->at.ver) {
     s[3] = i; s[4] = VDEAD;
     V->st.snap = vsnap(V, pc, &V->st);
     PURE(VO_IS, TY_INT, vrun(V, RD(a + 1), i, seen->run), vconstint(V, 0), 0);
@@ -208,7 +226,7 @@ static int vlimits (VC *V, VLoop *L, int a, int run) {
   if (run) {
     VSeen *seen = &VF->seen[L->head - VF->scan->head];
     L->run = seen->run = (unsigned char)run; L->tab = RD(a + 1); L->step = 1;
-    L->count = seen->count; L->init = RD(a + 3);
+    L->count = seen->at.count; L->init = RD(a + 3);
     return 1;
   }
   st = vconststep(V, L->head, a + 1);
@@ -661,8 +679,7 @@ static int vipairs (VC *V, int pc) {
   }
   if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return R->why == NULL; }
   vblock(V, yes)->snap = V->st.snap;  /* (again from here) */
-  seen->count = vaddk(V, n, -1);
-  seen->ver = V->st.v[VK_TAGS]; seen->tver = V->st.v[VK_TAG(ty)];
+  vitems(V, seen, vaddk(V, n, -1), ty);
   ra[a + 3] = vconstint(V, 1);
   return R->why == NULL && vopen(V, pc + 2, a, ty);
 }
@@ -687,9 +704,7 @@ static int vinlist (VC *V, int a, int nvars) {
   if (nvars == 2) guard = WORLD(VO_ITEM, 0, t, i, a + 4);
   else guard = WORLD(VO_BOUND, 0, t, i, -1);
   vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
-  VF->seen[0].count = vrun(V, t, i, ty);
-  VF->seen[0].ver = V->st.v[VK_TAGS];
-  VF->seen[0].tver = V->st.v[VK_TAG(ty)];
+  vitems(V, &VF->seen[0], vrun(V, t, i, ty), ty);
   return vopen(V, R->head, a, ty);
 }
 
@@ -753,7 +768,7 @@ static int vturn (VC *V, int pc) {
   const VLoop *L = &V->loops[VLOOP];
   int mem = VLOOP && L->mem && L->head == head && L->frame == V->frame;
   if (seen->peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
-    VR c = run ? seen->count : RD(a), iv = RD(a + (run ? 3 : 2));
+    VR c = run ? seen->at.count : RD(a), iv = RD(a + (run ? 3 : 2));
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
     VWays w;
     if (R->why) return -1;
@@ -775,7 +790,7 @@ static int vturn (VC *V, int pc) {
     if (run)  /* (the new item is no value yet) */
       vblock(V, no)->snap = vsnap(V, pc, &V->st);
     c = vaddk(V, c, -1);
-    if (run) seen->count = c; else ra[a] = c;
+    if (run) vlaststep(V, seen)->count = c; else ra[a] = c;
     ra[a + (run ? 3 : 2)] = vintarith(V, VO_ADD, iv, step);
     if (R->why) return -1;
   }
@@ -931,15 +946,15 @@ static int vnextturn (VC *V, int pc, int a, int first) {
     }
     ra[a] = vconstfn(V, RD(a));
     vccall(V, a + 6);
-    if (!whole) { seen->world = V->st.v[VK_KEYS]; seen->nodes = hash ? VNODES(t) : 0; }
+    if (!whole) vnodesat(V, seen, hash ? VNODES(t) : 0);
   }
   else if (whole) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next))) {
       R->why = "v:iterator"; return -1;
     }
   }
-  else if (hash && seen->world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
-    WORLD(VO_IS, TY_INT, VNODES(t), seen->nodes, 0);
+  else if (hash && seen->at.world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
+    WORLD(VO_IS, TY_INT, VNODES(t), seen->at.nodes, 0);
   q = whole ? vways(V, RDANY(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
   if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT)) {
     R->why = "v:pairs"; return -1;
@@ -1033,7 +1048,7 @@ static int vinpairs (VC *V, int a) {
   if (VHASHED(t)) ra[a + 2] = WORLD(VO_NODE, TY_POS, t, 0, a + 3);
   else if (VI(RD(a + 3))->ty == TY_INT)  /* (the key 0 is not before the first one) */
     PURE(VO_IS, TY_INT, RD(a + 3), vconstint(V, 0), 1);
-  VF->seen[0].world = V->st.v[VK_KEYS]; VF->seen[0].nodes = VNODES(t);
+  vnodesat(V, &VF->seen[0], VNODES(t));
   return V->R->why == NULL;
 }
 

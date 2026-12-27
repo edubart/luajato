@@ -525,15 +525,20 @@ enum {
   PEEL_CALL  /* the first call of a generic loop, before its first turn */
 };
 
-/* what 'vbuild' found out about the loop from a pc */
-typedef struct VSeen {
-  unsigned char *want; /* [slot]: what else than its type at the start it has to hold
-                          ('vjoin'); NULL: nothing */
-  VR count, ver, tver;  /* over 'ipairs': its count, all tags and those of the type of
-                           its items then */
+/* what the last step of a generic loop left.  (It names values: so 'vcut' puts it back) */
+typedef struct VStep {
+  VR count, ver, tver; /* over 'ipairs': its count, all tags and those of the type of
+                          its items then */
   VR world, nodes;     /* over 'next': the version of VK_KEYS at its last step, and
                           where the nodes of the table are */
-  unsigned char run;
+} VStep;
+
+/* what 'vbuild' found out about the loop from a pc */
+typedef struct VSeen {
+  VStep at;
+  unsigned char *want; /* [slot]: what else than its type at the start it has to hold
+                          ('vjoin'); NULL: nothing */
+  unsigned char run;   /* over 'ipairs': the type of its items */
   unsigned char each;  /* over 'ipairs': 1: the items have any type ('veach') */
   unsigned char peel;  /* PEEL_* */
 } VSeen;
