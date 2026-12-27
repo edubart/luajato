@@ -1,6 +1,6 @@
 # Paired regression experiments
 
-Use this track when both QLua executables are available. The design tests one candidate against a baseline on the same machine. Each observation compares two fresh processes running **the same checked work**, back to back on one CPU. Randomizing their order helps expose systematic first-run effects. The analysis keeps pairs intact and controls the error budget across all selected workloads.
+Use this track when both LuaJato executables are available. The design tests one candidate against a baseline on the same machine. Each observation compares two fresh processes running **the same checked work**, back to back on one CPU. Randomizing their order helps expose systematic first-run effects. The analysis keeps pairs intact and controls the error budget across all selected workloads.
 
 ## Run an experiment
 

@@ -8,7 +8,7 @@ The selection combines packages with substantial [LuaRocks usage](https://luaroc
 
 ### Libraries and compilers used directly
 
-The revision column identifies the input snapshot. Some sources came through the QLua regression suite at `837f5c48`, with test harnesses and most documentation removed. Penlight is a subset. The markdown port accepts Lua 5.5 loop variables, middleclass omits `__ipairs`, and Fennel is its compiled Lua distribution. No external native LPeg or JSON module is used.
+The revision column identifies the input snapshot. Some sources came through the LuaJato regression suite at `837f5c48`, with test harnesses and most documentation removed. Penlight is a subset. The markdown port accepts Lua 5.5 loop variables, middleclass omits `__ipairs`, and Fennel is its compiled Lua distribution. No external native LPeg or JSON module is used.
 
 | Project | Revision | Use in this suite | License |
 |:--|:--|:--|:--|
@@ -81,9 +81,9 @@ These are in-process workloads on local, deterministic inputs. They use our vali
 | [pyperformance](https://pyperformance.readthedocs.io/benchmarks.html) | [Deep copy, floating-point points, chaos game, telco, logging and decision graph](cases/classic/dynamic/scripting.lua) | Lua adaptations use shared graph references, point objects, a triangular gasket, fixed-point billing, filtered sinks and expected-cost minimization. |
 | [Historical Computer Language Shootout](https://dada.perl.it/shootout/) | [Reverse file, spelling, word counts, hexadecimal keys, hash merging, moments, method calls, object instantiation and exceptions](cases/classic/historical/shootout.lua) | Original implementations with in-memory text and deterministic records. |
 
-### Earlier QLua programs
+### Earlier LuaJato programs
 
-The following programs were adapted from QLua `837f5c48`. The **programs**, **more**, **apps**, **judge** and **exam** sets use the small workload size carried in each header. The **loops** cases were separated into named files with outer work counts divided by 20 to keep feedback fast. The signature example shares one lua-bint module with the other big-integer cases. No earlier benchmark directory is needed.
+The following programs were adapted from LuaJato `837f5c48`. The **programs**, **more**, **apps**, **judge** and **exam** sets use the small workload size carried in each header. The **loops** cases were separated into named files with outer work counts divided by 20 to keep feedback fast. The signature example shares one lua-bint module with the other big-integer cases. No earlier benchmark directory is needed.
 
 - **programs** (32) — array3d, bigint, binarytrees, calendar, coroutines, customer_segments, fannkuch, fft, fib, fish_school, funcs, havlak, json, knucleotide, lu, mandelbrot, matmul, matrixlib, minivm, motor_tuning, nbody, peak_fit, photo_filter, raytrace, richards, sha256, sieve, sor, sort, sparse, spectralnorm, strings.
 - **more** (30) — adaptive_quadrature, adpcm_codec, dancing_links, delaunay, frame_checksums, jacobi_eigen, jpeg_blocks, kd_tree, lehmer_codes, lru_sessions, markdown_html, max_flow, ordered_map, pitch_detect, queue_simulation, ray_spheres, record_queries, regex_automata, sandpile, scheme_closures, sensor_stats, simplex_lp, spreadsheet, sudoku_propagate, symbolic_derivatives, time_warping, trie_spelling, tsp_annealing, uart_decoder, widget_layout.

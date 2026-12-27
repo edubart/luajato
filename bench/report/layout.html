@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>QLua · Runtime performance report</title>
+<title>LuaJato · Runtime performance report</title>
 <style>@@CSS@@</style>
 </head>
 <body>
 <header><div class="wrap">
-<div class="brand"><span class="mark" aria-hidden="true">Q</span> QLua <span class="slash">/</span> bench</div>
+<div class="brand"><span class="mark" aria-hidden="true">L</span> LuaJato <span class="slash">/</span> bench</div>
 <nav><a href="#results">Overview</a><a href="#categories">Categories</a><a href="#jit">JIT behavior</a>@@HWNAV@@<a href="#cases">Workloads</a><a href="#method">Method</a></nav>
 </div></header>
 <main class="wrap">
@@ -22,7 +22,7 @@
 <section id="categories">
 <div class="section-head"><div><p class="eyebrow">01 &nbsp; / &nbsp; Performance profile</p><h2>How the engines compare</h2></div>
 <div class="seg enhanced" id="group-toggle"><button aria-pressed="true">Categories</button><button aria-pressed="false">Areas</button></div></div>
-<p>Ratios above 1× favor QLua. Each cell shows the geometric mean and wins over eligible cases. Select a group to inspect its workloads.</p>
+<p>Ratios above 1× favor LuaJato. Each cell shows the geometric mean and wins over eligible cases. Select a group to inspect its workloads.</p>
 <div class="panel scroll groups" id="categories-table"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@CATS@@</tbody></table></div>
 <div class="panel scroll groups" id="areas-table"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@AREAROWS@@</tbody></table></div>
 <p class="note scale">Bars extend left for a slowdown and right for a speedup. The midpoint is 1×. Each doubling takes the same space, up to 16× in either direction.</p>
@@ -38,7 +38,7 @@
 <h2>From first call to sustained execution</h2>
 <div class="insights">@@HIGHLIGHTS@@</div>
 <div class="enhanced trend-panel">
-<h3>How QLua changed during the run</h3>
+<h3>How LuaJato changed during the run</h3>
 <div class="trends">@@TRENDS@@</div>
 <p class="note">Select a group to filter the explorer. Warming and degrading require a change of more than 10% in CPU time between the early batch and the final three in a majority of processes. Among the others, a variable tail means the final three batches span more than 15% in a majority of processes. A small shift alone cannot establish steady state.</p>
 </div>
@@ -78,22 +78,22 @@
 <div class="mode" id="mode" hidden><div class="seg"><button aria-pressed="true">Times</button><button aria-pressed="false">Compiler</button></div><button class="outline" id="export-trace">Diagnostics TSV ↓</button></div>
 <div class="scroll" id="explorer"><table id="workloads"><thead><tr>@@COLUMNS@@</tr></thead><tbody>@@ROWS@@</tbody></table></div>
 </div>
-<p class="note">MAD shows the median absolute deviation as a percentage of QLua’s median. The distribution counts ratios below 0.98×, from 0.98× through 1.02× and above 1.02×. These thresholds are descriptive. Small differences can reflect noise.</p>
-<p class="note" id="trace-help" hidden>Compiler columns show a separate QLua replay. Entries per call divides total Tier 2 entries by scheduled workload calls. Deoptimization rates are per 1,000 entries. Code size is cumulative output, including recompilations. RSS is peak process memory. Open a row for counters, definitions and a rerun command.</p>
+<p class="note">MAD shows the median absolute deviation as a percentage of LuaJato’s median. The distribution counts ratios below 0.98×, from 0.98× through 1.02× and above 1.02×. These thresholds are descriptive. Small differences can reflect noise.</p>
+<p class="note" id="trace-help" hidden>Compiler columns show a separate LuaJato replay. Entries per call divides total Tier 2 entries by scheduled workload calls. Deoptimization rates are per 1,000 entries. Code size is cumulative output, including recompilations. RSS is peak process memory. Open a row for counters, definitions and a rerun command.</p>
 </section>
 <section id="method">
 <p class="eyebrow">04 &nbsp; / &nbsp; Reproducibility</p><h2>How to read this run</h2>
 <div class="method">
 <div><h3>Isolation and timing</h3><p>Each eligible engine runs in @@ROUNDS@@ fresh processes per case. Engine order rotates. First-call CPU time starts after loading the case file and top-level fixtures. Modules required inside the call count. Adaptive runs calibrate each engine with a doubling sequence. Fixed-call runs skip calibration.</p></div>
-<div><h3>What the score measures</h3><p>Each process measures @@WINDOW@@ consecutive batches. Early uses the first one. Late uses the median of the final three, then the median across processes. For legacy single-batch data both use the sole batch. Divide the comparison engine’s median by QLua’s. Group scores are geometric means over positive matched ratios.</p></div>
+<div><h3>What the score measures</h3><p>Each process measures @@WINDOW@@ consecutive batches. Early uses the first one. Late uses the median of the final three, then the median across processes. For legacy single-batch data both use the sole batch. Divide the comparison engine’s median by LuaJato’s. Group scores are geometric means over positive matched ratios.</p></div>
 <div><h3>Correctness and coverage</h3><p>Each call checks a frozen scalar answer or the workload’s assertions. Selected cases also verify full results after timing. Errors, timeouts and unexpected output fail the run. A win counts any strict median advantage. Cases share techniques and libraries. Some require Lua 5.5 or a particular LuaJIT extension.</p></div>
 <div><h3>Splits</h3><p>This run covers @@TRAIN@@ training, @@HOLDOUT@@ development holdout and @@EVALUATION@@ evaluation cases. Both reserved groups are public. They show whether a gain carries over but cannot provide blind validation.</p></div>
-<div><h3>Compiler diagnostics</h3><p>When included, the diagnostic pass replays QLua’s first-round call counts. Its tier logs and peak RSS come from a separate process. @@COSTCLOCK@@ Counters include setup, calibration and harness work. Their totals depend on the number of invocations. High deoptimization counts can reflect normal control flow.</p></div>
+<div><h3>Compiler diagnostics</h3><p>When included, the diagnostic pass replays LuaJato’s first-round call counts. Its tier logs and peak RSS come from a separate process. @@COSTCLOCK@@ Counters include setup, calibration and harness work. Their totals depend on the number of invocations. High deoptimization counts can reflect normal control flow.</p></div>
 <div><h3>Scope</h3><p>CPU time uses <code>os.clock()</code> on a single host, including scalar checks and garbage collection during execution. It excludes process launch and initial source loading. First-call results are sensitive to timer resolution. Differences in compiler flags, hardware and input mix can change the ranking.</p></div>
 </div>
 <h3>Run metadata and binary fingerprints</h3><pre>@@META@@</pre>
 </section>
-<footer>QLua &nbsp; / &nbsp; bench <a href="#results">Back to top ↑</a></footer>
+<footer>LuaJato &nbsp; / &nbsp; bench <a href="#results">Back to top ↑</a></footer>
 </main>
 <dialog id="inspect"><div class="section-head"><h3 id="detail-title">Rounds</h3><button class="outline" id="close">Close ×</button></div><div id="detail"></div></dialog>
 <script id="raw" type="text/plain">@@RAW@@</script>

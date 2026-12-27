@@ -1,4 +1,4 @@
-# For each tag: QLua for Linux, Windows and macOS, tested, as a release on GitHub.
+# For each tag: LuaJato for Linux, Windows and macOS, tested, as a release on GitHub.
 # A tag with a '-' (v1.0-beta, v1.0-rc1) makes a prerelease.
 name: release
 
@@ -34,8 +34,8 @@ jobs:
         with:
           name: ${{ matrix.target }}
           path: |
-            qlua-*.tar.gz
-            qlua-*.zip
+            luajato-*.tar.gz
+            luajato-*.zip
           if-no-files-found: error
 
   release:
@@ -51,10 +51,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum qlua-* > SHA256SUMS
+          sha256sum luajato-* > SHA256SUMS
           [[ $GITHUB_REF_NAME != *-* ]] || pre=--prerelease
           # (it is there when the workflow runs again)
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "QLua $GITHUB_REF_NAME" ${pre:-} \
-              --notes 'Unpack one and run `./qlua program.lua`. Linux needs glibc 2.31 or newer. macOS needs version 26 on Apple silicon; a file downloaded with a browser needs `xattr -dr com.apple.quarantine FOLDER` first, as it is not notarized.'
-          gh release upload "$GITHUB_REF_NAME" qlua-* SHA256SUMS --clobber
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "LuaJato $GITHUB_REF_NAME" ${pre:-} \
+              --notes 'Unpack one and run `./luajato program.lua`. Linux needs glibc 2.31 or newer. macOS needs version 26 on Apple silicon; a file downloaded with a browser needs `xattr -dr com.apple.quarantine FOLDER` first, as it is not notarized.'
+          gh release upload "$GITHUB_REF_NAME" luajato-* SHA256SUMS --clobber

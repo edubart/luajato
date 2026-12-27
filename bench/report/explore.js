@@ -5,14 +5,14 @@
     trace = $("trace").textContent,
     study = $("thresholds").textContent;
   const titles = {
-    qlua: "QLua",
+    luajato: "LuaJato",
     stock: "Lua 5.5",
     luajit: "LuaJIT",
     tier1: "Tier 1",
     off: "Interpreter",
   };
   const palette = {
-    qlua: "#00765c",
+    luajato: "#00765c",
     stock: "#b65626",
     luajit: "#1d5db0",
     tier1: "#bb3c77",
@@ -182,7 +182,7 @@
     labels,
     columns;
   function value(c, e, m = metric.value) {
-    const q = c.engines.qlua[m].t,
+    const q = c.engines.luajato[m].t,
       b = c.engines[e]?.[m].t;
     if (!q || !b) return null;
     return b / q;
@@ -226,7 +226,7 @@
     );
     for (const row of rows) {
       const c = cases.get(row.dataset.id);
-      const q = c.engines.qlua[metric.value];
+      const q = c.engines.luajato[metric.value];
       while (row.cells.length > 1) row.deleteCell(-1);
       const add = (text) => (row.insertCell().textContent = text);
       if (compiler) {
@@ -277,7 +277,7 @@
       case "stock":
         return (value(c, view.value) ?? 1) < 1;
       case "noise":
-        return c.engines.qlua[metric.value].mad > 5;
+        return c.engines.luajato[metric.value].mad > 5;
       case "warming":
       case "degrading":
       case "variable":
@@ -441,7 +441,7 @@
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  $("export").onclick = () => download(raw, "qlua-bench.tsv");
+  $("export").onclick = () => download(raw, "luajato-bench.tsv");
   $("export-study").onclick = () => download(study, "fixed-calls.tsv");
   $("export-trace").onclick = () => download(trace, "diagnostics.tsv");
   if ($("counter-raw"))
@@ -527,7 +527,7 @@
         '"><polyline fill="none" stroke="' +
         palette[e] +
         '" stroke-width="' +
-        (e === "qlua" ? 3.7 : 2.1) +
+        (e === "luajato" ? 3.7 : 2.1) +
         '" points="' +
         points.map((v, i) => x(i) + "," + y(v)).join(" ") +
         '"/>';
@@ -595,7 +595,7 @@
       const n = script.dataset.threshold;
       const key = "threshold_" + n;
       const data = parse(script.textContent);
-      for (const [id, c] of fixed) c.engines[key] = data.get(id).engines.qlua;
+      for (const [id, c] of fixed) c.engines[key] = data.get(id).engines.luajato;
       titles[key] = "Threshold " + n;
       palette[key] = colors[variants.length % colors.length];
       variants.push(key);
@@ -613,9 +613,9 @@
     $("study").hidden = false;
     function showStudy() {
       const c = fixed.get(select.value);
-      const d = c.engines.qlua;
+      const d = c.engines.luajato;
       const sweep = $("comparison").value === "thresholds";
-      const order = sweep ? ["qlua", ...variants] : engines;
+      const order = sweep ? ["luajato", ...variants] : engines;
       $("sweep-info").hidden = !sweep;
       const xs = d.timeline.map((_, i) => (i + 1) * d.counts[0]);
       plot(
@@ -632,7 +632,7 @@
           early = a.timeline[0],
           late = a.warm.t;
         const row = [
-          sweep && e === "qlua" ? "QLua defaults" : titles[e],
+          sweep && e === "luajato" ? "LuaJato defaults" : titles[e],
           fmt(early),
           fmt(late),
           ratio(early / late),
@@ -652,7 +652,7 @@
           "Block 1 µs",
           "Last three µs",
           "Speed change",
-          sweep ? "Default vs setting" : "QLua vs engine",
+          sweep ? "Default vs setting" : "LuaJato vs engine",
           ...(sweep ? ["First 2× pair starts at"] : []),
         ],
         data,
@@ -667,7 +667,7 @@
   function inspect(c) {
     $("detail-title").textContent = c.id;
     const active = engines.filter((e) => c.engines[e]);
-    const d = c.engines.qlua,
+    const d = c.engines.luajato,
       steps = d.timeline.length;
     const config = raw.match(/^# rounds=(\d+) ms=(\d+) seed=(\d+)/m);
     const protocol = raw.match(
@@ -734,7 +734,7 @@
     if (window.hardwareDetail) html += window.hardwareDetail(c.id);
     if (c.compiler) {
       const a = c.compiler;
-      html += '<h3>Separate QLua replay</h3><div class="counters">';
+      html += '<h3>Separate LuaJato replay</h3><div class="counters">';
       for (let i = 1; i < a.length; ++i)
         html += "<div><small>" + compilerLabels[i] + "</small><b></b></div>";
       html +=

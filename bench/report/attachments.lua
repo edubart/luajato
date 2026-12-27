@@ -71,7 +71,7 @@ return function(run, input, loadResults, dir)
         end
         local id = t[1]
         assert(#t == 19 and run.rows[id] and not seen[id], "invalid diagnostic row")
-        local spec = run.rows[id].data.qlua.schedule
+        local spec = run.rows[id].data.luajato.schedule
         assert(
           tonumber(t[2]) == 1 + spec.warmup + spec.n * run.batches,
           "diagnostic call count mismatch"
@@ -91,7 +91,7 @@ return function(run, input, loadResults, dir)
       count == tonumber(trace:match("\n# rounds=1 [^\n]* cases=(%d+)\n")),
       "unexpected diagnostic coverage"
     )
-    for _, key in ipairs({ "suite", "qlua", "protocol=" }) do
+    for _, key in ipairs({ "suite", "luajato", "protocol=" }) do
       local pattern = "\n# " .. key .. "([^\n]+)\n"
       local source = run.raw:match(pattern)
       assert(source and trace:match(pattern) == source, "diagnostic metadata mismatch for " .. key)
@@ -140,11 +140,11 @@ return function(run, input, loadResults, dir)
           and variant.batches == other.batches
           and variant.rounds == other.rounds
           and #variant.ids == #other.ids
-          and next(variant.engines) == "qlua"
-          and next(variant.engines, "qlua") == nil,
+          and next(variant.engines) == "luajato"
+          and next(variant.engines, "luajato") == nil,
         "incompatible threshold sweep"
       )
-      for _, key in ipairs({ "qlua", "driver" }) do
+      for _, key in ipairs({ "luajato", "driver" }) do
         local pattern = "\n# " .. key .. " ([^\n]+)"
         local value = other.raw:match(pattern)
         assert(

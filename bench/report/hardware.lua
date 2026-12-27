@@ -32,14 +32,14 @@ return function(m, names, grouped, geomean, ratio)
     end
     for _, id in ipairs(m.ids) do
       local row = m.rows[id]
-      local a, q = row.engines[e], row.engines.qlua
+      local a, q = row.engines[e], row.engines.luajato
       if a then
         local s = { id, e, row.calls, row.cpu, row.pmu or "-" }
         for _, k in ipairs(m.keys) do
           s[#s + 1] = a.stats[k] or "-"
         end
         lines[#lines + 1] = table.concat(s, "\t")
-        if e ~= "qlua" and q then
+        if e ~= "luajato" and q then
           for _, k in ipairs(keys) do
             local x, y = a.stats[k], q.stats[k]
             if x and y and x > 0 and y > 0 then
@@ -65,10 +65,10 @@ return function(m, names, grouped, geomean, ratio)
   end
   if #summary > 0 then
     html = html
-      .. [[<div class="panel scroll mini"><table><thead><tr><th>Peer ÷ QLua</th><th>CPU time</th><th>Cycles</th><th>Instructions</th><th>Peak RSS</th><th>Cache misses</th><th>Branch misses</th></tr></thead><tbody>]]
+      .. [[<div class="panel scroll mini"><table><thead><tr><th>Peer ÷ LuaJato</th><th>CPU time</th><th>Cycles</th><th>Instructions</th><th>Peak RSS</th><th>Cache misses</th><th>Branch misses</th></tr></thead><tbody>]]
       .. table.concat(summary)
       .. [[</tbody></table></div>
-<p class="note">Above 1× means QLua used less. Each cell gives the geometric mean of positive matched ratios and the number of pairs. Zero counts remain visible below.</p>]]
+<p class="note">Above 1× means LuaJato used less. Each cell gives the geometric mean of positive matched ratios and the number of pairs. Zero counts remain visible below.</p>]]
   end
   html = html
     .. [[<div class="enhanced panel hw-panel">

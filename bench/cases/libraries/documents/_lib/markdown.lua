@@ -687,7 +687,7 @@ end
 local function unescape_special_chars(t)
    local tin = t
    for k,v in pairs(escape_table) do
-      t = t:gsub(v, (k:gsub("%%", "%%%%")))  -- qlua: was an assignment to k
+      t = t:gsub(v, (k:gsub("%%", "%%%%")))  -- luajato: was an assignment to k
    end
    if t ~= tin then t = unescape_special_chars(t) end
    return t
@@ -982,6 +982,6 @@ local function markdown(text)
    return text
 end
 
--- qlua: the command line is left out
+-- luajato: the command line is left out
 
 return markdown

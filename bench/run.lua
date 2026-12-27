@@ -4,8 +4,8 @@ run.sh metrics --baseline TIME.tsv --output NEW.tsv [options] (see metrics --hel
 run.sh list|check|time|probe|diagnose [options]
   --match PATTERN    Lua pattern on category/area/name (repeat for a union)
   --split SET        train, holdout, evaluation or all
-  --engines NAMES    comma-separated qlua,stock,luajit,off,tier1
-  --qlua PATH        QLua for qlua, off and tier1 (default qlua)
+  --engines NAMES    comma-separated luajato,stock,luajit,off,tier1
+  --luajato PATH     LuaJato for luajato, off and tier1 (default luajato)
   --stock PATH       stock interpreter (default .build/lua-stock or lua5.5)
   --luajit PATH      LuaJIT (default luajit)
   --jobs N           concurrent cases (time defaults to 1, otherwise 6)
@@ -17,10 +17,10 @@ run.sh list|check|time|probe|diagnose [options]
   --repeat N         checks per process in check (2)
   --input PROFILE    fixed, sorted, reverse, runs or shuffle (last four select sorts)
   --data N           data seed for shuffle/runs (default 1729)
-  --threshold N      override QLua JIT thresholds (including 0)
+  --threshold N      override LuaJato JIT thresholds (including 0)
   --notes FILE       add plain-text build notes to time run metadata
-  --replay TSV       diagnose uses round one's QLua invocation counts from this time run
-  --stats PATH       optional QLua -DLUAJ_STATS executable for diagnose compiler costs
+  --replay TSV       diagnose uses round one's LuaJato invocation counts from this time run
+  --stats PATH       optional LuaJato -DLUAJ_STATS executable for diagnose compiler costs
   --seed N           seed for case order (42)
   --timeout N        seconds per child (60)
   --output FILE      time results (default last.tsv in suite directory)
@@ -47,8 +47,8 @@ local opts = {
   replay = "",
   match = "",
   split = "all",
-  engines = mode == "diagnose" and "qlua" or "qlua,stock,luajit",
-  qlua = "",
+  engines = mode == "diagnose" and "luajato" or "luajato,stock,luajit",
+  luajato = "",
   stock = "",
   luajit = "",
   jobs = 0,
@@ -88,7 +88,7 @@ assert(
   "diagnose requires --replay, reserved for that mode"
 )
 assert(mode == "diagnose" or opts.stats == "", "--stats is for diagnose")
-assert(mode ~= "diagnose" or opts.engines == "qlua", "diagnose uses only qlua")
+assert(mode ~= "diagnose" or opts.engines == "luajato", "diagnose uses only luajato")
 assert(
   ({ fixed = true, sorted = true, reverse = true, runs = true, shuffle = true })[opts.input],
   "bad input profile"
@@ -191,14 +191,14 @@ if mode == "list" then
 end
 local stock = io.open(".build/lua-stock")
 local bin = {
-  qlua = path(opts.qlua, "qlua"),
+  luajato = path(opts.luajato, "luajato"),
   stock = path(opts.stock, stock and ".build/lua-stock" or "lua5.5"),
   luajit = path(opts.luajit, "luajit"),
 }
 if stock then
   stock:close()
 end
-bin.off, bin.tier1 = bin.qlua, bin.qlua
+bin.off, bin.tier1 = bin.luajato, bin.luajato
 local engines = list(mode == "probe" and "stock" or opts.engines)
 assert(#engines > 0, "select at least one engine")
 local meta, hash = {}, {}
@@ -208,14 +208,14 @@ for _, e in ipairs(engines) do
   local ver = command('env -i PATH="$PATH" ' .. exe .. " -v")
   assert(ver:match(e == "luajit" and "^LuaJIT 2%." or "^Lua 5%.5"), "unexpected version: " .. ver)
   if e ~= "luajit" then
-    -- Both QLua and PUC Lua print Lua 5.5 in their banners.
+    -- Both LuaJato and PUC Lua print Lua 5.5 in their banners.
     local probe = command('env -i PATH="$PATH" LUA_JIT_STATS=1 ' .. exe .. " -e ''")
     if e == "stock" then
       assert(probe == "", "expected stock Lua, got JIT or diagnostic output")
     else
       assert(
         probe:match("^%[jit%] tier2: candidates") and not probe:find("[jit] cost:", 1, true),
-        "expected a QLua release build with JIT enabled for " .. e
+        "expected a LuaJato release build with JIT enabled for " .. e
       )
     end
   end
@@ -226,11 +226,11 @@ end
 assert(
   not hash.stock
     or (
-      hash.stock ~= hash.qlua
+      hash.stock ~= hash.luajato
       and hash.stock ~= hash.off
       and hash.stock ~= hash.tier1
     ),
-  "identical stock and QLua binaries"
+  "identical stock and LuaJato binaries"
 )
 if hash.luajit then
   local syntax = command(
@@ -250,7 +250,7 @@ if hash.luajit then
   meta[#meta + 1] = "LuaJIT bit operator syntax " .. syntax
 end
 if replay then
-  assert(replay.raw:find("# " .. meta[1] .. "\n", 1, true), "different QLua executable")
+  assert(replay.raw:find("# " .. meta[1] .. "\n", 1, true), "different LuaJato executable")
 end
 local diagnostics = dofile("runner/diagnostics.lua")
 if opts.threshold ~= "" then
@@ -340,7 +340,7 @@ end
 local passed, failed, skipped = 0, 0, 0
 local answers = {}
 local function measure(c, e, cpu, r)
-  local spec = replay and replay.rows[c.id].data.qlua.schedule
+  local spec = replay and replay.rows[c.id].data.luajato.schedule
   local function execute(kind)
     local env = e == "off" and "LUA_JIT=0"
       or e == "tier1" and "LUA_JIT_TIER=1"

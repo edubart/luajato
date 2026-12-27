@@ -80,5 +80,5 @@ say "For the report:"
 say "- the JIT causes it, tier $tier, compilation $bad$sure"
 sed -n 's/^\[jit\] last: /- /p' "$W/baderr" | tail -n 1
 say "- right with LUA_JIT_TIER=$tier LUA_JIT_COUNT=$good, wrong with $bad: ${LUA_JIT_THRESHOLD:+LUA_JIT_THRESHOLD=$LUA_JIT_THRESHOLD }${CMD[*]}"
-say "- QLua $(git -C "$(dirname "$0")" log -1 --format=%h 2>/dev/null || echo '(which commit?)'), $(uname -sm)"
+say "- LuaJato $(git -C "$(dirname "$0")" log -1 --format=%h 2>/dev/null || echo '(which commit?)'), $(uname -sm)"
 exit 1

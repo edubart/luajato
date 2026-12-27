@@ -1120,7 +1120,7 @@ do -- trimming takes linear time, even with a long run of zeros below the highes
   local bint = require 'bint'(1 << 18, 8)
   local x = bint.mininteger()
   local s = bint.tole(x, true)
-  -- qlua: the check of the time is left out
+  -- luajato: the check of the time is left out
   assert(#s == (1 << 18) // 8 and bint.fromle(s) == x)
 end
 

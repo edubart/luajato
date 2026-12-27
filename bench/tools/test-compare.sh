@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 # toward the per-process warm median. Case b is noisy in one candidate run.
 fixture() {
   "$lua" - "$@" <<'LUA'
-local run,n,metric=arg[1],tonumber(arg[2]),arg[3] or "qlua"
+local run,n,metric=arg[1],tonumber(arg[2]),arg[3] or "luajato"
 local rows=run=="subset" and 1 or 3
 print("# 2026-12-26T16:00:00Z Linux x86_64 fixture")
 print(("# rounds=%d ms=5 seed=42 jobs=1 cpus=2 engines=%s cases=%d"):format(n,metric,rows))
@@ -147,11 +147,11 @@ done
 # Legacy batch seconds are divided by each process's own iteration count.
 cat >"$tmp/legacy" <<'DATA'
 # 2026-12-26T16:00:00Z Linux x86_64 fixture
-# rounds=2 ms=5 seed=42 jobs=1 cpus=2 engines=qlua cases=1
+# rounds=2 ms=5 seed=42 jobs=1 cpus=2 engines=luajato cases=1
 # suite 0123abcdef
 case	split	compat	cpu	engine	round	first_s	iterations	batch_s
-test/group/a	train	all	2	qlua	1	0.001	2	0.002
-test/group/a	train	all	2	qlua	2	0.003	1	0.003
+test/group/a	train	all	2	luajato	1	0.001	2	0.002
+test/group/a	train	all	2	luajato	2	0.003	1	0.003
 # passed=1 failed=0 skipped=0
 DATA
 sed 's/0.002$/0.004/' "$tmp/legacy" >"$tmp/legacy2"

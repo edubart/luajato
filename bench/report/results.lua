@@ -46,7 +46,7 @@ end
 local legacy = "case\tsplit\tcompat\tcpu\tengine\tround\tfirst_s\titerations\tbatch_s"
 local current =
   "case\tsplit\tcompat\tcpu\tengine\tround\tfirst_us\twarmup_calls\titerations\tbatches_us"
-local supported = { qlua = true, stock = true, luajit = true, off = true, tier1 = true }
+local supported = { luajato = true, stock = true, luajit = true, off = true, tier1 = true }
 return function(input, requiredEngine)
   local file <close> = assert(io.open(input))
   local raw = file:read("a")
@@ -145,7 +145,7 @@ return function(input, requiredEngine)
     end
   end
   assert(failed == "0" and #ids == total, "incomplete run or failures")
-  requiredEngine = requiredEngine or "qlua"
+  requiredEngine = requiredEngine or "luajato"
   assert(engines[requiredEngine], "report requires " .. requiredEngine)
   local tests, omitted = 0, 0
   table.sort(ids)

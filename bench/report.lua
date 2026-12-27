@@ -40,8 +40,8 @@ for _, id in ipairs(ids) do
   if row.split ~= "train" then
     add(sets, "reserved", id)
   end
-  if row.data.qlua.trend then
-    add(sets, row.data.qlua.trend, id)
+  if row.data.luajato.trend then
+    add(sets, row.data.luajato.trend, id)
   end
   add(sets, row.compat == "55" and "Lua 5.5 only" or "Portable", id)
   if id:match("^libraries/bint/") then
@@ -59,7 +59,7 @@ local function ratios(group, e, metric)
   for _, id in ipairs(group) do
     local data = rows[id].data
     if data[e] then
-      local x, y = data[e][metric], data.qlua[metric]
+      local x, y = data[e][metric], data.luajato[metric]
       if x > 0 and y > 0 then
         a[#a + 1] = x / y
         if x > y then
@@ -115,7 +115,7 @@ local function headline(e)
   local x, w, n = stat(ids, e)
   return ('<article class="score %s"><h3>%s</h3><b>%s</b><div class="meter"><i style="width:%.2f%%"></i></div><p>%s</p></article>'):format(
     e,
-    "QLua vs " .. names[e],
+    "LuaJato vs " .. names[e],
     ratio(x),
     100 * w / math.max(n, 1),
     n == 0 and "No eligible comparison" or ("%d wins in %d cases"):format(w, n)
@@ -191,12 +191,12 @@ for _, id in ipairs(ids) do
   local t = ('<tr data-id="%s" data-split="%s" data-trend="%s"><td><button class="inspect">%s</button><small>%s · %s</small></td>'):format(
     id,
     r.split,
-    r.data.qlua.trend or "",
+    r.data.luajato.trend or "",
     n,
     g,
     r.split
   )
-  t = t .. cell(r.data.qlua) .. ("<td>%.1f%%</td>"):format(r.data.qlua.mad * 100)
+  t = t .. cell(r.data.luajato) .. ("<td>%.1f%%</td>"):format(r.data.luajato.mad * 100)
   for _, e in ipairs(comparisons) do
     local d = r.data[e]
     local x = stat({ id }, e)
@@ -204,7 +204,7 @@ for _, id in ipairs(ids) do
   end
   body[#body + 1] = t .. "</tr>"
 end
-local columns = { "Case", "QLua µs", "MAD" }
+local columns = { "Case", "LuaJato µs", "MAD" }
 for _, e in ipairs(comparisons) do
   columns[#columns + 1] = names[e] .. " µs"
   columns[#columns + 1] = "vs " .. names[e]
@@ -311,7 +311,7 @@ local function ranking()
       block(part)
     )
   end
-  return '<h3>QLua vs LuaJIT by area</h3><p>Late-batch speedups for areas with at least four matched cases. The count beside each area shows its coverage.</p><div class="duo ranks">'
+  return '<h3>LuaJato vs LuaJIT by area</h3><p>Late-batch speedups for areas with at least four matched cases. The count beside each area shows its coverage.</p><div class="duo ranks">'
     .. block(blocks)
     .. "</div>"
 end
@@ -324,7 +324,7 @@ local function stability()
     return ""
   end
   local lines = {}
-  local labels = { "qlua", table.unpack(comparisons) }
+  local labels = { "luajato", table.unpack(comparisons) }
   for _, e in ipairs(labels) do
     local counts = { level = 0, warming = 0, degrading = 0, variable = 0 }
     local shifts, noise = {}, 0
@@ -339,7 +339,7 @@ local function stability()
       end
     end
     lines[#lines + 1] = ("<tr><td>%s</td><td>%d</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td></tr>"):format(
-      names[e] or "QLua",
+      names[e] or "LuaJato",
       #shifts,
       tag(geomean(shifts)),
       counts.warming,
@@ -358,7 +358,7 @@ end
 local function slowdowns()
   local candidates = {}
   for _, id in ipairs(sets.degrading or {}) do
-    if rows[id].data.qlua.drift > 1 then
+    if rows[id].data.luajato.drift > 1 then
       candidates[#candidates + 1] = id
     end
   end
@@ -366,7 +366,7 @@ local function slowdowns()
     return ""
   end
   table.sort(candidates, function(a, b)
-    local x, y = rows[a].data.qlua.drift, rows[b].data.qlua.drift
+    local x, y = rows[a].data.luajato.drift, rows[b].data.luajato.drift
     if x == y then
       return a < b
     end
@@ -382,7 +382,7 @@ local function slowdowns()
   end
   for i = 1, math.min(6, #candidates) do
     local id = candidates[i]
-    local q = rows[id].data.qlua
+    local q = rows[id].data.luajato
     local line = ('<tr><td><button class="inspect" data-open="%s">%s</button></td><td>%s</td><td>%s</td><td><strong class="down">%s</strong></td>'):format(
       id,
       id,
@@ -395,7 +395,7 @@ local function slowdowns()
     end
     lines[i] = line .. "</tr>"
   end
-  return [[<div class="summary"><h3>Largest QLua slowdowns within a process</h3>
+  return [[<div class="summary"><h3>Largest LuaJato slowdowns within a process</h3>
 <p class="note">Among cases flagged as degrading, a larger late / early time ratio means a larger slowdown. Peer comparisons use late speedups. Open a workload to inspect its timeline. Calibration can hide transitions that occur before the early batch.</p>
 <div class="panel scroll mini"><table><thead><tr>]] .. head .. "</tr></thead><tbody>" .. block(
     lines
@@ -405,7 +405,7 @@ local stamp, host = headers[1]:match("^(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d):%d%dZ (.
 local css, js = "", ""
 local hwNav, hardware, hwData = "", "", ""
 if metrics then
-  names.qlua = "QLua"
+  names.luajato = "LuaJato"
   hwNav = '<a href="#hardware">Hardware</a>'
   hardware, hwData = dofile(templateDir .. "hardware.lua")(metrics, names, grouped, geomean, ratio)
   js = js .. "\n" .. read(templateDir .. "hardware.js")

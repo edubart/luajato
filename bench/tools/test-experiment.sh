@@ -131,7 +131,7 @@ if (($# >= 1)); then
   path=/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list
   group=$cpu
   if [[ -r $path ]]; then read -r group <"$path"; fi
-  exec 8>>"/tmp/qlua-cores-$UID/core-$group"
+  exec 8>>"/tmp/luajato-cores-$UID/core-$group"
   flock -n 8
   CORES_WAIT=0 expect 75 check "$bin" runtime/iteration --cpu "$cpu"
   flock -n -s 8   # tests and counts share a core, a timing has it alone
@@ -145,7 +145,7 @@ if (($# == 2)); then
   build=$(cat "$tmp/stdout")
   [[ $build == "$tmp/private builds/"* && ! $build/lua.c -ef $2/lua.c ]]
   cmp "$bin" "$build/base"
-  archive="$tmp/private builds/qlua-bench-cache-$UID/build.tar"
+  archive="$tmp/private builds/luajato-bench-cache-$UID/build.tar"
   stamp=$(stat -c %y "$archive")
   TMPDIR="$tmp/private builds" expect 0 prepare "$2" --cache
   cached=$(cat "$tmp/stdout")

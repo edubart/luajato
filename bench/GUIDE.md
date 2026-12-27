@@ -1,6 +1,6 @@
 # Benchmark reference
 
-For a focused QLua change start with [experiment.sh](README.md). Use the lower-level commands here for cross-engine measurements and publication.
+For a focused LuaJato change start with [experiment.sh](README.md). Use the lower-level commands here for cross-engine measurements and publication.
 
 ## Getting started
 
@@ -19,32 +19,32 @@ The controller is `.build/lua-stock`, else `lua5.5` from the PATH. If there is n
 
 | Engine | Executable | Purpose |
 |:--|:--|:--|
-| `qlua` | `--qlua PATH` or `qlua` | QLua using both tiers |
-| `tier1` | Same QLua executable | Restrict to Tier 1 using `LUA_JIT_TIER=1` |
-| `off` | Same QLua executable | Interpreter using `LUA_JIT=0` |
+| `luajato` | `--luajato PATH` or `luajato` | LuaJato using both tiers |
+| `tier1` | Same LuaJato executable | Restrict to Tier 1 using `LUA_JIT_TIER=1` |
+| `off` | Same LuaJato executable | Interpreter using `LUA_JIT=0` |
 | `stock` | `--stock PATH`, local `.build/lua-stock`, then `lua5.5` | PUC Lua 5.5 |
 | `luajit` | `--luajit PATH` or `luajit` | LuaJIT with JIT enabled |
 
-The wrapper resolves explicit paths from the caller's directory. It checks engine identity and records executable hashes. QLua and stock share a version banner, so the driver probes for QLua's tier statistics. LuaJIT runs portable workloads and, when its syntax probe succeeds, compatible bitwise workloads. The runner skips cases marked for Lua 5.5 on LuaJIT. A failed portable case is an error, never an automatic compatibility skip.
+The wrapper resolves explicit paths from the caller's directory. It checks engine identity and records executable hashes. LuaJato and stock share a version banner, so the driver probes for LuaJato's tier statistics. LuaJIT runs portable workloads and, when its syntax probe succeeds, compatible bitwise workloads. The runner skips cases marked for Lua 5.5 on LuaJIT. A failed portable case is an error, never an automatic compatibility skip.
 
 ## Everyday workflows
 
-From the QLua repository root with the regular executable built at `./lua`, run the following commands. From a standalone copy substitute `./run.sh` and your own binary paths.
+From the LuaJato repository root with the regular executable built at `./lua`, run the following commands. From a standalone copy substitute `./run.sh` and your own binary paths.
 
 ```bash
-bench/run.sh check --qlua ./lua --engines qlua,tier1,off,stock,luajit
-bench/run.sh time --qlua ./lua --rounds 8 --ms 20 --output run.tsv
+bench/run.sh check --luajato ./lua --engines luajato,tier1,off,stock,luajit
+bench/run.sh time --luajato ./lua --rounds 8 --ms 20 --output run.tsv
 lua5.5 bench/report.lua run.tsv > run.html
 ```
 
-For concurrent runs always supply a unique `--output`. Timing defaults to `last.tsv` inside the suite. The generator always needs a completed run containing `qlua`. It rejects missing samples, duplicates, unexpected skips or failed cases. The default comparison uses `qlua,stock,luajit`. Use `--match` with a Lua pattern on the full ID, repeating it for a union. Escape literal hyphens with `%-`.
+For concurrent runs always supply a unique `--output`. Timing defaults to `last.tsv` inside the suite. The generator always needs a completed run containing `luajato`. It rejects missing samples, duplicates, unexpected skips or failed cases. The default comparison uses `luajato,stock,luajit`. Use `--match` with a Lua pattern on the full ID, repeating it for a union. Escape literal hyphens with `%-`.
 
 | Mode | What happens |
 |:--|:--|
 | `list` | Discover IDs, splits, compatibility and paths without loading workloads. |
 | `check` | Make two checked calls per process by default. Use `--repeat N` for state leaks. Selected cases verify full result payloads on the final call. |
 | `time` | Rotate engine order, record first-call time, calibrate and measure consecutive checked batches in each fresh process. |
-| `diagnose` | Replay the first round of a completed timing run in separate QLua processes and collect compiler statistics. |
+| `diagnose` | Replay the first round of a completed timing run in separate LuaJato processes and collect compiler statistics. |
 | `probe` | Print stock reference entries for review. The stored answers are never overwritten. |
 
 ### Investigate a performance change
@@ -52,19 +52,19 @@ For concurrent runs always supply a unique `--output`. Timing defaults to `last.
 The following short experiment times 1,601 calls in each process. These sorting cases also make one untimed call to check the full result. Every engine gets one first invocation and 16 equal blocks of 100 calls. Inspect the replay for compilation activity across the run. Adjust the call count to explore a different horizon.
 
 ```bash
-bench/run.sh time --qlua ./lua --engines qlua,tier1,luajit \
+bench/run.sh time --luajato ./lua --engines luajato,tier1,luajit \
   --match '/bubble$' --match '/selection$' --calls 100 --batches 16 \
   --rounds 5 --output fixed.tsv
-bench/run.sh diagnose --qlua ./lua --replay fixed.tsv --output trace.tsv
+bench/run.sh diagnose --luajato ./lua --replay fixed.tsv --output trace.tsv
 lua5.5 bench/report.lua fixed.tsv --diagnostics trace.tsv > fixed.html
 ```
 
 Use the threshold sweep to test whether changing compilation policy moves a timing transition. Check the Tier 1 control and compiler diagnostics before attributing a change to a particular optimization.
 
-From the suite directory, repeat the complete 12-case threshold experiment without running the full suite. The control uses QLua defaults, Tier 1 and LuaJIT. Each `--sweep` adds one QLua-only run with identical call counts, rounds, CPU assignments, driver and executable. Switching **Compare** to **Engines** shows the controls.
+From the suite directory, repeat the complete 12-case threshold experiment without running the full suite. The control uses LuaJato defaults, Tier 1 and LuaJIT. Each `--sweep` adds one LuaJato-only run with identical call counts, rounds, CPU assignments, driver and executable. Switching **Compare** to **Engines** shows the controls.
 
 ```bash
-QLUA=/path/to/qlua ./tools/study.sh .build/study
+LUAJATO=/path/to/luajato ./tools/study.sh .build/study
 lua5.5 report.lua .build/study/thresholds.tsv --thresholds .build/study/thresholds.tsv \
   --sweep .build/study/threshold-512.tsv --sweep .build/study/threshold-1400.tsv \
   > .build/study/REPORT.html
@@ -76,7 +76,7 @@ Eleven sorting and selection workloads support `--input sorted`, `reverse`, `run
 
 ```bash
 for profile in sorted reverse runs shuffle; do
-  bench/run.sh check --qlua ./lua --input "$profile" --data 71411
+  bench/run.sh check --luajato ./lua --input "$profile" --data 71411
 done
 ```
 
@@ -96,7 +96,7 @@ Use the same copy of the suite and the same timing options to measure both execu
 
 ```bash
 lua5.5 tools/compare.lua old.tsv new.tsv > changes.md
-lua5.5 tools/compare.lua old.tsv new.tsv --engine qlua --match '^runtime/' --metric first
+lua5.5 tools/compare.lua old.tsv new.tsv --engine luajato --match '^runtime/' --metric first
 lua5.5 tools/compare.lua old.tsv new.tsv --split holdout --budget 5 --gate > gate.md
 ```
 
@@ -117,13 +117,13 @@ Measurements and HTML stay local: `experiment.sh` writes to a new folder in `.bu
 [`experiment.sh full`](README.md) runs all cases. With the lower-level commands, from the suite directory:
 
 ```bash
-./run.sh time --engines qlua,stock,luajit,tier1,off --rounds 6 --batches 8 --ms 12 --cpus 0,2,4,6 --output all.tsv
+./run.sh time --engines luajato,stock,luajit,tier1,off --rounds 6 --batches 8 --ms 12 --cpus 0,2,4,6 --output all.tsv
 ./run.sh diagnose --replay all.tsv --output diagnostics.tsv
 ./run.sh metrics --baseline all.tsv --output metrics.tsv
 lua5.5 report.lua all.tsv --metrics metrics.tsv --diagnostics diagnostics.tsv > all.html
 ```
 
-Give the executables with `--qlua`, `--stock` and `--luajit`. For what compiling costs, add `--stats PATH` to `diagnose`: `make stats` in the repository's root builds that executable, `stats/lua` (`LUAJ_STATS`).
+Give the executables with `--luajato`, `--stock` and `--luajit`. For what compiling costs, add `--stats PATH` to `diagnose`: `make stats` in the repository's root builds that executable, `stats/lua` (`LUAJ_STATS`).
 
 Select CPU IDs appropriate to the machine or omit `--cpus` for serial timing. Each listed CPU gets a worker. Prefer one physical core per worker, a quiet host and stable power settings. `lua5.5 tools/host.lua 0,2,4,6 --strict` checks physical core sharing and governors, and never changes machine settings. A case stays on the same CPU across its engines and rounds. The unpinned default is one timing worker and six workers in other modes. `time --notes FILE` adds a plain-text file of build details.
 
@@ -133,8 +133,8 @@ For regression decisions, collect fresh baseline and candidate measurements with
 
 - Throughput uses process CPU time from `os.clock()`. The first call excludes startup, source loading and top-level setup. It includes lazy imports, checks and compilation triggered by the call. The default calibration doubles repetitions until a batch takes at least half the target CPU time, then estimates the repetition count. `--calls` skips calibration. All batches in a process use the same count.
 - Each row records one fresh process. `first_us` is the first invocation, `warmup_calls` counts calibration invocations, `iterations` is the calls per batch and `batches_us` lists total CPU microseconds for each batch. The early value divides the first batch time by iterations. The late value divides the median of the last three batches by iterations. Each engine's case time is the median over processes. Batch positions in a chart are medians across processes. A small shift does not establish steady state. See [Virtual Machine Warmup Blows Hot and Cold](https://arxiv.org/abs/1602.00602).
-- Speedup divides the comparison engine’s median by QLua’s median. Group scores use geometric means on positive matched ratios. Each case has equal weight unless the row says otherwise. Wins count strict median leads, even inside the neutral 2% band. Relative MAD measures dispersion across processes. Use independent [paired comparisons](paired/README.md) for regression decisions.
-- The workload fingerprint covers case sources, local dependencies, discovery, worker and frozen answers. Timing headers include executable and driver hashes. Diagnostics bind to the timing file's digest. They replay the first QLua round, including the first call and calibration. The verbose release run contributes Tier 2 counters, emitted bytes, logged reasons and RSS. The separate stats executable measures process CPU time spent compiling each tier and records cumulative output. Rebuild the stats executable if it lacks the process CPU clock marker. Versions beyond the first count as recompilations. Neither build's diagnostic time enters throughput scores.
+- Speedup divides the comparison engine’s median by LuaJato’s median. Group scores use geometric means on positive matched ratios. Each case has equal weight unless the row says otherwise. Wins count strict median leads, even inside the neutral 2% band. Relative MAD measures dispersion across processes. Use independent [paired comparisons](paired/README.md) for regression decisions.
+- The workload fingerprint covers case sources, local dependencies, discovery, worker and frozen answers. Timing headers include executable and driver hashes. Diagnostics bind to the timing file's digest. They replay the first LuaJato round, including the first call and calibration. The verbose release run contributes Tier 2 counters, emitted bytes, logged reasons and RSS. The separate stats executable measures process CPU time spent compiling each tier and records cumulative output. Rebuild the stats executable if it lacks the process CPU clock marker. Versions beyond the first count as recompilations. Neither build's diagnostic time enters throughput scores.
 - Record the CPU, build flags and allocators for each run. Differences in these settings can affect engine comparisons.
 
 ## Adding a workload

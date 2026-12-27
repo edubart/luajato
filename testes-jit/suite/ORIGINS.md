@@ -2,7 +2,7 @@
 
 All of it was taken on 2026-12-22 from the default branch at the commit given (Teal: the release).
 Each directory of `_vendor` has the licence of its author. "Stripped": documentation comments are
-removed (the compiled code is the same). Other changes are marked `qlua:` in the files. The tests of each library
+removed (the compiled code is the same). Other changes are marked `luajato:` in the files. The tests of each library
 that are here run in `libs/<name>.lua`.
 
 | directory | what | author | licence | commit | KB | changes |

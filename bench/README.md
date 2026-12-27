@@ -1,6 +1,6 @@
 # Benchmarks
 
-756 checked workloads for QLua, stock Lua 5.5 and LuaJIT, and the tools to compare two builds with them. If you are optimizing the JIT, start with [AGENTS.md](AGENTS.md).
+756 checked workloads for LuaJato, stock Lua 5.5 and LuaJIT, and the tools to compare two builds with them. If you are optimizing the JIT, start with [AGENTS.md](AGENTS.md).
 
 ```bash
 x=bench/experiment.sh
@@ -9,7 +9,7 @@ x=bench/experiment.sh
 "$x" count BASE ./lua runtime/iteration     # instructions of two builds
 "$x" compare BASE ./lua runtime/iteration   # time of two builds, with intervals
 "$x" full BASE ./lua                        # time of all cases
-"$x" full ./lua                             # QLua, stock Lua and LuaJIT, with an HTML report
+"$x" full ./lua                             # LuaJato, stock Lua and LuaJIT, with an HTML report
 bench/profile.sh ./lua runtime/iteration    # where the time goes
 ```
 

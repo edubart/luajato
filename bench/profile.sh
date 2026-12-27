@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bench/profile.sh BUILD TARGET... [--split S] [--calls N] [--label L] -- where
-# the time of a QLua build goes, for benchmark cases (as 'experiment.sh quick'):
+# the time of a LuaJato build goes, for benchmark cases (as 'experiment.sh quick'):
 #  1. perf record with LUA_JIT_DUMP over N checked calls of each case (default:
 #     enough for about a second); each sample is put in a category
 #     (tools/profile.lua): interpreter, tier-1 code by kind of opcode, tier-2

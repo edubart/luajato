@@ -1,4 +1,4 @@
-# Sourced by experiment.sh only for an explicit QLua source tree or private build.
+# Sourced by experiment.sh only for an explicit LuaJato source tree or private build.
 build_lua() {
   local command=(make)
   if [[ -f $build/.clean-env ]]; then
@@ -26,7 +26,7 @@ MAKE
 # A swarm sharing a temporary directory can build one clean baseline. Keep
 # only the last snapshot. The lock covers lookup, compilation and publication.
 restore_baseline() {
-  cache=$(realpath -- "$build/..")/qlua-bench-cache-$UID
+  cache=$(realpath -- "$build/..")/luajato-bench-cache-$UID
   mkdir -m 700 "$cache" 2>/dev/null ||
     [[ -d $cache && -O $cache && ! -L $cache && $(stat -c %a "$cache") == 700 ]] ||
     fail 'Unsafe baseline cache directory'
@@ -76,9 +76,9 @@ prepare() {
   done
   ((reuse + cached <= 1)) || fail 'Choose --reuse or --cache'
   [[ -f $src/makefile && -f $src/ljitgen.lua && -f $src/ljit.c && -f $src/lua.c ]] ||
-    fail 'prepare needs a QLua source directory'
+    fail 'prepare needs a LuaJato source directory'
   umask 077
-  build=$(mktemp -d -- "${TMPDIR:-/tmp}/qlua-dev.XXXXXXXX")
+  build=$(mktemp -d -- "${TMPDIR:-/tmp}/luajato-dev.XXXXXXXX")
   build=$(realpath -- "$build")
   (
     cd -- "$src"
@@ -99,18 +99,18 @@ prepare() {
   local stats
   stats=$(env -i PATH="$PATH" LUA_JIT_STATS=1 "$build/lua" -e '' 2>&1) || fail "Cannot run $build/lua"
   [[ $stats == '[jit] tier2: candidates'* && $stats != *'[jit] cost:'* ]] ||
-    fail "Expected a QLua release JIT build in $build"
+    fail "Expected a LuaJato release JIT build in $build"
   if ((cached && !hit)); then save_baseline; fi
   cp -- "$build/lua" "$build/base"
   chmod 500 "$build/base"
-  printf '%s\n' "$jobs" >"$build/.qlua-jobs"
+  printf '%s\n' "$jobs" >"$build/.luajato-jobs"
   printf '%s\n' "$build"
 }
 
 rebuild() {
   local jobs start=${EPOCHREALTIME:-} elapsed
-  [[ -f $build/.qlua-jobs ]] || fail 'Use --build with a directory from prepare'
-  read -r jobs <"$build/.qlua-jobs"
+  [[ -f $build/.luajato-jobs ]] || fail 'Use --build with a directory from prepare'
+  read -r jobs <"$build/.luajato-jobs"
   [[ $jobs =~ ^[1-9][0-9]*$ ]] || fail 'Invalid job count in private build'
   build_lua
   if [[ $start ]]; then

@@ -115,7 +115,7 @@ for _, exe in ipairs({ binaries.A, binaries.B }) do
     ver:match("^Lua 5%.5")
       and probe:match("^%[jit%] tier2: candidates")
       and not probe:find("[jit] cost:", 1, true),
-    "expected a QLua release build"
+    "expected a LuaJato release build"
   )
 end
 local function signature()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# .github/release.sh TARGET VERSION -- makes qlua-VERSION-TARGET.tar.gz (.zip), tested.
+# .github/release.sh TARGET VERSION -- makes luajato-VERSION-TARGET.tar.gz (.zip), tested.
 #   linux-amd64, linux-arm64, linux-riscv64, windows-amd64: installs packages, so run it in a
 #     container of Debian forky, which has GCC 16.2 for all of them.  What this machine cannot
 #     run is tested with qemu or wine:
@@ -18,7 +18,7 @@ case "$TARGET" in
   *) sed -n 2,9p "$0"; exit 2 ;;
 esac
 [ -n "$VERSION" ] || { sed -n 2,9p "$0"; exit 2; }
-D=qlua-$VERSION-$TARGET
+D=luajato-$VERSION-$TARGET
 rm -rf "$D"; mkdir -p "$D/include" "$D/lib"
 install() { apt-get update; apt-get install -y --no-install-recommends make gcc-16 libc6-dev "$@"; }
 
@@ -41,7 +41,7 @@ linux-*)
   make clean
   # (not position-independent, as GCC makes it unless a distribution changes that: faster)
   build CC="$CC -fno-pie -no-pie" lua
-  $X-strip -o "$D/qlua" lua
+  $X-strip -o "$D/luajato" lua
   # (the libraries are, for programs of any kind; the stencils stay the same.  glibc 2.31 for
   # riscv64 finds __riscv_flush_icache only for calls by a PLT: else there is no JIT with it)
   find . -maxdepth 1 -name '*.o' ! -name 'ljit_s_*' -delete; rm liblua.a
@@ -50,7 +50,7 @@ linux-*)
   $CC -shared -Wl,-soname,liblua.so -o "$D/lib/liblua.so" \
     -Wl,--whole-archive liblua.a -Wl,--no-whole-archive -lm -ldl
   $X-strip --strip-unneeded "$D/lib/liblua.so"
-  for f in "$D/qlua" "$D/lib/liblua.so"; do
+  for f in "$D/luajato" "$D/lib/liblua.so"; do
     new=$($X-objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1)
     echo "$f needs $new"; [ "$(printf '%s\n' "$new" GLIBC_$GLIBC | sort -V | tail -n 1)" = GLIBC_$GLIBC ]
   done
@@ -70,8 +70,8 @@ windows-amd64)
       sed -nE 's/^[0-9a-f]+ T ((lua|luaL)_[A-Za-z_]+|luaopen_[a-z0-9]+|lrp_newstate)$/  \1/p' | sort -u; } > $DLL.def
   $CC -shared -static-libgcc -o "$D/$DLL.dll" $DLL.def -Wl,--whole-archive liblua.a -Wl,--no-whole-archive \
     -Wl,--out-implib,"$D/lib/lib$DLL.dll.a"
-  $CC -static-libgcc -o "$D/qlua.exe" lua.o "$D/lib/lib$DLL.dll.a"
-  $X-strip "$D/qlua.exe" "$D/$DLL.dll"; rm $DLL.def
+  $CC -static-libgcc -o "$D/luajato.exe" lua.o "$D/lib/lib$DLL.dll.a"
+  $X-strip "$D/luajato.exe" "$D/$DLL.dll"; rm $DLL.def
   EXE=.exe SO=.dll STATIC=() MODULE=(-shared "$D/lib/lib$DLL.dll.a") SHARED=("$D/lib/lib$DLL.dll.a")
   export WINEPREFIX=/tmp/wine WINEDEBUG=-all WINEPATH="Z:${PWD//\//\\}\\$D"
   mkdir -p $WINEPREFIX; wineserver -p; wineboot -i  # (the server stays, else each program starts it)
@@ -83,9 +83,9 @@ macos-arm64)
   $CC --version
   make clean
   make -j"$(sysctl -n hw.ncpu)" CC=$CC
-  cp lua "$D/qlua"; cp liblua.a "$D/lib"
+  cp lua "$D/luajato"; cp liblua.a "$D/lib"
   $CC -dynamiclib -install_name @rpath/liblua.dylib -o "$D/lib/liblua.dylib" -Wl,-force_load,liblua.a
-  strip -x "$D/qlua" "$D/lib/liblua.dylib"; codesign -f -s - "$D/qlua" "$D/lib/liblua.dylib"
+  strip -x "$D/luajato" "$D/lib/liblua.dylib"; codesign -f -s - "$D/luajato" "$D/lib/liblua.dylib"
   EXE= SO=.so STATIC=() MODULE=(-bundle -undefined dynamic_lookup) SHARED=("$D/lib/liblua.dylib" "-Wl,-rpath,$PWD/$D/lib")
   ;;
 esac
@@ -97,9 +97,9 @@ grep -q 'WITHOUT WARRANTY' "$D/LICENSE"
 
 # ------------------------------------------------------------------ tests
 run() { ${RUN[@]+"${RUN[@]}"} "$@" | tr -d '\r'; }
-testes-jit/smoke.sh "$D/qlua$EXE" ${RUN[@]+"${RUN[@]}"}
+testes-jit/smoke.sh "$D/luajato$EXE" ${RUN[@]+"${RUN[@]}"}
 if [ "${RUN[0]:-}" = "" ] && [ -n "$CPU" ]; then  # (that was with this system's glibc)
-  testes-jit/smoke.sh "$D/qlua" "$(echo $L/ld-linux-*.so.*)" --library-path $L
+  testes-jit/smoke.sh "$D/luajato" "$(echo $L/ld-linux-*.so.*)" --library-path $L
 fi
 # a C program with each library, and a C module in the program
 T=$(mktemp -d "$PWD/tmp.XXXXXX"); trap 'rm -rf "$T"' EXIT
@@ -141,7 +141,7 @@ for h in static shared; do
   grep -q '^\[jit\] tier2: compiled loop' "$T/log"
   echo "PASS library: $h"
 done
-(cd "$T" && LUA_CPATH="./?$SO" run "$OLDPWD/$D/qlua$EXE" -e 'print(require"mod"(21))') | grep -x 42
+(cd "$T" && LUA_CPATH="./?$SO" run "$OLDPWD/$D/luajato$EXE" -e 'print(require"mod"(21))') | grep -x 42
 echo "PASS module"
 
 if [ $TARGET = windows-amd64 ]; then rm -f "$D.zip"; zip -qr "$D.zip" "$D"

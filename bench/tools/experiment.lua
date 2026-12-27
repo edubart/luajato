@@ -106,12 +106,12 @@ local function engines(path)
     for _, id in ipairs(run.ids) do
       local d = run.rows[id].data
       if d[key] then
-        sum = sum + math.log(d[key].warm / d.qlua.warm)
+        sum = sum + math.log(d[key].warm / d.luajato.warm)
         n = n + 1
       end
     end
     if n > 0 then
-      print(("QLua vs %s %.3fx (%d matched)"):format(key, math.exp(sum / n), n))
+      print(("LuaJato vs %s %.3fx (%d matched)"):format(key, math.exp(sum / n), n))
     end
   end
 end

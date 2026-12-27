@@ -33,23 +33,23 @@ local function sample(pct, process)
   f:write(
     "# date host\n# metrics=1 backend=",
     process and "hyperfine" or "perf",
-    " rounds=1 cases=1 engines=qlua cpus=0 calls=2\n",
+    " rounds=1 cases=1 engines=luajato cpus=0 calls=2\n",
     process and "# hyperfine 2.0.0\n" or "# perf version 1\n",
     "# input=fixed data=1729 threshold=default\n# schedule automatic\n"
   )
-  for _, name in ipairs({ "baseline", "suite", "driver", "qlua" }) do
+  for _, name in ipairs({ "baseline", "suite", "driver", "luajato" }) do
     f:write("# ", name, " ", string.rep("a", 64), "\n")
   end
   f:write(
     perf.columns,
     process and "\tprocess_cpu_us\tprocess_peak_kib" or "",
-    "\na/b/c\tqlua\t1\t0\t2\t3200\t2000\t",
+    "\na/b/c\tluajato\t1\t0\t2\t3200\t2000\t",
     process or ("100\t200\t0\t0\t4\t" .. pct .. "\tcpu"),
     "\n# passed=1 failed=0\n"
   )
   f:close()
   local m = results.load(path)
-  return m.rows["a/b/c"].engines.qlua.stats, m
+  return m.rows["a/b/c"].engines.luajato.stats, m
 end
 local s, m = sample("95.00")
 assert(m.complete == 1 and s.peak_kib == 2000 and s.cpu_us == 1600)

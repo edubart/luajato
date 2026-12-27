@@ -40,7 +40,7 @@ function D.collect(execute, withCost)
     end
   end
   if #summary ~= 7 then
-    return nil, "missing QLua tier 2 statistics"
+    return nil, "missing LuaJato tier 2 statistics"
   end
   if parsed ~= tonumber(summary[2]) then
     return nil, "tier 2 trace does not match compiler event count"

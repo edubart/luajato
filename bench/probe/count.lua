@@ -1,4 +1,4 @@
--- Instructions of checked cases on one or two QLua builds, without timing.
+-- Instructions of checked cases on one or two LuaJato builds, without timing.
 -- Fresh processes repeat exactly (shim.c), so one run per seed is enough and
 -- a build that was counted before is read from .build/counts.
 local usage = "count.lua A B-or-empty OUT JOBS SEEDS LIMIT CASE-IDS-FILE (see experiment.sh count)"

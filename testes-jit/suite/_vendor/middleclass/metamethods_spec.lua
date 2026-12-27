@@ -9,11 +9,11 @@ local function is_lua_5_3_compatible()
 end
 
 if is_lua_5_2_compatible() then
-  require 'metamethods_lua_5_2'  -- qlua: path
+  require 'metamethods_lua_5_2'  -- luajato: path
 end
 
 if is_lua_5_3_compatible() then
-  require 'metamethods_lua_5_3'  -- qlua: path
+  require 'metamethods_lua_5_3'  -- luajato: path
 end
 
 describe('Metamethods', function()

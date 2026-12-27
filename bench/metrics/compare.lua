@@ -6,7 +6,7 @@ assert(
   #arg >= 2 and #arg <= 4 and (not arg[4] or arg[4] == "--tsv"),
   "usage: lua5.5 metrics/compare.lua BEFORE.tsv AFTER.tsv [engine [--tsv]]"
 )
-local e = arg[3] or "qlua"
+local e = arg[3] or "luajato"
 local a, b = results.load(arg[1]), results.load(arg[2])
 for _, k in ipairs({
   "host",

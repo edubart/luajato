@@ -12,8 +12,8 @@ if stage == "--help" then
   --backend MODE     auto (perf → hyperfine → cpu), perf (require all events),
                      hyperfine (whole process), cpu (CPU time and RSS)
   --timeout N        seconds per process, default 90
-Executables use --qlua, --stock, --luajit or the corresponding
-QLUA, STOCK and LUAJIT environment variables.
+Executables use --luajato, --stock, --luajit or the corresponding
+LUAJATO, STOCK and LUAJIT environment variables.
 Paths for data files are relative to the caller. No existing output is overwritten.]])
   return
 end
@@ -68,7 +68,7 @@ local opts = {
   engines = "",
   match = "",
   schedule = "",
-  qlua = "",
+  luajato = "",
   stock = "",
   luajit = "",
 }
@@ -118,7 +118,7 @@ local cpus = split(
 local bins = {}
 local default = {
   stock = io.open(".build/lua-stock") and ".build/lua-stock" or "lua5.5",
-  qlua = "qlua",
+  luajato = "luajato",
   luajit = "luajit",
 }
 local function hash(cmd)
@@ -142,7 +142,7 @@ local function metadata()
   }
   for _, e in ipairs(engines) do
     assert(source.engines[e], "missing engine in reference: " .. e)
-    local key = (e == "off" or e == "tier1") and "qlua" or e
+    local key = (e == "off" or e == "tier1") and "luajato" or e
     local exe = opts[key] ~= "" and opts[key] or os.getenv(key:upper()) or default[key]
     if (opts[key] ~= "" or os.getenv(key:upper())) and exe:find("/", 1, true) then
       exe = path(exe)
@@ -175,7 +175,7 @@ for _, c in ipairs(dofile("catalog.lua")) do
       end
     end
     if #c.order > 0 then
-      local count = row.data.qlua.schedule.n
+      local count = row.data.luajato.schedule.n
       if row.data.stock and source.calls == 0 then
         count = math.min(count, math.ceil(0.060 / row.data.stock.warm))
       end

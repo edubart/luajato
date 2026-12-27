@@ -2,7 +2,7 @@
 local loadResults = dofile((arg[0]:match("^(.*/)") or "") .. "../report/results.lua")
 local usage = [[
 lua5.5 tools/compare.lua BASE.tsv NEW.tsv [options] > comparison.md
-  --engine NAME   engine measured in both runs (default qlua)
+  --engine NAME   engine measured in both runs (default luajato)
   --metric NAME   warm (default), early or first
   --match PATTERN Lua pattern on category/area/name
   --split NAME    train, holdout, evaluation or all (default all)
@@ -16,7 +16,7 @@ local function options()
     error(usage)
   end
   local opts =
-    { engine = "qlua", metric = "warm", split = "all", match = "", budget = 5, limit = 20, gate = false }
+    { engine = "luajato", metric = "warm", split = "all", match = "", budget = 5, limit = 20, gate = false }
   local i = 3
   while i <= #arg do
     local k = arg[i]:match("^%-%-(%w+)$")

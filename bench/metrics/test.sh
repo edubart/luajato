@@ -12,12 +12,12 @@ stock=$(command -v "${STOCK:-$lua}")
 suite=$(find cases catalog.lua worker.lua expected.lua -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
 cat >"$tmp/time" <<DATA
 # fixture
-# rounds=1 ms=5 seed=42 jobs=1 cpus= engines=qlua,stock cases=1
+# rounds=1 ms=5 seed=42 jobs=1 cpus= engines=luajato,stock cases=1
 # suite $suite
 # protocol=2 batches=3 calls=3 input=fixed data=1729
 # stock fixture $(sha256sum < "$stock" | cut -d' ' -f1)
 case	split	compat	cpu	engine	round	first_us	warmup_calls	iterations	batches_us
-algorithms/sorting/bubble	train	all	-	qlua	1	200	0	3	50,40,30
+algorithms/sorting/bubble	train	all	-	luajato	1	200	0	3	50,40,30
 algorithms/sorting/bubble	train	all	-	stock	1	500	0	3	150,140,130
 # passed=2 failed=0 skipped=0
 DATA

@@ -45,7 +45,7 @@ describe('Lua 5.2 Metamethods', function()
     assert.are.same(output,{x=1,y=2,z=3})
   end)
 
-  -- qlua: __ipairs is gone since 5.3
+  -- luajato: __ipairs is gone since 5.3
 
   describe('Inherited Metamethods', function()
     local Vector2, v2
@@ -68,6 +68,6 @@ describe('Lua 5.2 Metamethods', function()
       assert.are.same(output,{x=1,y=2,z=3})
     end)
 
-    -- qlua: __ipairs is gone since 5.3
+    -- luajato: __ipairs is gone since 5.3
   end)
 end)

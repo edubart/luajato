@@ -1,5 +1,5 @@
 
-local json = require "json"  -- qlua: path
+local json = require "json"  -- luajato: path
 
 
 local fmt = string.format

@@ -9,7 +9,7 @@
 # gone, however they end. Waits up to CORES_WAIT seconds (default 600), then
 # exits with 75.
 cores() {
-  local how=$1 max=$2 list=${3:-} locks=/tmp/qlua-cores-$UID allowed range i path siblings fd n want told=0
+  local how=$1 max=$2 list=${3:-} locks=/tmp/luajato-cores-$UID allowed range i path siblings fd n want told=0
   local end=$((SECONDS + ${CORES_WAIT:-600})) fds
   command -v flock >/dev/null || { echo 'flock is needed to share the cores' >&2; exit 2; }
   (umask 077; mkdir "$locks" 2>/dev/null) || [[ -d $locks && -O $locks && ! -L $locks ]] ||

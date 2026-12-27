@@ -11,9 +11,9 @@ case "$mode" in
   --help|-h) cat <<'HELP'
 experiment.sh find [TEXT]              search IDs or list category counts
 experiment.sh grep TEXT                literal search in benchmark sources
-experiment.sh prepare SRC [--cache|--reuse] [--jobs N]  print private QLua build directory
+experiment.sh prepare SRC [--cache|--reuse] [--jobs N]  print private LuaJato build directory
 experiment.sh hot OPCODE|OP+OP|ID      stock dispatch frequency or similar cases
-experiment.sh check BUILD [TARGET...]  check QLua answers, default entire split
+experiment.sh check BUILD [TARGET...]  check LuaJato answers, default entire split
 experiment.sh count A [B] [TARGET...]  instructions, exact and repeatable, default one
                                        case per area (--whole: the entire split)
 experiment.sh quick A B [TARGET...]    3 pairs, default one case per area
@@ -39,7 +39,7 @@ HELP
   prepare)
     trap 'exit 2' ERR
     shift
-    (($#)) || fail 'prepare needs a QLua source directory'
+    (($#)) || fail 'prepare needs a LuaJato source directory'
     source "$root/tools/build.sh"
     prepare "$@"; exit ;;
   find|grep|hot|check|count|quick|compare|full|summary) ;;
@@ -128,7 +128,7 @@ case "$mode" in
       a=$1 b=$2; shift 2
     fi
     [[ $mode == quick || $# -ge 1 || $needle ]] || fail 'compare needs at least one target' ;;
-  full) (($#==1 || $#==2)) || fail 'full needs one or two QLua builds'
+  full) (($#==1 || $#==2)) || fail 'full needs one or two LuaJato builds'
     a=$1 b=${2:-}; shift "$#"
     [[ $b || ( ${#tuning[@]} == 0 && ! ${seen[--budget]:-} && ! ${seen[--limit]:-} ) ]] || fail 'Pair options need two builds' ;;
 esac
@@ -232,13 +232,13 @@ if [[ $mode == count ]]; then
   (cd "$root" && taskset -c "$cpus" "$lua" probe/count.lua "$out/A" "${b:+$out/B}" "$out" \
     "$jobs" "$seeds" "$limit" "$out/cases.txt") | tee "$out/summary.txt"
 elif [[ $mode == check ]]; then
-  run_logged "$root/run.sh" check --qlua "$out/A" --engines qlua --cpus "$cpus" "${selection[@]}"
+  run_logged "$root/run.sh" check --luajato "$out/A" --engines luajato --cpus "$cpus" "${selection[@]}"
   tail -1 "$out/log"
 elif [[ $mode == full && ! $b ]]; then
   engines=()
   if [[ -n ${STOCK:-} ]]; then engines+=(--stock "$STOCK"); fi
   if [[ -n ${LUAJIT:-} ]]; then engines+=(--luajit "$LUAJIT"); fi
-  run_logged "$root/run.sh" time --qlua "$out/A" --rounds 3 --ms 3 --batches 5 \
+  run_logged "$root/run.sh" time --luajato "$out/A" --rounds 3 --ms 3 --batches 5 \
     --cpus "$cpus" "${engines[@]}" --output "$out/baseline.tsv"
   "$lua" "$root/report.lua" "$out/baseline.tsv" >"$out/REPORT.html"
   helper engines "$out/baseline.tsv" | tee "$out/summary.txt"

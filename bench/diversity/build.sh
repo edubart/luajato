@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Optional counter build. No source or binaries from QLua required.
+# Optional counter build. No source or binaries from LuaJato required.
 set -euo pipefail
 archive=${1:-}
 if [[ -n "$archive" ]]; then archive=$(realpath "$archive"); fi

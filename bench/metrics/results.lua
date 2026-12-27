@@ -22,7 +22,7 @@ local function number(s, optional)
   end
   return assert(s and s:match("^%d+$") and math.tointeger(s), "invalid metrics value")
 end
-local valid = { qlua = true, tier1 = true, off = true, stock = true, luajit = true }
+local valid = { luajato = true, tier1 = true, off = true, stock = true, luajit = true }
 local function list(s)
   local a, seen = {}, {}
   for word in s:gmatch("[^,]+") do
@@ -147,7 +147,7 @@ function M.load(path, run, digest)
       if run then
         local b = run.rows[id] and run.rows[id].data
         assert(b and b[e], "unsupported metrics case or engine")
-        local expected = b.qlua.schedule.n
+        local expected = b.luajato.schedule.n
         if b.stock and run.calls == 0 then
           expected = math.min(expected, math.ceil(0.060 / b.stock.warm))
         end

@@ -1,6 +1,6 @@
-# QLua
+# LuaJato
 
-QLua is Lua 5.5 with a just-in-time compiler. It runs the same programs as stock Lua, has the same C API, and compiles the functions and loops that run often to machine code.
+LuaJato is Lua 5.5 with a just-in-time compiler. It runs the same programs as stock Lua, has the same C API, and compiles the functions and loops that run often to machine code.
 
 - The interpreter and the libraries are Lua's own, from the [development repository](https://github.com/lua/lua) (commit febad3d2, after 5.5.1). The compiler is in the files `ljit*`.
 - The machine code is put together from small pieces that GCC compiled when Lua was built (copy and patch). There is no assembler, no tracing, no second thread and no library to install.
@@ -20,7 +20,7 @@ This holds for Linux on x86-64, the only platform on which we run all tests. **L
 <!-- FINAL NUMBERS: fill in after the last measurement; say which commit, machine, compiler and
      options, and give the interval. Claim nothing that the run did not measure. -->
 
-| 756 cases of [`bench/`](bench/README.md), geometric mean of the time | QLua | LuaJIT 2.1 | stock Lua 5.5 |
+| 756 cases of [`bench/`](bench/README.md), geometric mean of the time | LuaJato | LuaJIT 2.1 | stock Lua 5.5 |
 |:--|--:|--:|--:|
 | all cases | _to be measured_ | 1.00 | _to be measured_ |
 | cases that nobody read while working on the JIT | _to be measured_ | 1.00 | _to be measured_ |
@@ -31,17 +31,17 @@ Measured on: _machine, compiler, commit and date to be filled in_. Slowest cases
 
 ## Download
 
-Each version has [ready-made archives](https://github.com/edubart/qlua/releases): the program `qlua`, `liblua` as a static and a shared library in `lib/`, and the C headers in `include/`.
+Each version has [ready-made archives](https://github.com/edubart/qlua/releases): the program `luajato`, `liblua` as a static and a shared library in `lib/`, and the C headers in `include/`.
 
 | archive | needs | JIT |
 |:--|:--|:--|
 | `linux-amd64` | glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) | yes |
 | `linux-arm64` | the same | [experimental](#other-platforms) |
 | `linux-riscv64` | the same; with glibc 2.31, a program that binds its functions at start (`-z now`, `LD_BIND_NOW=1`) runs without the JIT | [experimental](#other-platforms) |
-| `windows-amd64` | keep `lua55.dll` beside `qlua.exe` | [experimental](#other-platforms) |
+| `windows-amd64` | keep `lua55.dll` beside `luajato.exe` | [experimental](#other-platforms) |
 | `macos-arm64` | macOS 26 or later; not notarized: `xattr -dr com.apple.quarantine FOLDER` after a download by a browser | [experimental](#other-platforms) |
 
-`qlua` loads C modules built for Lua 5.5.
+`luajato` loads C modules built for Lua 5.5.
 
 ## Build
 
@@ -115,6 +115,6 @@ The defaults are in `ljit_limits.h`, with some limits that only the build can se
 - [INTERNALS.md](INTERNALS.md): goals and principles, a tour of the compiler's sources, rules for changing them, limits, and what is slow
 - [testes-jit/README.md](testes-jit/README.md): the tests; `testes-jit/check.sh` runs them
 - [bench/README.md](bench/README.md): the benchmarks
-- [LUA_BUGS.md](LUA_BUGS.md): bugs of stock Lua found on the way; QLua has them, too
+- [LUA_BUGS.md](LUA_BUGS.md): bugs of stock Lua found on the way; LuaJato has them, too
 
-Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Please don't bother them with problems of QLua unless they show with stock Lua, too. The license is Lua's (MIT), at the end of `lua.h`.
+Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Please don't bother them with problems of LuaJato unless they show with stock Lua, too. The license is Lua's (MIT), at the end of `lua.h`.

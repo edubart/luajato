@@ -1,5 +1,5 @@
 local inspect         = require 'inspect'
-local unindent        = require 'unindent'  -- qlua: path
+local unindent        = require 'unindent'  -- luajato: path
 local is_luajit, ffi  = pcall(require, 'ffi')
 local has_rawlen      = type(_G.rawlen) == 'function'
 
