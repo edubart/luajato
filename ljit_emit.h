@@ -212,7 +212,7 @@ typedef struct JitPcInfo {
 ** SETFIELDs ('luaJ_halfmade').  (So there is no room for keys that a table may get later: one
 ** that does not get them all would list the others in another order.)
 */
-#define MAXTPLNODES	32  /* limits of templates */
+#define MAXTPLNODES	128  /* limits of templates.  (Without one each field is stored by its name) */
 typedef struct JitTpl {
   struct JitTpl *next;  /* others of the same prototype */
   struct JitTpl *base;  /* the constructor's, if this has more keys, or itself */

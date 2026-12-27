@@ -8,7 +8,7 @@ local function order (t)
 end
 local function names (f)  -- (other places in each)
   local s = {}
-  for j = 1, 14 do s[j] = ("n%d_%d = %s"):format(f * 31 + j * 7, j, j % 3 == 0 and "y" or
+  for j = 1, f % 5 == 0 and 100 or 14 do s[j] = ("n%d_%d = %s"):format(f * 31 + j * 7, j, j % 3 == 0 and "y" or
                                                  j == 2 and "g()" or "x") end
   return table.concat(s, ", ")
 end
