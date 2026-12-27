@@ -588,15 +588,6 @@ int vlint (VC *V) {
   return 1;
 }
 
-/* the state has no old name of an object: one that is a table since then, on each way to here */
-void vlintnames (const VC *V) {
-  int s;
-  for (s = 0; s < V->nobnames; s++) {
-    VR r = V->st.s[s], t = VOBNAME(r) ? OB(r)->real : 0;
-    vmust(V, t == 0 || !vdom(V, VI(t)->block, V->st.block), r, "is an old name of a table");
-  }
-}
-
 /* The places of values: integer registers, float ones, then slots.  'vlintregs' goes through
    the code as the CPU will and notes the value that each place has: what is read must still
    be where 'vregs' put it.  (It uses nothing of how 'vregs' came to its result) */
@@ -775,6 +766,15 @@ void vmust (const VC *V, int ok, VR r, const char *what) {
   if (ok) return;
   fprintf(stderr, "value compiler check: value %d %s, pc %d\n", r, what, V->pc + 1);
   abort();
+}
+
+/* the state has no old name of an object: one that is a table since then, on each way to here */
+void vlintnames (const VC *V) {
+  int s;
+  for (s = 0; s < V->nobnames; s++) {
+    VR r = V->st.s[s], t = VOBNAME(r) ? OB(r)->real : 0;
+    vmust(V, t == 0 || !vdom(V, VI(t)->block, V->st.block), r, "is an old name of a table");
+  }
 }
 
 /* a sum of the tables as they are now: is it the same when all since then is undone? */
