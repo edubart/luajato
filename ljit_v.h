@@ -399,6 +399,8 @@ typedef struct VLoop {
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
+  int slow;            /* a turn may take long: it has a loop or a library call,
+                          or may compare long strings */
   int mem;             /* with a VO_T1: each turn begins with all in memory */
   VR pre, first, last, outer;  /* blocks */
   VR index, counter, init, count, tab;  /* tab: over 'ipairs': the table */

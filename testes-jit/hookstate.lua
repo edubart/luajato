@@ -40,12 +40,15 @@ local function f4(n) local chk, p, q, r, x = 1, 0, 0, 0, 0.0
 local function f5(n) local chk, p, q, r, x = 1, 0, 0, 0, 0.0
   local a = {}; for i = 1, 50 do a[i] = i end
   for k = 1, n // 50 do for i, v in ipairs(a) do p = p + 1; x = p * 0.5; q = q + 1; r = r + (select("#", v)) end end return p + q + r + x end
-local F = {f1, f2, f3, f4, f5}
+local function f6(n) local chk, p, q, r, x, s = 1, 0, 0, 0, 0.0, 0
+  for i = 3, 3 * n, 3 do p = p + 1; x = p * 0.5; q = q + 1; r = r + 1; s = s ~ i end return p + q + r + x end
+local F = {f1, f2, f3, f4, f5, f6}
 local function go(us, ev, cnt)
   tick(us, ev, cnt)
   for rep = 1, 12 do for k, f in ipairs(F) do
-    local ok, e = pcall(f, 40000)
-    if ok then if e ~= 140000.0 then print("WRONG", k, e) end elseif e ~= "int" then print("ERR", k, e) end
+    local n = (k == 1 or k == 6) and 200000 or 40000  -- (they look for hooks once in 65,536 turns)
+    local ok, e = pcall(f, n)
+    if ok then if e ~= n * 3.5 then print("WRONG", k, e) end elseif e ~= "int" then print("ERR", k, e) end
   end end
   tick(0)
   debug.sethook()

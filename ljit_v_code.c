@@ -1021,22 +1021,28 @@ static int vloopcode (VC *V, int b) {
   TR *R = V->R;
   const VBlock *B = &V->blocks[b];
   const VIns *i = VI(B->last);
-  int to = B->succ[0], early = vearly(V, b, to);
-  Item *t;
-  if (!exititem(R, newitem(R, JIT_ST_t2_poll), vexitref(V, B->snap, EX_INTERP)) ||
-      (early && !vmoves(V, b, to))) return 0;
-  if (VHASREG(i->a) && i->b && VHASREG(i->b)) {
-    if (!(t = item(R, stencilnamed("tm_vloop_%d_%d", V->loc[i->a], V->loc[i->b])))) return 0;
-    t->a = (uint32_t)i->k;
+  int to = B->succ[0], early = vearly(V, b, to), it, poll = newitem(R, JIT_ST_t2_poll);
+  int l = V->blocks[to].loop, regs = VHASREG(i->a) && (i->b == 0 || VHASREG(i->b));
+  Ref out = vexitref(V, B->snap, EX_INTERP);
+  if (poll < 0 || (early && !vmoves(V, b, to))) return 0;
+  if (regs && poll == R->nitems - 1 && (!V->loops[l].slow || luaJ_mutated("t2.count.slow"))) {
+    R->nitems = poll; poll = -1;  /* the count looks for hooks, once in many turns */
+  }
+  else if (!exititem(R, poll, out)) return 0;
+  if (regs) {
+    const char *p = poll < 0 ? "p" : "";
+    it = newitem(R, i->b ? stencilnamed("tm_vloop%s_%d_%d", p, V->loc[i->a], V->loc[i->b])
+                         : stencilnamed("tm_vcount%s_%d", p, V->loc[i->a]));
+    if (it < 0 || (poll < 0 && !exititem(R, it, out))) return 0;
+    R->items[it].a = (uint32_t)i->k;
   }
   else {
-    if ((i->b && !vstep(V, i->b, i->k)) ||
-        (VHASREG(i->a) ? newitem(R, stencilnamed("tm_vcount_%d", V->loc[i->a])) :
-         slotitem(R, JIT_ST_tm_vcount_m, -1 - V->loc[i->a])) < 0) return 0;
-    t = &R->items[R->nitems - 1];
+    if (i->b && !vstep(V, i->b, i->k)) return 0;
+    it = VHASREG(i->a) ? newitem(R, stencilnamed("tm_vcount_%d", V->loc[i->a]))
+                       : slotitem(R, JIT_ST_tm_vcount_m, -1 - V->loc[i->a]);
+    if (it < 0) return 0;
   }
-  t->target = ref(K_STUB, early ? to : V->nblocks + V->blocks[to].loop);  /* (or by way of
-                                                                            'vloopmoves') */
+  R->items[it].target = ref(K_STUB, early ? to : V->nblocks + l);  /* (or by 'vloopmoves') */
   return 1;
 }
 

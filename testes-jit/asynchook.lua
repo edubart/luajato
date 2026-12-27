@@ -532,7 +532,9 @@ do
     end
   end
   for r = 1, HOT do f(100); fb(100); fj(100) end   -- compiled without hooks
-  local n = 2000
+  -- (counted loops look for hooks at each 65,536th turn before their last one: here
+  -- after 1,000 turns; a signal that comes later stops the next run at its start)
+  local n = 65536 + 1000
   local t0
   -- (too many registers for a region: 'cf' is not inlined here)
   local run = load("local f, n" .. (", _"):rep(130) .. " = ... return (f(n))")
@@ -557,7 +559,7 @@ do
     JI = nil
     local s = run(fj, n)
     if JI then
-      joins = joins + 1
+      if JI >= 3 then joins = joins + 1 end
       local ok = false
       for j = JI - 1, JI + 1 do  -- from iteration j on, kz() reads x
         local e = 0
@@ -571,6 +573,35 @@ do
   tick(0)
   debug.sethook()
   print("t2-inline-join", "joins", joins, "bad", bad)
+end
+
+-- a hook that comes in the last 65,536 turns of a loop: the RETURN after it must not
+-- show it locals that the region did not store
+do
+  local bad, f = 0, nil  -- (it leaves its loop at turn 'k', too)
+  function onhook ()
+    debug.sethook()
+    if debug.getinfo(2, "f").func ~= f then return end
+    local _, n = debug.getlocal(2, 1)
+    local _, k = debug.getlocal(2, 2)
+    local _, p = debug.getlocal(2, 3)
+    local _, q = debug.getlocal(2, 4)
+    if p ~= math.min(n, k) or q ~= p * 0.5 then bad = bad + 1 end
+  end
+  f = function (n, k)
+    local p, q = 0, 0.0
+    for i = 1, n do
+      p = p + 1; q = p * 0.5
+      if i == k then return p + q end
+    end
+    return p + q
+  end
+  for i = 1, 3000 do f(30, 20 + i % 20) end
+  tick(97, "r", 0)
+  for i = 1, 1500 do f(60000, 50000 + i % 2 * 20000) end
+  tick(0)
+  debug.sethook()
+  print("t2-count-late", bad)
 end
 
 -- Part 2: endless loops stopped by SIGALRM
@@ -588,6 +619,11 @@ end)
 stopped("t2-for", function ()
   local x = 0.0
   for i = 1, math.maxinteger do x = x + i end
+end)
+-- the outer loops must look for hooks, too: the inner one never has 65,536 turns
+stopped("t2-for-nested", function ()
+  local x = 0
+  for i = 1, 60000 do for j = 1, 60000 do for k = 1, 60000 do x = x + 1 end end end
 end)
 -- more integers than registers: the count of the loop stays in its slot
 stopped("t2-for-slots", function ()

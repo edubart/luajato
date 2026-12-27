@@ -86,10 +86,9 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   h = vtable(V, t);
   if (h == NULL || nodeof(h, key, n) != NULL) return vnamed(V, t, key, 0, 0);
   id = luaJ_givelid(V->R->L, vtable(V, t));
-  if ((!isdummy(h) &&
-       (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id)) ||  /* (it may be there with nil) */
-      (o = vmethodof(V, h->metatable, key, n)) == NULL)
-    return (VR)!fail(V->R, "v:method");
+  if (!isdummy(h) && (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id))
+    any = 1;  /* (too large for a layout, or it is there with nil) */
+  if ((o = vmethodof(V, h->metatable, key, n)) == NULL) return (VR)!fail(V->R, "v:method");
   f = vconstint(V, (lua_Integer)(uintptr_t)clLvalue(o));
   if (any) {
     r = vkname(V, key);

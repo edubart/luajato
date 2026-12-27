@@ -125,7 +125,7 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
 
 *Hooks*
 
-- A hook installed asynchronously (from a signal handler) may be noticed a few instructions late, never early. Hooks set with `debug.sethook` match stock exactly.
+- A hook installed asynchronously (from a signal handler, as Ctrl-C in `lua`) may be noticed late, never early: by a few instructions or, in a counted loop without inner loops, library calls and strings that are compared or used as keys, by up to 65,536 turns. Hooks set with `debug.sethook` match stock exactly.
 
 *Limits*
 
