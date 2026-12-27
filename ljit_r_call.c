@@ -149,7 +149,6 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
   memmove(func + 1, func, cast_sizet(n / 4) * sizeof(StackValue));
   setbtvalue(s2v(func));  /* first result if no errors */
   setfvalue(s2v(func - 1), luaJ_pcall);
-  if (!luaJ_mutated("t2.pcall.top")) L->top.p++;  /* (if an open instruction left it) */
   nci->func.p = func - 1;  /* (its callstatus: 'tr_pushpc') */
   nci->u.c.k = NULL; nci->u.c.old_errfunc = 0; nci->u.c.ctx = 0;
   nci->top.p = func + 1 + LUA_MINSTACK;
