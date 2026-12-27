@@ -2,7 +2,7 @@
 
 This is the list of what a program can notice, compared with stock Lua 5.5 (commit febad3d2) built by the same compiler. Whatever is not here should be the same; if it is not, that is a bug. Every new difference has to be added here.
 
-Results, errors and their messages, integer overflow and the last digit of floats are the same, and so are the rules by which `pairs` orders a table (the order of string keys changes from run to run in both). So are the bugs of stock Lua ([LUA_BUGS.md](LUA_BUGS.md)). Bytecode from `string.dump` is the same, too.
+Results, errors and their messages, integer overflow and the last digit of floats are the same, and so are the rules by which `pairs` orders a table (the order of string keys changes from run to run in both; with a fixed seed, see [below](#a-fixed-hash-seed)). So are the bugs of stock Lua ([LUA_BUGS.md](LUA_BUGS.md)). Bytecode from `string.dump` is the same, too.
 
 `LUA_JIT=0` removes the differences that come from compiled code. Those marked **(build)** come from how Lua is built with the JIT and stay; `make JIT=0` removes them. Those marked **(always)** are in every build.
 
@@ -47,6 +47,10 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 
 - **Rounding.** The JIT is right for rounding to nearest, the only mode that Lua and C compilers expect by default. A host that calls `fesetround` with another mode may get other last digits, other signs of zero (`%`, `//`, constants), and other integers from `math.floor(x / y)` above 2^52. Some of that comes from GCC's options and shows with `LUA_JIT=0`, too.
 - With two NaNs as operands, which of them comes out, and so the sign that `print` shows, can differ on arm64 and in a build by `make pgo` with `JIT=0`.
+
+## A fixed hash seed
+
+Strings have another hash than in stock Lua (`ljit_hash.h`). Nobody sees it while the seed is random, as in the `lua` program. A host that gives `lua_newstate` a fixed seed, or is built with its own `luai_makeseed`, has the same order of string keys in each run, but not the order that stock Lua has with that seed. What depends on it differs, too: `next`, and `#t` of a table with holes. **(build)**
 
 ## On arm64 and riscv64
 
