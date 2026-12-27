@@ -75,9 +75,9 @@ We run the whole test suite only on x86-64 Linux, with GCC 16.2 for each change 
 
 | platform | state |
 |:--|:--|
-| Linux x86-64, clang 23 (`make CC=clang`) | experimental JIT; passed the tests, but not tested with each change |
+| Linux x86-64, clang 20 and 23 (`make CC=clang`) | experimental JIT; passed the tests, but not tested with each change |
 | Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; the whole test suite ran under emulation only (qemu); a short test of each release runs on real hardware for arm64, under qemu for riscv64 |
-| Linux arm64, clang | experimental JIT; as above |
+| Linux arm64 and riscv64, clang 20 and 23 | experimental JIT; ran under qemu only |
 | Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | experimental JIT; ran under wine only |
 | macOS, 32-bit machines, other compilers | interpreter only |
 

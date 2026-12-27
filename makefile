@@ -88,7 +88,7 @@ RM= rm -f
 
 # Copy-and-patch JIT (ljit*.c).  With JIT=1 (default) it is built when
 # the toolchain probe below passes (Linux: GCC on x86_64, arm64 or riscv64,
-# clang on the first two; Windows: MinGW GCC on x86_64); otherwise, and with
+# clang on the same; Windows: MinGW GCC on x86_64); otherwise, and with
 # 'make JIT=0', the build is the plain interpreter.  A single-file build
 # (onelua.c) with the JIT is not supported.
 JIT= 1
@@ -134,6 +134,12 @@ JIT_SFLAGS_clang_aarch64= $(filter-out -fno-cse%,$(JIT_SFLAGS_aarch64))
 JIT_PROBE_riscv64= __riscv_float_abi_double
 JIT_SFLAGS_riscv64= -mcmodel=medany -march=rv64g -mabi=lp64d -mno-relax \
 	-mno-explicit-relocs -msmall-data-limit=0 -fno-cse-follow-jumps
+# (clang takes global register variables only in registers that it does not use
+# itself: s2, s3, s4 and t6 of ljit_riscv64.h.  Large integers are made by
+# instructions: it would part 'auipc' from the load of a constant)
+JIT_SFLAGS_clang_riscv64= $(filter-out -fno-cse% -mno-explicit%,$(JIT_SFLAGS_riscv64)) \
+	-ffixed-x18 -ffixed-x19 -ffixed-x20 -ffixed-x31 \
+	-mllvm -riscv-max-build-ints-cost=32
 
 # toolchain probe: GCC or clang for a system and a machine we know, 64-bit
 # and little-endian, with musttail; not Intel's clang, which was never tried

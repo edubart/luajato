@@ -19,7 +19,7 @@
 #           on hardware (hw.sh)
 #   fuzz    a minute (FUZZ_SECONDS) of new programs of all generators (fuzzall.sh),
 #           with the self-check of regions; ten in corohost.c
-# CC=clang in the environment: with clang (arm64 only); its logs are in
+# CC=clang in the environment: with clang (not for windows); its logs are in
 # .build/port-ARCH-clang/.
 # ARCH may also be 'windows': 64-bit Windows, built by MinGW GCC, run by wine
 # (each binary in its own prefix in .build/, as L:\\lua.exe).  Then the
@@ -137,8 +137,8 @@ r=$(LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout 10 "$LUA" -e \
 (cd "$OUT/jit" && timeout 60 "$STOCK" "$HERE/stencilcheck.lua" ljit_stencils.h ljit_s_*.o) \
    > "$OUT/stencilcheck.log" 2>&1
 report stencilcheck $? "$(tail -n 1 "$OUT/stencilcheck.log")"
-# (clang has the scratch register as an argument; ljitgen looks on x86-64)
-case $ARCH-$CC in *clang*|windows*) ;; *)
+# (clang has the scratch register as an argument on arm64; ljitgen looks on x86-64)
+case $ARCH-$CC in arm64-clang*|windows*) ;; *)
   "$STOCK" "$HERE/scratchcheck.lua" "$ARCH" "${X}objdump" "$OUT"/jit/ljit_s_t[2lmn].o > "$OUT/scratchcheck.log"
   report scratchcheck $? "$(tail -n 1 "$OUT/scratchcheck.log")" ;;
 esac

@@ -138,7 +138,7 @@ A function with thousands of loops gets tier 2 only for the first ones that get 
 - x86-64: the code runs on every CPU; it uses SSE2 and nothing newer. `-ffp-contract=off` keeps the compiler from forming fused multiply-adds, which would change results.
 - One header, `ljit_<machine>.h` (the interface is described at the top of `ljit_x86_64.h`), one file of the generator and a few flags in the makefile for each machine. Both tiers run on each of the three; everything else gets the plain interpreter. What the JIT needs from the system is in `ljit_os.h`.
 - arm64 and riscv64 (rv64gc, lp64d) run under qemu only so far. What qemu cannot show (speed, caches of several cores, other page sizes) `testes-jit/hw.sh` looks for on real hardware. The arm64 templates avoid two errata of the Cortex-A53 and never use x18.
-- `make CC=clang` builds the JIT on Linux for amd64 and arm64. icx, and clang on riscv64, build the interpreter.
+- `make CC=clang` builds the JIT on Linux for amd64, arm64 and riscv64. On riscv64 clang's stencils save more registers than GCC's, also on fast paths of some that call helpers.
 - `make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc` builds `lua.exe` for 64-bit Windows, tested only under wine.
 - Cross build: `make CC=riscv64-linux-gnu-gcc HOSTCC=gcc AR="riscv64-linux-gnu-gcc-ar rc" RANLIB=riscv64-linux-gnu-gcc-ranlib` (arm64: `aarch64-linux-gnu-`). Tests: `testes-jit/port.sh`.
 

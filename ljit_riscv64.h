@@ -4,7 +4,7 @@
 ** described in ljit_x86_64.h
 ** See Copyright Notice in lua.h
 **
-** GCC has no 'preserve_none' here: stencils are C functions like any
+** Compilers have no 'preserve_none' here: stencils are C functions like any
 ** other, with everything in argument registers: L, ci, base, I0-I2 in
 ** a0-a5, F0-F7 in fa0-fa7.  The few that call a helper and go on save what
 ** they need around it; the slow paths are tail calls, which need nothing.
@@ -78,8 +78,16 @@ char *jit_plus (const void *p, const void *s) {
 #define JIT_FREG	"f"	/* asm constraint: a float register */
 #define JIT_FNADDR(f)	((void *)jit_64((const void *)(f)))
 #define JIT_ADDR(h)	jit_addr((const void *)_JIT_##h)
+#if defined(__clang__)	/* (it would part 'auipc' from what uses its result) */
+#define JIT_DADDR(h)	((__typeof__(&_JIT_##h))jit_addr(&_JIT_##h))
+#define JIT_DATA(h)	(*JIT_DADDR(h))
+#if !defined(__FP_FAST_FMA)	/* (rv64g has it, but clang does not say so) */
+#define __FP_FAST_FMA	1
+#endif
+#else
 #define JIT_DADDR(h)	(&_JIT_##h)
 #define JIT_DATA(h)	(_JIT_##h)
+#endif
 #define JIT_DATAATTR	visibility("hidden")
 
 #define JIT_PLUS(p,h)	jit_plus(p, _JIT_##h)

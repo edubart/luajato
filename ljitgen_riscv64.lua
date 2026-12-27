@@ -5,14 +5,18 @@
 ** See Copyright Notice in lua.h
 **
 ** Stencils have neither compressed instructions (-march=rv64g) nor linker
-** relaxation (-mno-relax), and GCC writes an address as 'auipc' and the
-** instruction that uses it, one after the other (-mno-explicit-relocs).
+** relaxation (-mno-relax), and an address is 'auipc' and the instruction
+** that uses it, one after the other (GCC: -mno-explicit-relocs; clang: 'lla').
 ** Here such a pair is one instruction of 8 bytes.
 --]]
 
 local M = { machine = 243 }
 
-M.regions = { scratch = "%f[%w]t6%f[%W]", call = "^jalr?%s+[^z%s]" }  -- (testes-jit/scratchcheck.lua)
+M.regions = { scratch = "%f[%w]t6%f[%W]", call = "^jalr?%s+[^z%s]",  -- (testes-jit/scratchcheck.lua)
+  jumps = function (mn)
+    return mn:match("^[bj]%l*%s[^#]-%f[%x](%x+) <"),
+           mn:find("^jr?%s") or mn:find("^ret") or mn:find("^ebreak")
+  end }
 
 M.reltypes = {
   [2] = "ABS64",     -- R_RISCV_64 (on the first instruction of 'jit_64')

@@ -9,7 +9,7 @@ One entry point:
 | `testes-jit/port.sh ARCH` | a port (arm64, riscv64), cross-compiled, under qemu-user: the Lua tests (but for `late*.lua`, too slow there), pinned decisions, upstream files, hooks, a minute of generated programs, the code verifiers, against stock Lua; its header says what it leaves out | 5 min on 8 CPUs |
 | `testes-jit/port.sh windows` | 64-bit Windows: built by MinGW GCC, run by wine, all Lua tests and the rest against stock Lua for Windows; its header says what it leaves out | 1 min; the first time 2 |
 | `CC=gcc-14 testes-jit/check.sh` | the same checks with GCC 14 or 15, against stock Lua built by it, with the order of `+` and `*` kept (else the other of two NaNs comes out) | as above |
-| `CC=clang testes-jit/check.sh [--full]` | the same checks with clang on amd64, against stock Lua built by clang (`.build/stock-clang`): the order in which C evaluates arguments shows in a few error messages.  `CC=clang testes-jit/port.sh arm64`: the port. On riscv64 clang has no `preserve_none`, and builds the interpreter | as above |
+| `CC=clang testes-jit/check.sh [--full]` | the same checks with clang on amd64, against stock Lua built by clang (`.build/stock-clang`): the order in which C evaluates arguments shows in a few error messages.  `CC=clang testes-jit/port.sh arm64` (or `riscv64`): the ports | as above |
 | `testes-jit/smoke.sh LUA [RUNNER]` | one finished binary, without stock Lua or a compiler: the JIT is in it, and about 130 files of `cases/`, `suite/` and `testes/`, chosen to reach nearly all that the whole tests reach of Lua, both tiers and the stencils, in tier 1 alone, in both tiers and by default against `LUA_JIT=0`; the release workflow runs it on each binary | seconds |
 | `testes-jit/port.sh --quick ARCH` | between two full runs of a port: the build, the stencils, a quarter of the cases (another one each time), some fuzz seeds | under 1 min |
 | `CC=clang testes-jit/check.sh --light` | the same for clang | under 1 min |
@@ -314,7 +314,7 @@ kernel with pages of 16 or 64 KB too, if there is one.
 
 ## Other compilers and systems
 
-- clang: Linux, version 23 or newer. Tables of stencils
+- clang: Linux, version 20 or newer (tried: 20 and 23). Tables of stencils
   (`ljit_stencils.h`) made on another machine need the same major version there:
   ljit.c does not compile with others.
 - clang's `-fsanitize=undefined` needs `-fno-sanitize=function`, and
