@@ -22,9 +22,9 @@
 */
 static inline __attribute__((always_inline))
 lua_Unsigned t_turns (lua_Unsigned n, lua_Unsigned d) {
-  if (jit_likely((d & (d - 1u)) == 0) || JIT_MUTATED("t1.forprep.pow2"))
+  if (jit_likely((d & (d - 1u)) == 0))
     return n >> JIT_CTZ(d);
-  if (JIT_FITS32(n, d) || JIT_MUTATED("t1.forprep.fits"))
+  if (JIT_FITS32(n, d))
     return (uint32_t)n / (uint32_t)d;
   return n / d;
 }
@@ -39,8 +39,7 @@ JIT_STENCIL(FORPREP) {
   TValue *pinit = s2v(ra);
   TValue *plimit = s2v(ra + 1);
   TValue *pstep = s2v(ra + 2);
-  if (jit_likely((ttisinteger(pinit) && ttisinteger(pstep) &&
-                  ttisinteger(plimit)) || JIT_MUTATED("t1.forprep.inttype"))) {
+  if (jit_likely(ttisinteger(pinit) && ttisinteger(pstep) && ttisinteger(plimit))) {
     lua_Integer init = ivalue(pinit);
     lua_Integer step = ivalue(pstep);
     lua_Integer limit = ivalue(plimit);
@@ -78,7 +77,7 @@ JIT_STENCIL(FORLOOP) {
   StkId ra = JIT_RA;
   if (jit_likely(ttisinteger(s2v(ra + 1)))) {  /* integer loop? */
     lua_Unsigned count = l_castS2U(ivalue(s2v(ra)));
-    if (jit_likely(count > 0 || JIT_MUTATED("t1.forloop.count"))) {  /* still more iterations? */
+    if (jit_likely(count > 0)) {  /* still more iterations? */
       lua_Integer step = ivalue(s2v(ra + 1));
       lua_Integer idx = ivalue(s2v(ra + 2));  /* control variable */
       chgivalue(s2v(ra), l_castU2S(count - 1));  /* update counter */
@@ -139,16 +138,14 @@ JIT_STENCIL(TFORPREP) {
 
 #define TFORCALL_IPAIRS  \
   if (jit_likely(JIT_CALLSOK && ttislcf(s2v(ra)) &&  \
-      (fvalue(s2v(ra)) == (lua_CFunction)JIT_FNADDR(luaJ_ipairsaux) ||  \
-       JIT_MUTATED("t1.iter.ident")) &&  \
-      (!JIT_ISNZ(L->hookmask) || JIT_MUTATED("t1.iter.hook")) &&  \
-      (getCcalls(L) < LUAI_MAXCCALLS - 1 || JIT_MUTATED("t1.iter.ccalls")) &&  \
-      (JIT_CI->next != NULL || JIT_MUTATED("t1.iter.ci")) &&  \
-      (ra + 6 + LUA_MINSTACK < L->stack_last.p ||  \
-       JIT_MUTATED("t1.iter.stack")))) {  \
+      fvalue(s2v(ra)) == (lua_CFunction)JIT_FNADDR(luaJ_ipairsaux) &&  \
+      !JIT_ISNZ(L->hookmask) &&  \
+      getCcalls(L) < LUAI_MAXCCALLS - 1 &&  \
+      JIT_CI->next != NULL &&  \
+      ra + 6 + LUA_MINSTACK < L->stack_last.p)) {  \
     TValue *tv = s2v(ra + 1), *cv = s2v(ra + 3);  \
-    if (jit_likely(ttistable(tv) || JIT_MUTATED("t1.iter.tab")) &&  \
-        jit_likely(ttisinteger(cv) || JIT_MUTATED("t1.iter.int"))) {  \
+    if (jit_likely(ttistable(tv)) &&  \
+        jit_likely(ttisinteger(cv))) {  \
       lua_Integer k = intop(+, ivalue(cv), 1);  \
       lua_Unsigned u = l_castS2U(k) - 1u;  \
       Table *tab = hvalue(tv), *mt = tab->metatable;  \
@@ -157,9 +154,9 @@ JIT_STENCIL(TFORPREP) {
       lu_byte tag = LUA_VEMPTY;  \
       if (jit_likely(u < tab->asize))  \
         tag = *(cast(lu_byte*, arr) + sizeof(unsigned) + u);  \
-      else if (!isdummy(tab) && !JIT_MUTATED("t1.iter.hash")) goto slow;  \
+      else if (!isdummy(tab)) goto slow;  \
       if (jit_unlikely(tagisempty(tag)) && mt != NULL &&  \
-          !(mt->flags & (1u << TM_INDEX)) && !JIT_MUTATED("t1.iter.mt"))  \
+          !(mt->flags & (1u << TM_INDEX)))  \
         goto slow;  /* (luaV_finishget: '__index') */  \
       if (jit_likely(!tagisempty(tag))) {  /* two results: k, v */  \
         Value v = arr[(lua_Integer)~u];  \
@@ -213,11 +210,9 @@ JIT_STENCIL(TFORCALL) {
   }
   luaJ_h_tforcall(L, ra + 3, (int)JIT_U32(C));
   JIT_RELOADBASE();
-  if (jit_unlikely(ci->u.l.trap) && !JIT_MUTATED("t1.trap.poll")) {
+  if (jit_unlikely(ci->u.l.trap)) {
     if (jit_likely(L->hookmask == 0))
       ci->u.l.trap = 0;
-    else if (JIT_MUTATED("t1.tfor.hookloop"))
-      JIT_GOTO(X1);  /* (there the interpreter traces TFORLOOP) */
     else {
       const Instruction *npc = ci->u.l.savedpc;  /* the TFORLOOP */
       if (!ttisnil(s2v(JIT_RA + 3)))  /* continue loop? */

@@ -90,10 +90,10 @@ T2_FD7(FOP_D, add) T2_FD7(FOP_D, sub) T2_FD7(FOP_D, mul) T2_FD7(FOP_D, div)
 /* by truncation; what is out of the range of integers has no fraction, or is NaN */
 static inline __attribute__((always_inline)) lua_Number t2_floor (lua_Number x) {
   lua_Integer n = JIT_F2I(x);
-  if (jit_likely(n != LUA_MININTEGER) || JIT_MUTATED("t2.fidiv.far")) {
+  if (jit_likely(n != LUA_MININTEGER)) {
     lua_Number f = JIT_I2DT(n);
     f -= (f > x) ? 1 : 0;
-    x = JIT_MUTATED("t2.fidiv.zero") ? f : __builtin_copysign(f, x);  /* (-0.0) */
+    x = __builtin_copysign(f, x);  /* (-0.0) */
   }
   return x;
 }
@@ -179,7 +179,7 @@ T2_STENCIL(imodk_##d) {  \
   I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[1]); T2_NEXT(); }  \
 T2_STENCIL(imods_##d) {  /* (short for 0 <= Id < 2^32) */  \
   const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
-  if (jit_likely(n >> 32 == 0) || JIT_MUTATED("t2.imods.large"))  \
+  if (jit_likely(n >> 32 == 0))  \
     n = (lua_Unsigned)(((unsigned __int128)(n * k[2]) * k[1]) >> 64);  \
   else n -= t2_idivk(I(d), k) * k[1];  \
   I(d) = l_castU2S(n); T2_NEXT(); }
@@ -198,7 +198,7 @@ T2_ID(IREM_D)
 /* divisor 0 or -1: deopt (the generic code raises or special-cases) */
 #define IDIVCHK(s)  \
 T2_STENCIL(idivchk_##s) {  \
-  T2_X0IF(l_castS2U(I(s)) + 1u <= 1u, "t2.idiv.zero")  \
+  T2_X0IF(l_castS2U(I(s)) + 1u <= 1u)  \
   T2_NEXT(); }
 
 T2_ID(IDIVCHK)
@@ -215,8 +215,7 @@ T2_STENCIL(f##nm##_##d##_7) {  \
      the conversion back */  \
   if (jit_unlikely(JIT_I2DT(n_) off F(7))) { __asm__("" : "+r"(n_)); n_ step; }  \
   I(d) = n_; T2_NEXT();  \
- out:  \
-  if (JIT_MUTATED("t2.bi." #nm "range")) { I(d) = 0; T2_NEXT(); }  \
+ out:;  \
   T2_GOTO(X0); }
 #define FROUND_D(d)	FROUND(floor, d, >, --) FROUND(ceil, d, <, ++)
 T2_ID(FROUND_D)
@@ -226,8 +225,7 @@ T2_STENCIL(ftrunc_##d##_7) {  \
   lua_Integer n_;  \
   JIT_F2IGO(n_, F(7), out);  \
   I(d) = n_; T2_NEXT();  \
- out:  \
-  if (JIT_MUTATED("t2.bi.truncrange")) { I(d) = 0; T2_NEXT(); }  \
+ out:;  \
   T2_GOTO(X0); }
 T2_ID(FTRUNC)
 
@@ -236,7 +234,7 @@ T2_ID(FTRUNC)
 T2_STENCIL(ftoi_##d##_7) {  \
   lua_Integer n_;  \
   T2_F2I(n_, F(7), out);  /* (what is out of range differs below) */  \
-  if (jit_unlikely(JIT_I2DT(n_) != F(7)) && !JIT_MUTATED("t2.ftoi.frac")) goto out;  \
+  if (jit_unlikely(JIT_I2DT(n_) != F(7))) goto out;  \
   I(d) = n_; T2_NEXT();  \
  out: ;  \
   T2_GOTO(X0);  \
@@ -327,7 +325,7 @@ MOVEMEM(i, LUA_VNUMINT) MOVEMEM(f, LUA_VNUMFLT)
 #define SLOT_D(t,R,d,fld,tag)  \
 T2_STENCIL(ld##t##_##d) {  \
   TValue *v_ = JIT_vRA;  \
-  if (jit_unlikely(rawtt(v_) != (tag)) && !JIT_MUTATED("t2.entry." #t "tag"))  \
+  if (jit_unlikely(rawtt(v_) != (tag)))  \
     T2_GOTO(X0);  \
   R(d) = v_->value_.fld; T2_NEXT(); }  \
 T2_STENCIL(st##t##_##d) {  \
@@ -356,12 +354,12 @@ T2_IR(STSUM_D) STSUM(m, T2_MI(JIT_vRB))
 /* back-edge trap poll (I5): with hooks, leave through X0 (write-back,
    then the interpreter at the loop head) */
 T2_STENCIL(poll) {
-  T2_X0IF(T2_HOOKED, "t2.jmp.poll")
+  T2_X0IF(T2_HOOKED)
   T2_NEXT();
 }
 /* with the jump back in one branch; the exit is what follows */
 T2_STENCIL(pollj) {
-  if (!T2_HOOKED || JIT_MUTATED("t2.jmp.poll")) T2_GOTO(TARGET);
+  if (!T2_HOOKED) T2_GOTO(TARGET);
   T2_NEXT();
 }
 
@@ -401,19 +399,17 @@ T2_STENCIL(name##_##k) {  \
 #if defined(__FP_FAST_FMA)  /* (and 'floor' is an instruction) */
 #define T2_FMOD(a,b)  \
   lua_Number r_ = __builtin_fma(-__builtin_floor(a / b), b, a);  \
-  if (jit_likely(((r_ < (b) || JIT_MUTATED("t2.fmod.below")) && (r_ > 0 ||  \
-        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero"))))) ||  \
-      JIT_MUTATED("t2.fmod.up"))) {  \
+  if (jit_likely(r_ < (b) && (r_ > 0 ||  \
+        (r_ == 0 && !__builtin_signbit(a))))) {  \
     a = r_; T2_NEXT(); }
 #define T2_MODP(a,b,d)  \
   r_ = __builtin_fma(-__builtin_floor((a) * gfk), b, a);  \
-  if (jit_likely(r_ > 0 || (r_ == 0 && (!__builtin_signbit(a) ||  \
-                                        JIT_MUTATED("t2.fmodp.zero"))))) {  \
+  if (jit_likely(r_ > 0 || (r_ == 0 && !__builtin_signbit(a)))) {  \
     d = r_; T2_NEXT(); }
 /* math.fmod: only of a positive a */
 #define T2_CMOD(a,b)  \
   lua_Number r_ = __builtin_fma(-__builtin_floor(a / b), b, a);  \
-  if (jit_likely((a > 0 && r_ >= 0 && r_ < b) || JIT_MUTATED("t2.val.fmod"))) {  \
+  if (jit_likely(a > 0 && r_ >= 0 && r_ < b)) {  \
     a = r_; T2_NEXT(); }
 #else
 /* q is a / b truncated.  Up to 2^26 no step here rounds: b = h + l, of 27 and 26
@@ -428,23 +424,21 @@ T2_STENCIL(name##_##k) {  \
 #define T2_REMOK	(__builtin_fabs(u_) <= 0x1p26)
 #define T2_FMOD(a,b)  \
   T2_REM(r_, a, b)  \
-  if (jit_likely((T2_REMOK || JIT_MUTATED("t2.fmod.up")) &&  \
-                 ((b) > 0 || JIT_MUTATED("t2.fmod.below")))) {  \
+  if (jit_likely(T2_REMOK && (b) > 0)) {  \
     if (jit_likely(r_ > 0)) { a = r_; T2_NEXT(); }  \
     if (r_ < 0) { a = r_ + (b); T2_NEXT(); }  \
-    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero"))) { a = r_; T2_NEXT(); } }
+    if (r_ == 0 && !__builtin_signbit(a)) { a = r_; T2_NEXT(); } }
 /* (all exact for a power of 2) */
 #define T2_MODP(a,b,d)  \
   lua_Integer n_ = JIT_F2I((a) * gfk);  \
-  if (jit_likely(n_ != LUA_MININTEGER || JIT_MUTATED("t2.fmodp.far"))) {  \
+  if (jit_likely(n_ != LUA_MININTEGER)) {  \
     r_ = (a) - JIT_I2DT(n_) * (b);  \
     if (jit_likely(r_ > 0)) { d = r_; T2_NEXT(); }  \
     if (r_ < 0) { d = r_ + (b); T2_NEXT(); }  \
-    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmodp.zero"))) { d = r_; T2_NEXT(); } }
+    if (r_ == 0 && !__builtin_signbit(a)) { d = r_; T2_NEXT(); } }
 #define T2_CMOD(a,b)  \
   T2_REM(r_, a, b)  \
-  if (jit_likely((a > 0 && (b) > 0 && T2_REMOK && r_ >= 0) ||  \
-                 JIT_MUTATED("t2.val.fmod"))) {  \
+  if (jit_likely(a > 0 && (b) > 0 && T2_REMOK && r_ >= 0)) {  \
     a = r_; T2_NEXT(); }
 #endif
 /* t2_fcall1_<k>: F7 = the function PC0 of F7 */
@@ -480,14 +474,13 @@ T2_FS7(FMODP_A)
 /* OP_CLOSE of slot RA with nothing to close */
 T2_STENCIL(tr_noclose) {
   StkId ra = JIT_RA;
-  T2_X0IF(L->tbclist.p >= ra, "t2.close.tbc")
-  T2_X0IF(jit_likely(L->openupval != NULL) && uplevel(L->openupval) >= ra, "t2.close.upval")
+  T2_X0IF(L->tbclist.p >= ra)
+  T2_X0IF(jit_likely(L->openupval != NULL) && uplevel(L->openupval) >= ra)
   T2_NEXT(); }
 /* 'a' < 'b', both of which are 'n' as floats */
 static inline __attribute__((always_inline))
 int t2_lttie (const TValue *a, const TValue *b, lua_Number n) {
   int ia = ttisinteger(a), ib = ttisinteger(b);
-  if (JIT_MUTATED("t2.mix.tie")) return 0;
   if ((!ia && !ib) || (n == 0x1p63 && !(ia && ib))) return ia && !ib;
   return (ia ? ivalue(a) : (lua_Integer)n) < (ib ? ivalue(b) : (lua_Integer)n);
 }
@@ -516,32 +509,31 @@ T2_STENCIL(tr_setf) {
 #define T2_NOCI5	(T2_NOCI4 || JIT_CI->next->next->next->next->next == NULL)
 #define TR_ROOM_(name,d,more)  \
 T2_STENCIL(name##_##d) {  \
-  T2_ROOMOK(d, X1, B, "t2.room")  \
+  T2_ROOMOK(d, X1, B)  \
   more T2_NEXT(); }
 #define T2_ALIVE	if (jit_unlikely(*(void *const *)JIT_U64(PC1) == NULL)) T2_GOTO(X1);
-#define T2_ROOMOK(d,x,h,mp)  \
-  if (jit_unlikely(T2_NOCI##d) && !JIT_MUTATED(mp ".ci")) T2_GOTO(x);  \
-  if (jit_unlikely((char *)base + JIT_U32(h) >= (char *)L->stack_last.p) &&  \
-      !JIT_MUTATED(mp ".stack")) T2_GOTO(x);
+#define T2_ROOMOK(d,x,h)  \
+  if (jit_unlikely(T2_NOCI##d)) T2_GOTO(x);  \
+  if (jit_unlikely((char *)base + JIT_U32(h) >= (char *)L->stack_last.p)) T2_GOTO(x);
 /* tr_roomc_<d>: and the C calls that 'd' metamethods count as */
 #define TR_ROOM(d)  \
   TR_ROOM_(tr_room, d, T2_ALIVE)  \
   TR_ROOM_(tr_roomc, d, T2_ALIVE  \
-    T2_X1IF(getCcalls(L) >= LUAI_MAXCCALLS - 4, "t2.room.ccalls"))
+    T2_X1IF(getCcalls(L) >= LUAI_MAXCCALLS - 4))
 TR_ROOM(1) TR_ROOM(2) TR_ROOM(3) TR_ROOM(4)
 /* after a call: its CallInfo is still there ('luaE_shrinkCI' keeps the first
    free one), but a collection in it may have shrunk the stack */
 T2_STENCIL(tr_roomn_1) {
-  T2_X1IF((char *)base + JIT_U32(B) >= (char *)L->stack_last.p, "t2.room.shrink")
+  T2_X1IF((char *)base + JIT_U32(B) >= (char *)L->stack_last.p)
   T2_NEXT(); }
 #define T2_ROOM(d)  \
 T2_STENCIL(t2_room_##d) {  \
-  T2_ROOMOK(d, X0, A, "t2.bi")  \
+  T2_ROOMOK(d, X0, A)  \
   T2_NEXT(); }
 T2_ROOM(1) T2_ROOM(2) T2_ROOM(3) T2_ROOM(4) T2_ROOM(5)
 /* no collection is due */
 T2_STENCIL(tr_nodue) {
-  T2_X0IF(G(L)->GCdebt <= 0, "t2.val.due")
+  T2_X0IF(G(L)->GCdebt <= 0)
   T2_NEXT(); }
 /* A more bytes would be there, had the region made all tables and strings: a loop may wait
    for the next collection.  (The sum of both is what is in use) */
@@ -559,7 +551,7 @@ T2_STENCIL(tr_tailed) {
   T2_NEXT(); }
 /* an iterator may be called: it counts as a C call */
 T2_STENCIL(tr_ccalls) {
-  T2_X0IF(getCcalls(L) + 1 >= LUAI_MAXCCALLS, "t2.bi.ccalls")
+  T2_X0IF(getCcalls(L) + 1 >= LUAI_MAXCCALLS)
   T2_NEXT(); }
 
 
@@ -575,14 +567,13 @@ T2_STENCIL(tr_ccalls) {
    '__index' in the node B, C (2); or over any number of them */
 #define TR_K(n)	((void *const *)(const void *)&JIT_DATA(KC))[n]
 #define TR_AT(n,t,o,sz,k,vt)  \
-  T2_X0IF(!JIT_EQ8((t)->lsizenode, sz), "t2.class.size")  \
+  T2_X0IF(!JIT_EQ8((t)->lsizenode, sz))  \
   n = (const Node *)((char *)(t)->node + JIT_U32(o));  \
-  T2_X0IF(keyval(n).gc != (k), "t2.class.key")  \
-  T2_X0IF(jit_kvtags(n) != ((ctb(LUA_VSHRSTR) << 8) | (vt)), "t2.class.tag")
+  T2_X0IF(keyval(n).gc != (k))  \
+  T2_X0IF(jit_kvtags(n) != ((ctb(LUA_VSHRSTR) << 8) | (vt)))
 /* the closure expected, of the Proto K[0] (its address may be another's by now) */
 #define TR_ISM(v)	((uint64_t)(uintptr_t)gcvalue(v) == JIT_U64(PC1) &&  \
-	(clLvalue(v)->p == (Proto *)TR_K(0) ||  \
-	 JIT_MUTATED("t2.class.proto")))
+	clLvalue(v)->p == (Proto *)TR_K(0))
 /* (1) 'luaJ_changes' when all this was seen last, of tables that are watched; and now */
 #define TR_SEEN	(*(uint64_t *)TR_K(3))
 #define TR_NOW	(*(const uint64_t *)JIT_U64(CHANGES))
@@ -619,7 +610,7 @@ T2_STENCIL(nm) {  \
   t = hvalue(gval(n));  \
   parent  \
   TR_AT(n, t, BX, AX, key, ctb(LUA_VLCL))  \
-  T2_X0IF(!TR_ISM(gval(n)), "t2.class.method")  \
+  T2_X0IF(!TR_ISM(gval(n)))  \
   if ((flags & t->flags & WATCHED) && TR_SEEN != NEVERSEEN)  \
     TR_SEEN = TR_NOW;  \
   T2_NEXT(); }
@@ -630,15 +621,14 @@ TR_LEADSTO(tr_leadsto1, TR_SAME, )
    layout number */
 TR_LEADSTO(tr_leadsto2,
   const Table *c = (const Table *)TR_K(4);
-  if (jit_likely((uintptr_t)c->node->u.lid == (uintptr_t)TR_K(6) ||
-                 JIT_MUTATED("t2.class.midlid")) &&
-      jit_likely(c->metatable == (Table *)TR_K(5) || JIT_MUTATED("t2.class.over"))) {
+  if (jit_likely((uintptr_t)c->node->u.lid == (uintptr_t)TR_K(6)) &&
+      jit_likely(c->metatable == (Table *)TR_K(5))) {
     TR_CKSEEN2  T2_NEXT(); },
   if (t != TR_K(4)) flags = 0;
   TR_FIND(n, t, key)
-  T2_X0IF(n != NULL, "t2.class.lacks")
+  T2_X0IF(n != NULL)
   t = t->metatable;
-  T2_X0IF(t == NULL, "t2.class.nomt")
+  T2_X0IF(t == NULL)
   TR_AT(n, t, B, C, index, ctb(LUA_VTABLE))
   if (flags & WATCHED && TR_SEEN != NEVERSEEN) {
     ((Table *)(uintptr_t)t)->flags |= WATCHED;
@@ -754,14 +744,14 @@ JIT_STENCIL(tr_push) { TR_PUSH(CALLST) JIT_NEXT(); }
    leaves it */
 JIT_STENCIL(tr_pushva) {
   TR_PUSH(CALLST)
-  if (!JIT_MUTATED("t2.varg.count")) ci->u.l.nextraargs = (int)JIT_U32(B);
+  ci->u.l.nextraargs = (int)JIT_U32(B);
   JIT_NEXT();
 }
 /* that of an '__index' or '__newindex' function, as 'mmframe' makes it (PC1:
    its 'jitret', B: callstatus); the caller goes on in tier 1, at CALLST from its 'jit_entry' */
 JIT_STENCIL(tr_pushmm) {
   ci->u2.nres = (int)JIT_U32(CALLST);
-  if (!JIT_MUTATED("t2.mm.count")) L->nCcalls++;
+  L->nCcalls++;
   TR_PUSH(B)
   JIT_NEXT();
 }
@@ -791,7 +781,7 @@ JIT_STENCIL(name) {  \
   TR_FRAME(CALLST, ra + 1, JIT_ADDR(POST))  \
   go; }
 TR_CALL(tr_call,
-  if (!JIT_MUTATED("t2.call.top")) L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
+  L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
   JIT_JUMP((void *)JIT_U64(PC1)))
 TR_CALL(tr_callself,
   s2v(ra)->value_ = s2v(base - 1)->value_; settt_(s2v(ra), ctb(LUA_VLCL)),

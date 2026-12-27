@@ -65,8 +65,7 @@
     StkId ntop = ra + 1 + p->maxstacksize;  \
     /* 'checkstackp(L, fsize)': top + fsize < stack_last */  \
     if (jit_likely(entry != NULL && nci != NULL &&  \
-        (top + p->maxstacksize < L->stack_last.p ||  \
-         JIT_MUTATED("t1.call.stack")))) {  \
+        top + p->maxstacksize < L->stack_last.p)) {  \
       /* inline 'luaD_precall' + 'prepCallInfo' ('savedpc' is dead until  \
          compiled code sets it, I1); the prologue completes missing  \
          parameters and tests the hooks */  \
@@ -112,8 +111,7 @@ JIT_STENCIL(CALL__post) {
 */
 /* (raises nothing and leaves the stack; L->top above all variables, as there) */
 #define CLOSEUPVALS()  \
-  if (L->openupval != NULL && uplevel(L->openupval) >= base &&  \
-      !JIT_MUTATED("t1.ret.upval")) {  \
+  if (L->openupval != NULL && uplevel(L->openupval) >= base) {  \
     StkId top_ = L->top.p;  \
     L->top.p = ci->top.p;  \
     luaF_closeupval(L, base);  \
@@ -140,8 +138,7 @@ JIT_STENCIL(CALL__post) {
       ci->func.p = func;  /* restore 'func' (if vararg) */  \
       for (i = 0; i < b; i++)  /* move down function and arguments */  \
         setobjs2s(L, func + i, ra + i);  \
-      for (; b <= nfix; b++)  /* (no mutation point: the 'entry'  \
-                                  prologue fills from L->top too) */  \
+      for (; b <= nfix; b++)  \
         setnilvalue(s2v(func + b));  /* complete missing arguments */  \
       ci->top.p = func + 1 + p->maxstacksize;  \
       ci->u.l.savedpc = p->code;  \
@@ -172,15 +169,14 @@ JIT_STENCIL(TAILCALL__b0) {
 ** no variable arguments ('func' and 'base' stay): the usual cases.  The
 ** prologue completes missing arguments, as after a CALL.
 */
-#define TAILCALLN(name,atop,n,mut,ntop,move)  \
+#define TAILCALLN(name,atop,n,ntop,move)  \
 JIT_STENCIL(TAILCALL__##name) {  \
   StkId ra = JIT_RA, func = base - 1, top = L->top.p; (void)top;  \
   if (JIT_CALLSOK && jit_likely(ttisLclosure(s2v(ra)))) {  \
     Proto *p = clLvalue(s2v(ra))->p;  \
     void *entry = p->jit_entry;  \
     if (jit_likely(entry != NULL &&  \
-                   (atop + p->maxstacksize < L->stack_last.p ||  \
-                    JIT_MUTATED(mut)))) {  \
+                   atop + p->maxstacksize < L->stack_last.p)) {  \
       move  \
       ci->top.p = base + p->maxstacksize;  \
       ci->callstatus = (ci->callstatus & ~MAX_CCMT) | CIST_TAIL;  \
@@ -194,11 +190,11 @@ JIT_STENCIL(TAILCALL__##name) {  \
 
 #define TMOVE(n,i)	if (n > i) setobjs2s(L, func + i, ra + i);
 #define TAILCALLB(n)  \
-  TAILCALLN(n, ra + n, n, "t1.tailn.stack", func + n,  \
+  TAILCALLN(n, ra + n, n, func + n,  \
     TMOVE(n, 0) TMOVE(n, 1) TMOVE(n, 2) TMOVE(n, 3))
 TAILCALLB(1) TAILCALLB(2) TAILCALLB(3) TAILCALLB(4)
 /* and with the arguments up to L->top */
-TAILCALLN(v, top, top - ra, "t1.tailv.stack", func,
+TAILCALLN(v, top, top - ra, func,
   do { setobjs2s(L, func, ra); func++; ra++; } while (ra < top);)
 
 
@@ -227,14 +223,14 @@ TAILCALLN(v, top, top - ra, "t1.tailv.stack", func,
   int nparams1 = (int)JIT_U32(C);  \
   int n = JIT_U32(B) ? (int)JIT_U32(B) - 1 : (int)(L->top.p - ra);  \
   int i, wanted = get_nresults(cs);  \
-  if (jit_unlikely(L->hookmask) && !JIT_MUTATED("t1.retn.hook"))  \
+  if (jit_unlikely(L->hookmask))  \
     RET_WITHHOOK(n, nparams1);  \
-  if (nparams1 && !JIT_MUTATED("t1.retn.vararg"))  \
+  if (nparams1)  \
     res -= ci->u.l.nextraargs + nparams1;  \
   if (wanted < 0) wanted = n;  \
   for (i = 0; i < wanted && i < n; i++)  \
     setobjs2s(L, res + i, ra + i);  \
-  for (; i < wanted && !JIT_MUTATED("t1.retn.nilfill"); i++)  \
+  for (; i < wanted; i++)  \
     setnilvalue2s(res + i);  \
   L->ci = pci;  /* back to caller */  \
   L->top.p = res + wanted;  \
@@ -249,7 +245,7 @@ JIT_STENCIL(RETURN__simple) {
 ** OP_RETURN that may have upvalues or variables to close: with variables,
 ** 'luaJ_h_retclose' does the rest, TAIL-called as above.
 */
-#define NOTBC	(L->tbclist.p < base || JIT_MUTATED("t1.ret.tbc"))
+#define NOTBC	(L->tbclist.p < base)
 #define RETURN_CLOSE()  \
   { JIT_SAVEPC();  \
     JIT_TAILHELPER(luaJ_h_retclose)(L, ci, base, JIT_RA,  \
@@ -272,7 +268,7 @@ JIT_STENCIL(RETURN) {
 #define RET_USUAL(n,fresh)  \
   ((ci->callstatus & (CIST_NRESULTS | fresh) & ~(l_uint32)RET_ANY(n)) ==  \
      (RET_ANY(n) ? 0 : n + 1) &&  \
-   (jit_likely(!JIT_ISNZ(L->hookmask)) || JIT_MUTATED("t1.retn.hook")))
+   jit_likely(!JIT_ISNZ(L->hookmask)))
 #define RET_MOVE(n,res)  \
   { StkId res_ = (res);  \
     if (n > 0) setobjs2s(L, res_, JIT_RA);  \
@@ -303,9 +299,9 @@ RETURNN(RETURN0, 0, , base - 1, RETURN_SIMPLE())
 RETURNN(RETURN1, 1, , base - 1, RETURN_SIMPLE())
 RETURNN(RETURN__2, 2, , base - 1, RETURN_SIMPLE())
 RETURNN(RETURN__3, 3, , base - 1, RETURN_SIMPLE())
-/* one result of a function with '...' */
-RETURNN(RETURN__va1, 1, , base - 1 - (JIT_MUTATED("t1.retn.vararg") ? 0 :
-          ci->u.l.nextraargs + (int)JIT_U32(C)), RETURN_SIMPLE())
+/* one result of a function with '...' ('cast_uint': shorter code, the sum is above 0) */
+RETURNN(RETURN__va1, 1, , base - 1 - cast_uint(ci->u.l.nextraargs + (int)JIT_U32(C)),
+        RETURN_SIMPLE())
 /* where something may be left to close */
 #define RET_CLOSE1	if (jit_unlikely(!NOTBC)) RETURN_CLOSE() CLOSEUPVALS()
 RETURNN(RETURN__k0, 0, RET_CLOSE1, base - 1, RETURN_SIMPLE())
@@ -406,12 +402,11 @@ JIT_STENCIL(VARARG__hid) {
     touse = (nargs > wanted) ? wanted : nargs;
   for (i = 0; i < touse; i++)
     setobjs2s(L, ra + i, src + i);
-  for (; i < wanted && !JIT_MUTATED("t1.vararg.nilfill"); i++)
+  for (; i < wanted; i++)
     setnilvalue2s(ra + i);
   /* lvm.c's 'Protect(luaT_getvarargs(...))' refreshes the trap: an
      asynchronous hook is seen at the next instruction */
-  if (!JIT_MUTATED("t1.vararg.poll"))
-    JIT_POLL(X1);
+  JIT_POLL(X1);
   JIT_NEXT();
 }
 

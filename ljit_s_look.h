@@ -107,8 +107,7 @@ TValue *t_hgetint (const Table *h, lua_Integer key) {
   else
     n = gnode(h, ui % ((sizenode(h)-1u) | 1u));
   for (;;) {
-    if ((keyisinteger(n) || JIT_MUTATED("t1.hashint.keytag")) &&
-        keyival(n) == key)
+    if (keyisinteger(n) && keyival(n) == key)
       return gval(n);
     else {
       int nx = gnext(n);
@@ -130,7 +129,7 @@ TValue *t_hgetint (const Table *h, lua_Integer key) {
 */
 #define T_NOLEN(h)  \
   (jit_likely((h)->metatable == NULL ||  \
-              ((h)->metatable->flags & (1u << TM_LEN)) || JIT_MUTATED("t1.len.mt")))
+              ((h)->metatable->flags & (1u << TM_LEN))))
 
 /* 'use' of the length 'k', or 'slow'; both leave the stencil.  (A 'use' for each
    way, and values that ways don't share: so GCC needs no copies) */
@@ -141,28 +140,28 @@ TValue *t_hgetint (const Table *h, lua_Integer key) {
          its own byte 0 there, an empty tag */  \
       const lu_byte *tag = cast(lu_byte*, (h)->array);  \
       k = *(const unsigned *)tag;  \
-      if (jit_likely(!tagisempty(tag[k + TAG0])) || JIT_MUTATED("t1.len.present")) {  \
+      if (jit_likely(!tagisempty(tag[k + TAG0]))) {  \
         if (jit_unlikely(k == (h)->asize)) goto full_;  \
        next_:  \
-        if (jit_likely(tagisempty(tag[k + TAG0 + 1])) || JIT_MUTATED("t1.len.next"))  \
+        if (jit_likely(tagisempty(tag[k + TAG0 + 1])))  \
           use  \
         { size_t m_ = k + 1; T_OWN(m_)  \
           if (jit_unlikely(m_ == (h)->asize)) {  \
-            if (!isdummy(h) && !JIT_MUTATED("t1.len.hash")) goto slow_; }  \
-          else if (!tagisempty(tag[m_ + TAG0 + 1]) && !JIT_MUTATED("t1.len.next2"))  \
+            if (!isdummy(h)) goto slow_; }  \
+          else if (!tagisempty(tag[m_ + TAG0 + 1]))  \
             goto slow_;  \
           *lenhint(h) = (unsigned)m_;  \
           { size_t k = m_; use } }  \
       }  \
       if (k == 0) goto next_;  \
       { size_t m_ = k - 1; T_OWN(m_)  \
-        if (m_ > 0 && tagisempty(tag[m_ + TAG0]) && !JIT_MUTATED("t1.len.prev"))  \
+        if (m_ > 0 && tagisempty(tag[m_ + TAG0]))  \
           goto slow_;  \
         *lenhint(h) = (unsigned)m_;  \
         { size_t k = m_; use } }  \
     }  \
    full_:  /* no array part, or no empty item there */  \
-    if (jit_likely(isdummy(h)) || JIT_MUTATED("t1.len.hash")) use  \
+    if (jit_likely(isdummy(h))) use  \
    slow_: slow }
 #define TAG0	((int)sizeof(unsigned) - 1)
 #define T_OWN(n)	__asm__ ("" : "+r" (n));

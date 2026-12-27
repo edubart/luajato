@@ -46,13 +46,11 @@ lua_Number luaJ_h_numidiv (lua_State *L, lua_Number a, lua_Number b) {
 */
 lua_Number luaJ_h_nummod (lua_Number a, lua_Number b) {
   lua_Number t = l_mathop(fabs)(a);
-  if (l_likely(b > 0 || luaJ_mutated("t1.mod.sign")) &&
-      l_likely(t < 4503599627370496.0 || luaJ_mutated("t1.mod.large"))) {
+  if (l_likely(b > 0) && l_likely(t < 4503599627370496.0)) {
     lua_Number d = t / b;
-    if (l_likely(d < 3 || cast_num((lua_Integer)b) == b ||
-                 luaJ_mutated("t1.mod.exact"))) {
+    if (l_likely(d < 3 || cast_num((lua_Integer)b) == b)) {
       lua_Number r = t - cast_num((lua_Integer)d) * b;
-      if (l_likely(r >= 0 || luaJ_mutated("t1.mod.up"))) {
+      if (l_likely(r >= 0)) {
         r = l_mathop(copysign)(r, a);
         return l_unlikely(r < 0) ? r + b : r;
       }

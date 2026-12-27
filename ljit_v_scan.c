@@ -86,7 +86,7 @@ static int vatmost (Instruction i, int n) {
     case OP_TFORCALL: a += 3 + GETARG_C(i); break;
     default: return n;
   }
-  return a < n && !luaJ_mutated("t2.val.atmost") ? a : n;
+  return a < n ? a : n;
 }
 
 /* and after the one at 'pc', with 'n' before it */
@@ -126,7 +126,7 @@ static VSet vlocals (const VScan *S, int pc) {
   const Proto *p = S->p;
   OpCode op = pc < p->sizecode ? GET_OPCODE(p->code[pc]) : OP_RETURN0;
   int n = (pc >= S->head && pc <= S->end + 1) ? S->nlocal[pc - S->head] : vnlocal(p, pc);
-  if ((op == OP_FORLOOP || op == OP_TFORCALL) && !luaJ_mutated("t2.val.loopout"))
+  if (op == OP_FORLOOP || op == OP_TFORCALL)
     n = GETARG_A(p->code[pc]) + (op == OP_FORLOOP ? 3 : 4);
   return VSBIT(n) - 1;
 }
@@ -160,7 +160,7 @@ static int vselfcall (const LClosure *cl, int pc) {
 static int vselftail (const LClosure *cl, int pc) {
   Instruction i = cl->p->code[pc];
   if (GET_OPCODE(i) != OP_TAILCALL ||
-      (TESTARG_k(i) && !luaJ_mutated("t2.val.selfclose"))) return 0;  /* (it closes variables) */
+      TESTARG_k(i)) return 0;  /* (it closes variables) */
   if (GETARG_B(i) == 0 && GET_OPCODE(cl->p->code[pc - 1]) == OP_CALL && vselfcall(cl, pc - 1))
     return 0;  /* (a real call left its arguments open) */
   return vselfcall(cl, pc);
@@ -189,7 +189,7 @@ static int vloops (VScan *S) {
     for (j = vsuccs(code, pc, t); j-- > 0; ) {
       if (t[j] > pc) continue;
       if (t[j] < S->head || (S->lend[AT(t[j])] != 0 && GET_OPCODE(code[pc]) != OP_JMP) ||
-          (pc == 0 && !luaJ_mutated("t2.val.emptyloop")))
+          pc == 0)
         return 0;
       S->lend[AT(t[j])] = pc; any = 1;
     }
@@ -197,7 +197,7 @@ static int vloops (VScan *S) {
     if (GET_OPCODE(code[pc]) == OP_TFORPREP) continue;  /* (to its end) */
     for (j = vsuccs(code, pc, t); j-- > 0; )
       for (n = pc + 1; n < t[j] && n <= S->end; n++)
-        if (S->lend[AT(n)] >= t[j] && !luaJ_mutated("t2.val.middle")) return 0;
+        if (S->lend[AT(n)] >= t[j]) return 0;
   }
   return 1;
 }
@@ -271,12 +271,12 @@ static VSet vlivebefore (const VScan *S, int pc) {
     VSet w = in ? S->live[AT(t[j])] : vlocals(S, t[j]);  /* (loops are no parts of
                                                                  expressions) */
     if (op == OP_FORLOOP || op == OP_FORPREP) u |= w;
-    else if (op == OP_TESTSET && (t[j] == pc + 2 || luaJ_mutated("t2.val.testset")))
+    else if (op == OP_TESTSET && t[j] == pc + 2)
       u |= w;  /* (it sets its slot only when it jumps) */
     else u |= w & ~set;
   }
-  if ((op == OP_RETURN || op == OP_TAILCALL) && TESTARG_k(i) &&
-      !luaJ_mutated("t2.val.closes")) u |= vlocals(S, pc);  /* upvalues of others */
+  if ((op == OP_RETURN || op == OP_TAILCALL) && TESTARG_k(i))
+    u |= vlocals(S, pc);  /* upvalues of others */
   return u | vuses(i);
 }
 
@@ -290,10 +290,9 @@ static void vliveness (VScan *S) {
     for (pc = S->end; pc >= S->head; pc--) {
       VSet u = vlivebefore(S, pc), *live = &S->live[AT(pc)];
       OpCode op = GET_OPCODE(code[pc]);
-      if (S->p->sizelineinfo == 0 && !luaJ_mutated("t2.val.nomore"))  /* (what the way on takes
-                                                 for variables may be none here yet) */
+      if (S->p->sizelineinfo == 0)  /* (what is taken for a variable later may be none here) */
         u &= vlocals(S, pc) | vuses(code[pc]);
-      if (VISLAST(op) && (op != OP_TAILCALL || luaJ_mutated("t2.val.tailvars")))
+      if (VISLAST(op) && op != OP_TAILCALL)
         *live = u;  /* (variables end here, but C functions called so still see them) */
       else if (u & ~*live) {
         *live |= u;

@@ -160,6 +160,7 @@ if [ ! -x "$REL/lua" ]; then
 else
   [ -x "$STOCK" ] || { echo "check: building the stock binary (bench/build-stock.sh)";
                        timeout 300 "$SRC/bench/build-stock.sh" > "$LOG/stock-build.log" 2>&1; }
+  step mutpoints "$HERE/mutpoints.sh" fit
   if [ $LIGHT = 1 ]; then
     step dumpcheck dumpcheck
     step suite "$HERE/run.sh" --stock "$STOCK" --mode thr0 "$HERE/suite"

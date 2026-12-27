@@ -34,8 +34,8 @@
 **   LUA_JIT_STATS=1       tier 2: a line per region, a summary at exit
 **   LUA_JIT_DUMP=dir      write the code of every compiled function
 **                         (testes-jit/dumpcheck.lua, bench/profile.sh)
-** Test builds have three more: LUA_JIT_MUTATE (ljit_emit.h),
-** LUA_JIT_T2REGS (ljit_v_regs.c) and LUA_JIT_VCHECK (ljit_v_test.c).
+** Test builds have two more: LUA_JIT_T2REGS (ljit_v_regs.c) and
+** LUA_JIT_VCHECK (ljit_v_test.c).
 **
 ** CORRECTNESS CONTRACT (compiled code must obey; lvm.c line numbers are
 ** for 5.5.1)

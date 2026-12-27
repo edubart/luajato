@@ -131,7 +131,7 @@ static void vwriteat (VC *V, const VPlace *P, VR v, int ty) {
   VR r = vputat(V, P, v, ty, vplacemem(P, to));
   if (to != ty || to == TY_MIX) {
     if (P->kind != VP_UPV) vtagged(V, ty, to, r);
-    else if (!luaJ_mutated("t2.val.uptag")) vchangedby(V, VBIT(VK_UPTAG), r);
+    else vchangedby(V, VBIT(VK_UPTAG), r);
   }
   if (P->kind != VP_ITEM && P->kind != VP_UPV) return;
   if (to == TY_MIX)  /* a number may also be read as one of its type, and the reverse */
@@ -192,7 +192,7 @@ static VR vmeta (VC *V, VR t, VR *guard) {
 static const TValue *vseenkey (VC *V, Table *h, const TString *key) {
   const TValue *o = luaH_Hgetshortstr(h, (TString *)(uintptr_t)key);
   unsigned i;
-  if (isabstkey(o) && !isdummy(h) && !luaJ_mutated("t2.val.deadkey"))
+  if (isabstkey(o) && !isdummy(h))
     for (i = 0; i < sizenode(h); i++)
       if (keyisdead(gnode(h, i))) V->R->why = "v:dead key";
   return o;
@@ -207,8 +207,7 @@ static void vhasnt (VC *V, VR m, TMS e, VR guard) {
     else {
       VR f = vemit(V, VO_BYTE, TY_INT, m, vconstint(V, (int)offsetof(Table, flags)), 0, 0,
                    VK_TAGS, guard);
-      if (!luaJ_mutated("t2.val.flags"))
-        PURE(VO_NZ, 0, vintarith(V, VO_BAND, f, vconstint(V, 1 << e)), 0, 0);
+      PURE(VO_NZ, 0, vintarith(V, VO_BAND, f, vconstint(V, 1 << e)), 0, 0);
     }
   }
   else if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, vtable(V, m), VEVENT(V, e))))
@@ -227,8 +226,7 @@ static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
    is there now makes another type expected (the check of that fails then) */
 static void vexof (VC *V, VR r, const TValue *o) {
   int ty = VI(r)->ty;
-  if ((iscollectable(o) || ttislcf(o)) &&
-      (ty == vtypeof(o) || ty >= TY_OPT || luaJ_mutated("t2.val.extype")))
+  if ((iscollectable(o) || ttislcf(o)) && (ty == vtypeof(o) || ty >= TY_OPT))
     vexis(V, r, val_(o).p);
 }
 
@@ -252,7 +250,7 @@ static VR vnumberat (VC *V, const VPlace *P) {
     int put = (i->op == VO_PUTNUM);
     if (i->b != 0) break;
     if (i->k - (put ? VFIELD : 0) != P->off) continue;
-    if ((i->a != P->base && !luaJ_mutated("t2.val.numalias")) || (!put && !ISNUM(i->c))) break;
+    if (i->a != P->base || (!put && !ISNUM(i->c))) break;
     return put ? PURE(VO_NUM, TY_MIX, i->d, i->c, 0) : i->c;
   }
   return vloadnum(V, P);
@@ -320,7 +318,7 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   VR in;
   if (VFAILED & FAILED_EARLY) l = 0;
   if (l && vdom(V, VI(t)->block, V->loops[l].pre) &&
-      (!vkills(V, l, VK_TAG(ty)) || luaJ_mutated("t2.val.all"))) {  /* all of the loop at once */
+      !vkills(V, l, VK_TAG(ty))) {  /* all of the loop at once */
     VLoop *L = &V->loops[l];
     int cur = V->loop;
     VState st = V->st;
@@ -479,7 +477,7 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
   vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
   if (name)  /* (a new key may move the nodes) */
-    vclobber(V, VFROM(VK_FIELD0) | (luaJ_mutated("t2.val.setvworld") ? 0 : VBIT(VK_WORLD)));
+    vclobber(V, VFROM(VK_FIELD0) | VBIT(VK_WORLD));
 }
 
 /* the item b + k of 't' becomes 'v'; 'ty': what was there, TY_NIL: that or nil, or
@@ -505,7 +503,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
   else {
     P = vitemat(ARRAYOF(t), b, k, NULL);
     vitemchk(V, t, &P, &ty);
-    if (ty == TY_NIL && !luaJ_mutated("t2.val.nilset")) vnometa(V, t, TM_NEWINDEX);
+    if (ty == TY_NIL) vnometa(V, t, TM_NEWINDEX);
   }                                                   /* (a nil was just stored) */
   if (V->R->why) return;
   vbarrier(V, t, v, VB_TABLE);
@@ -612,7 +610,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
     return vany(V, t, b, 0, (int)k, ty ? ty : TY_FLT);
   P = vitemat(ARRAYOF(t), b, k, o);
   vitemchk(V, t, &P, &ty);
-  if (ty == TY_NIL && !luaJ_mutated("t2.val.nilget")) vnometa(V, t, TM_INDEX);
+  if (ty == TY_NIL) vnometa(V, t, TM_INDEX);
   return V->R->why ? 1 : vreadat(V, &P, ty);
 }
 
@@ -684,7 +682,6 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
   if (opt) is = TAGGED(VO_ATIS, TY_INT, node, t, ty -= TY_OPT);
   else {
     P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
-    if (luaJ_mutated("t2.val.findguard")) P.guard = 0;
   }
   r = vreadat(V, &P, ty);
   if (!opt && ty == TY_TAB && (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block))) {
@@ -849,7 +846,7 @@ static void vallturns (VC *V, VR t, const TString *key, int b) {
   const TValue *o = frameval(V->R, VF->off + b);
   int isnew = VI(t)->op == VO_NEW, istab = vtypeof(o) == TY_TAB;
   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || f == NULL ||
-      !(f->failed & FAILED_EARLY) || luaJ_mutated("t2.val.again")) return;
+      !(f->failed & FAILED_EARLY)) return;
   if (istab && f->inherits <= 0) f->inherits = vinherits(V, hvalue(o), key);
   if (f->inherits <= 0) return;  /* (a field of its own: no better example is needed) */
   if (istab && !isnew) vexis(V, t, hvalue(o));
@@ -911,7 +908,7 @@ static int vfieldplace (VC *V, VR t, const TString *key, VR guard, VPlace *P) {
 
 /* 'v' becomes the field at 'P' of 't', where a 'ty' is (0: any) */
 static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
-  if (ty == TY_NIL || (ty == 0 && !luaJ_mutated("t2.val.anymeta")))
+  if (ty == TY_NIL || ty == 0)
     vnometa(V, t, TM_NEWINDEX);
   if (!ISNUMTY(ty) && ty != TY_MIX && ty != TY_STR && ty != TY_BOOL)  /* a method, or none,
                                                                          was there */
@@ -989,7 +986,7 @@ static int vupslot (const VC *V, int n, const TValue *o) {
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
   for (l = V->loop; l; l = V->loops[l].outer) {
     int a = V->loops[l].a;
-    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
+    if (a >= 0 && (s == a || s == a + 1)) return -1;
   }
   return s;
 }
@@ -1021,7 +1018,7 @@ static VR vupval (VC *V, int n, VR v) {
       return f->up[n].v;
     }
     fn = f->up[n].v; at = f->up[n].at;
-    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;
+    guard = f->up[n].guard;
   }
   if (fn == 0) a = UPAT(VO_UPV, TY_TAB, 0, at);
   else {

@@ -255,7 +255,7 @@ int vtier1 (VC *V, int pc) {
   int open = (op == OP_CALL || op == OP_VARARG) && GETARG_C(i) == 0;
   int c, kind;
   const Proto *q = NULL;
-  if (VF->pcall && !luaJ_mutated("t2.val.pcallt1"))
+  if (VF->pcall)
     return fail(R, "v:pcall");  /* (it may raise an error; nothing else does) */
   if (op == OP_TFORPREP && luaJ_target(VF->code, pc) >= V->frames[0].scan->end)
     return vfull(V, "v:loops");  /* (a 'break' of it ends the region) */
@@ -273,9 +273,8 @@ int vtier1 (VC *V, int pc) {
   if (!two) vfall(V, b, c);
   if (!vnewera(V, c, n, !open, vsets(i))) return 0;
   if (open) V->st.open = VOPENMEM;
-  if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP &&
-      !luaJ_mutated("t2.val.foriter"))  /* nothing to be closed (there is the variable of the
-                                           last loop now) */
+  if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP)
+    /* nothing to be closed (there is the variable of the last loop now) */
     V->eras[V->st.era].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
   if (op == OP_TFORPREP) {  /* and the calls of the iterator for the first turn */
     vsettier1(V, n, 1);
@@ -448,7 +447,7 @@ static int vcmpopt (VC *V, int pc, VR *x, VR *y) {
   if (VI(*x)->ty == TY_OPT && visnil(V, *y)) return vtest(V, pc, *x, *y, VC_EQ);
   if (VI(*x)->ty == TY_OPT && (done = vcmpnil(V, pc, x, *y)) >= 0) return done;
   if (VI(*y)->ty == TY_OPT && (done = vcmpnil(V, pc, y, *x)) >= 0) return done;
-  if (turned && !luaJ_mutated("t2.val.eqorder")) VSWAP(*x, *y);  /* ('__eq') */
+  if (turned) VSWAP(*x, *y);  /* ('__eq') */
   return -1;
 }
 
@@ -495,7 +494,7 @@ static int vcmptab (VC *V, int pc, VR x, VR y) {
   if (fn == 0 || R->why) {  /* (tables of several classes) */
     R->why = NULL;
     x = WORLD(VO_LIB, TY_INT, x, y, VL_TABEQ);
-    if (!luaJ_mutated("t2.val.tabeq")) PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
+    PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
     return vtest(V, pc, x, vconstint(V, 1), VC_EQ);
   }
   vbranch(V, VC_EQ, x, y, &yes, &no);
@@ -549,10 +548,8 @@ static int vcompare (VC *V, int pc) {
       VR tag;
       x = vfloatof(V, x, &V->st, pc, &tag); y = vfloatof(V, y, &V->st, pc, &tag);
       if (R->why) return 0;
-      if (!luaJ_mutated("t2.val.exactcmp")) {  /* (as in 'vexacts') */
-        if (!ISK(x)) VOLD(x)->exact = 1;
-        if (!ISK(y)) VOLD(y)->exact = 1;
-      }
+      if (!ISK(x)) VOLD(x)->exact = 1;  /* (as in 'vexacts') */
+      if (!ISK(y)) VOLD(y)->exact = 1;
     }
     if (VTURNED(op)) VSWAP(x, y);
   }
@@ -609,7 +606,7 @@ static int vnotnew (VC *V, int pc) {
     vnotnil(V, v);
     return 1;
   }
-  return !VMAYNIL(v) || luaJ_mutated("t2.val.nilfield");
+  return !VMAYNIL(v);
 }
 
 /* the table 'r' in register 'b'; without an example what the register holds now is one */
@@ -1105,7 +1102,7 @@ int vbuild (VC *V) {
       pc += (vway(V, pc) == NULL);  /* (else on with the next way to the call) */
       continue;
     }
-    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl) && !luaJ_mutated("t2.steps"))
+    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl))
       return fail(R, "v:steps");
     V->pc = at;
     if (V->frame == 0) R->pc = at;
@@ -1128,7 +1125,7 @@ int vbuild (VC *V) {
     }
     if (s < 0 || R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }
     if ((pc = s) < 0) return 0;
-    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {
+    if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
       if (!V->dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
       V->dead = 1; pc--;
     }

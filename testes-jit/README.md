@@ -61,6 +61,7 @@ Steps (quick / `--full`):
 | corohost | the programs of the coro generator in a C host (`corohost.c`, below) |
 | strip, strip-cases | programs of eight generators, and the cases, without debug information |
 | force, fuzz-force | mode `force`: the cases, and 10 new programs of every generator. `--full`: all Lua tests twice, 150 programs per generator twice, 50 without debug information (strip-force), and the cases in the ltests and asan builds |
+| mutpoints | `mutpoints.sh fit`: do the mutation points (below) still fit the sources? |
 | mutate | `--full` only: `mutate.sh`, mutation testing of the guards (below) |
 
 Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`): each value that a region
@@ -234,10 +235,17 @@ code relies on: what a store, a bridge or a call makes the region forget,
 what it writes back before an exit) has a mutation point: a name
 that a test build (`-DLUAJ_MUTATE`, gate.sh config `mutate`) can suppress at
 run time with `LUA_JIT_MUTATE=<name>`; `LUA_JIT_MUTATE=list` prints them.
-Declare one in an emitter as `if (!luaJ_mutated("t2.exit.flush")) ...`, in a
-stencil as `if (!JIT_MUTATED("t1.ncache.key") && check fails) goto slow;`
-(ljit_emit.h, ljit_stencil.h); a suppressed check must act as passed.  In
-other builds both forms are the constant 0.
+The sources do not show the points: they are in `mutate.patch`, which `gate.sh`
+applies to its copy for that build.  To add or change some:
+
+    mkdir D; cp *.[ch] *.lua makefile D; testes-jit/mutpoints.sh on D
+    (edit D); testes-jit/mutpoints.sh save D
+
+`mutpoints.sh on` also says which points do not fit any more after a change of the
+sources next to them (the step `mutpoints` of `check.sh` notices that, too).  Declare one in an emitter as
+`if (!luaJ_mutated("t2.exit.flush")) ...`, in a stencil as
+`if (!JIT_MUTATED("t1.ncache.key") && check fails) goto slow;`
+(D/ljit_emit.h, D/ljit_stencil.h); a suppressed check must act as passed.
 
 `mutate.sh [--only a,b|--match RE|--since COMMIT] [-j N] [--full] [--keep]
 [--save]` runs the checks once per point and fails if a mutant SURVIVES (no

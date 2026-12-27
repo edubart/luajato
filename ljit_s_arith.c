@@ -32,18 +32,18 @@
 
 
 /* luaV_idiv and luaV_mod (lvm.c), the special cases through the real ones */
-#define AR_DIVISION(name,mut)  \
+#define AR_DIVISION(name)  \
 static inline __attribute__((always_inline))  \
 lua_Integer ar_##name (lua_State *L, CallInfo *ci, lua_Integer m,  \
                                                    lua_Integer n) {  \
-  if (jit_unlikely(l_castS2U(n) + 1u <= 1u) && !JIT_MUTATED(mut)) {  /* -1 or 0 */  \
+  if (jit_unlikely(l_castS2U(n) + 1u <= 1u)) {  /* -1 or 0 */  \
     JIT_SAVESTATE();  /* in case of division by 0 */  \
     return luaV_##name(L, m, n);  \
   }  \
   return jit_##name(m, n);  \
 }
-AR_DIVISION(idiv, "t1.arith.idivzero")
-AR_DIVISION(mod, "t1.arith.modzero")
+AR_DIVISION(idiv)
+AR_DIVISION(mod)
 
 
 /*
@@ -54,8 +54,7 @@ AR_DIVISION(mod, "t1.arith.modzero")
 
 /* op_arith_aux: int+int -> iop; numbers -> fop; else MMBIN (TARGET) */
 #define ARITH_AUX(v1,v2,iop,fop) {  \
-  if (jit_likely((ttisinteger(v1) && ttisinteger(v2)) ||  \
-                 JIT_MUTATED("t1.arith.inttype"))) {  \
+  if (jit_likely(ttisinteger(v1) && ttisinteger(v2))) {  \
     lua_Integer i1_ = ivalue(v1); lua_Integer i2_ = ivalue(v2);  \
     setivalue(JIT_vRA, iop(i1_, i2_));  \
     JIT_NEXT();  \
@@ -65,8 +64,7 @@ AR_DIVISION(mod, "t1.arith.modzero")
 /* op_arithf_aux: numbers -> fop; else MMBIN (TARGET) */
 #define ARITHF_AUX(v1,v2,fop) {  \
   lua_Number n1_, n2_;  \
-  if (jit_likely((ttisfloat(v1) && ttisfloat(v2)) ||  \
-                 JIT_MUTATED("t1.arith.flttype"))) {  \
+  if (jit_likely(ttisfloat(v1) && ttisfloat(v2))) {  \
     setfltvalue(JIT_vRA, fop(fltvalue(v1), fltvalue(v2)));  \
     JIT_NEXT();  \
   }  \
@@ -227,7 +225,7 @@ JIT_STENCIL(MMBINK) { AR_MM() }
 JIT_STENCIL(UNM) {
   TValue *rb = JIT_vRB;
   lua_Number nb;
-  if (jit_likely(ttisinteger(rb) || JIT_MUTATED("t1.unm.inttype"))) {
+  if (jit_likely(ttisinteger(rb))) {
     lua_Integer ib = ivalue(rb);
     setivalue(JIT_vRA, intop(-, 0, ib));
     JIT_NEXT();

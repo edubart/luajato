@@ -253,7 +253,7 @@ static int vexitgc (VC *V, const Exit *x, const VSnap *s, const Instruction *u) 
   Item *t = item(R, JIT_ST_tr_gcstep);
   if (t == NULL) return 0;
   t->pc0 = ADDR(u + 1); t->a = (uint32_t)luaP_isIT(*u);
-  if (x->due && !t->a && !luaJ_mutated("t2.val.littertop")) {
+  if (x->due && !t->a) {
     const VScan *S = V->frames[s->frame].scan;  /* (dead ones may hold what it waits for) */
     VSet l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
     for (t->a = 1; l != 0; l >>= 1) t->a++;  /* its registers in use */
@@ -343,7 +343,7 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   t = &R->items[it];
   if (kind) vcallitem(t, F->code + pc, q);
   else { t->t1 = p; t->t1pc = pc; }
-  if (op >= OP_RETURN && op <= OP_RETURN1 && !luaJ_mutated("t2.count.late") &&
+  if (op >= OP_RETURN && op <= OP_RETURN1 &&
       (V->nloops || V->chain[VO_FAST] || V->chain[VO_CHANGE]))
     t->pc0 = ADDR(p->code);  /* for 'luaJ_h_rethook': no RETURN, so a hook comes too late */
   t->x0 = ATPC(pc, EX_INTERP);
@@ -457,8 +457,7 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
   }
   if (!VHASREG(i->b))
     return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), -1 - V->loc[i->b]) >= 0;
-  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir] ||
-                           luaJ_mutated("t2.val.fover")))  /* (two moves less) */
+  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir]))  /* (two moves less) */
     return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
            movereg(R, TY_FLT, d, a);
   return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, d, a, b)) >= 0;
@@ -618,8 +617,8 @@ static int vallcode (VC *V, const VIns *i) {
 /* VO_GET and VO_SET of an item or, with a key c, of what that finds */
 static int vanycode (VC *V, const VIns *i) {
   int get = i->op == VO_GET, ty = i->c ? VI(i->c)->ty : TY_NIL;
-  int k = get && ty == TY_STR && ISK(i->c) && (luaJ_mutated("t2.val.getklong") ||
-          strisshr((const TString *)V->example[i->c]));  /* (a long one: tier 1) */
+  int k = get && ty == TY_STR && ISK(i->c) &&
+          strisshr((const TString *)V->example[i->c]);  /* (a long one: tier 1) */
   static const char *const names[3][5] = {
     {"tm_vset_%B7_%a", "", "tm_vsetw_%a7", "tm_vsets_5_%a7", "tm_vsetv_5_%a7"},
     {"tm_vget_%B7_%a", "tm_vgetf_5_%a7", "tm_vgetw_%a7", "tm_vgets_5_%a7", "tm_vgetv_5_%a7"},
@@ -685,7 +684,7 @@ static int vunmade (VC *V, VR r, int to) {
   VR t;
   for (k = 0; k <= to; k++) V->blocks[k].on = 0;
   for (t = V->chain[VO_NEW]; t; t = VI(t)->prev)
-    if (VI(t)->k == VI(r)->k && (V->need[t] || luaJ_mutated("t2.val.litterneed")))
+    if (VI(t)->k == VI(r)->k && V->need[t])
       V->blocks[VI(t)->block].on = 2;
   for (V->blocks[b].on |= 1; b < to; b++) {
     const VBlock *B = &V->blocks[b];
@@ -712,7 +711,7 @@ static int vlittercode (VC *V, const VIns *i) {
   for EACH(r, VO_FAST) n += VI(r)->ty == TY_STR && V->need[r] < 2 && INSIDE(r);
 #undef EACH
 #undef INSIDE
-  if (n == 0 || luaJ_mutated("t2.val.litter")) return 1;
+  if (n == 0) return 1;
   if ((it = item(V->R, JIT_ST_tr_litter)) == NULL) return 0;
   it->a = (uint32_t)n * (i->moved ? 1 : (uint32_t)sizeof(Table));
   it->x0 = vexitref(V, i->exit, EX_INTERP);
@@ -1052,7 +1051,7 @@ static int vloopcode (VC *V, int b) {
   int l = V->blocks[to].loop, regs = VHASREG(i->a) && (i->b == 0 || VHASREG(i->b));
   Ref out = vexitref(V, B->snap, EX_INTERP);
   if (poll < 0 || (early && !vmoves(V, b, to))) return 0;
-  if (regs && poll == R->nitems - 1 && (!V->loops[l].slow || luaJ_mutated("t2.count.slow"))) {
+  if (regs && poll == R->nitems - 1 && !V->loops[l].slow) {
     R->nitems = poll; poll = -1;  /* the count looks for hooks, once in many turns */
   }
   else if (!exititem(R, poll, out)) return 0;
@@ -1097,7 +1096,7 @@ static int vblockcode (VC *V, int b, int *next) {
   *next = -1;
   R->stubs[b] = R->nitems;
   if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
-                        (!luaJ_mutated("t2.val.bare") && !vbare(V, B->era)))) return 0;
+                        !vbare(V, B->era))) return 0;
   for (r = B->first; r && r != tested; r = VI(r)->next)
     if (V->need[r] >= 2 && VI(r)->op < VO_CMP && VI(r)->op != VO_NOP &&
         !(vopinfo[VI(r)->op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
@@ -1137,7 +1136,7 @@ static int vloopmoves (VC *V) {
     if (L->a < 0 || !L->last || vearly(V, L->last, L->first)) continue;
     i = VI(V->blocks[L->last].last);  /* (it has stepped the index) */
     for (r = V->blocks[L->first].phi; r; r = VI(r)->next)
-      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b && !luaJ_mutated("t2.val.index")) back = i->k;
+      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b) back = i->k;
     if ((back && !vstep(V, i->b, -back)) || !vmoves(V, L->last, L->first) ||
         (back && !vstep(V, i->b, back)) || !jump(R, ref(K_STUB, L->first))) return 0;
   }

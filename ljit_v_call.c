@@ -276,7 +276,7 @@ static VR vgetextra (VC *V, VR key, int c) {
   if (VI(key)->ty != TY_INT || (ISK(key) && KINT(key) < 1)) return 0;
   if (F->nextra) return ISK(key) ? vextra(V, KINT(key)) : 0;
   if ((k = vnewspare(V, 1)) == 0) return 0;
-  if (!ISK(key) && !luaJ_mutated("t2.val.extrapos")) PURE(VO_GE, 0, key, vconstint(V, 1), 0);
+  if (!ISK(key)) PURE(VO_GE, 0, key, vconstint(V, 1), 0);
   append(V, VO_EXTRA, 0, key, 0, 0, VSPARE | k, V->st.block);
   if (ISK(key) && KINT(key) <= ci->u.l.nextraargs)
     o = s2v(V->R->base - 2 - ci->u.l.nextraargs + (int)KINT(key));
@@ -386,9 +386,9 @@ static void vnoway (VC *V) {
   VPend *p = vpend(V, F->parent, F->callpc, 0);
   int k, func = VFUNC(F);
   if (p == NULL) return;
-  for (k = func; k < V->top && !luaJ_mutated("t2.val.wayargs"); k++)
+  for (k = func; k < V->top; k++)
     p->st.s[k] = k - func < F->nargs ? F->in[k - func] : VDEAD;
-  if (GETARG_B(P->code[F->callpc]) == 0 && !luaJ_mutated("t2.val.wayopen"))
+  if (GETARG_B(P->code[F->callpc]) == 0)
     p->st.open = (VR)VOPENTO(func + F->nargs);
   P->seen[F->callpc - P->scan->head].alt = VREAL;
   V->dead = 1;
@@ -412,8 +412,7 @@ static const char *vnoinline (const VC *V, const VCall *C, const Proto *p) {
   const VFrame *F = VF;
   int k, size = p->sizecode, va = isvararg(p);
   if (C->b < 1 || (C->tail && V->frame == 0)) return "v:tail call";
-  if (F->way && !luaJ_mutated("t2.val.wayeffect")) return "v:effect";  /* (it may not
-                                                                          begin one) */
+  if (F->way) return "v:effect";  /* (it may not begin one) */
   if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > LUAJ_MAXDEPTH ||
       (va && (C->mm || C->b + C->cm > VSETBITS - 2 || p->numparams > VSETBITS - 3)))  /* 'vopened' */
     return "v:callee";
@@ -489,7 +488,7 @@ static int venter (VC *V, const VCall *C) {
   N->self = (cl == R->cl);
   if (C->known != CALLEE_KNOWN || N->self) {
     VR is = visproto(V, C->fn, cl, N->guard);  /* (maybe that of an earlier call, in a loop) */
-    if (vdom(V, VI(N->guard)->block, VI(is)->block) && !luaJ_mutated("t2.val.isguard"))
+    if (vdom(V, VI(N->guard)->block, VI(is)->block))
       N->guard = is;
   }
   for (k = 0; moved && k < n; k++) args[k] = RDANY(C->a + !C->cm + k);
@@ -522,7 +521,7 @@ static int vselfturn (VC *V, const VCall *C) {
     args[k] = k < C->b - 1 ? RDANY(C->a + 1 + k) : vconstbits(V, TY_NIL, 0);
   visproto(V, C->fn, F->cl, 0);
   if (V->R->why) return 0;
-  if (!luaJ_mutated("t2.val.tailed")) append(V, VO_TAILED, 0, 0, 0, 0, 0, V->st.block);
+  append(V, VO_TAILED, 0, 0, 0, 0, 0, V->st.block);
   memcpy(V->st.s, args, (size_t)k * sizeof(VR));
   for (k += (isvararg(p) != 0); k < p->maxstacksize; k++) V->st.s[k] = VDEAD;
   V->st.snap = V->st.open = 0;
@@ -536,7 +535,7 @@ static int vpasson (VC *V, int pc) {
   const Instruction *i = VF->code + pc;
   VCall C = {.pc = pc + 1, .a = GETARG_A(i[1]), .b = GETARG_A(*i) - GETARG_A(i[1]), .tail = 1};
   if (V->frame > 0 || GETARG_C(*i) != 0 || GET_OPCODE(i[1]) != OP_TAILCALL ||
-      (C.b != VF->scan->p->numparams + 1 && !luaJ_mutated("t2.val.passon"))) return 0;
+      C.b != VF->scan->p->numparams + 1) return 0;
   C.fn = RD(C.a);
   return vselfturn(V, &C);
 }
@@ -597,11 +596,11 @@ static int vchoose (VC *V, int pc, VR *to) {
   }
   if (isc) {
     is = vconstbits(V, TY_CFN, ADDR(V->example[fn]));
-    if (!luaJ_mutated("t2.call.example")) vexis(V, is, V->example[fn]);  /* ('vispcall') */
+    vexis(V, is, V->example[fn]);  /* ('vispcall') */
   }
   if (n == 0 || k == n - 1) {  /* the check is here, not before a loop: 'newcallee' */
     V->st.snap = vsnap(V, pc, &V->st);
-    if (isc && !luaJ_mutated("t2.call.isc")) PUREG(VO_IS, TY_CFN, fn, is, 0, vhere(V, V->st.block));
+    if (isc) PUREG(VO_IS, TY_CFN, fn, is, 0, vhere(V, V->st.block));
   }
   else {
     vbranch(V, VC_EQ, vwhich(V, fn), isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
@@ -612,7 +611,7 @@ static int vchoose (VC *V, int pc, VR *to) {
     *alt = (unsigned char)(k + 2);
   }
   if (isc) *to = vsetfn(V, pc, is);
-  return *alt || luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;
+  return *alt ? CALLEE_KNOWN : CALLEE_LAST;
 }
 
 /* The function of the CALL at 'pc'.  If that found a Lua function once, and a C function
@@ -645,7 +644,7 @@ static int vispcall (VC *V, VCall *C) {
   (void)vconstfn(V, C->fn);
   vframes(V, VF->off + C->a + 3 + LUA_MINSTACK, 0);
   C->fn = f; C->a++; C->b--; C->pcall = 1;
-  if (C->known && !luaJ_mutated("t2.call.pcallfn")) C->known = CALLEE_LAST;  /* (it was 'pcall') */
+  if (C->known) C->known = CALLEE_LAST;  /* (it was 'pcall') */
   V->mm = 1;
   return 1;
 }
@@ -730,7 +729,7 @@ static int vnoevent (VC *V, VR x, TMS e) {
    walk goes on in that */
 static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
   const VFrame *F = VF;
-  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT && !luaJ_mutated("t2.val.catplace");
+  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT;
   int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
   VCall C = {.pc = pc, .fn = fn, .a = a, .b = 3 + (z != 0), .mm = 1,
              .pcall = F->pcall ? 2 : 0, .res = F->off + res, .want = (z == 0)};
@@ -799,7 +798,7 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
   }
   for (;; n--) {
     VR guard = 0;
-    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, &guard)) return 0;
+    if (!vlacks(V, *t, key, &guard)) return 0;
     m = vevent(V, *t, e);
     if (n == 0 || m == 0 || V->R->why) return m;
     *t = m;
@@ -856,7 +855,7 @@ static int vpushto (VC *V, int f, int end) {
   t->rb = SLOTS(F->off - P->off);
   t->a = SLOTS(F->scan->p->maxstacksize);
   t->cs = (uint32_t)(F->want + 1) | (F->tail ? (uint32_t)CIST_TAIL : 0) |
-          (luaJ_mutated("t2.val.callcm") ? 0 : (uint32_t)F->cm << CIST_CCMT);
+          ((uint32_t)F->cm << CIST_CCMT);
   t->pc0 = ADDR(p->code + F->callpc + 1);
   t->pc1 = ADDR(luaJ_postaddr(p, F->callpc));
   if (F->mm) {  /* as 'mmframe' does it */
@@ -880,8 +879,7 @@ static int vpushto (VC *V, int f, int end) {
 
 static int vpush (VC *V, int f, int open) {
   int end = V->frames[f].off + V->frames[f].scan->p->maxstacksize;
-  return vpushto(V, f, open > end && !luaJ_mutated("t2.pcall.open") ? open : end);  /* (open
-                                                     results may lie above it) */
+  return vpushto(V, f, open > end ? open : end);  /* (open results may lie above it) */
 }
 
 /* (code) at the entry or in an era, with the exit 'sn': there is room for 'depth'

@@ -170,7 +170,6 @@ void luaJ_initstate (lua_State *L) {
   g->jit = NULL;
   if (envint("LUA_JIT", 1) == 0)
     return;
-  luaJ_mutate_init();  /* LUA_JIT_MUTATE (-DLUAJ_MUTATE builds only) */
   js = (JitState *)calloc(1, sizeof(JitState));
   if (js == NULL)
     return;  /* JIT off */
@@ -399,7 +398,7 @@ static int setprot (JitState *js, uint32_t off, size_t size, int prot) {
 static int opencode (JitState *js, uint32_t off, size_t size) {
   unsigned char *p = js->arena + ARENA_PAGE;
   if (!js->on || !jit_os_protect(p, ARENA_PAGE, JIT_OS_RW)) return 0;
-  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX) && !luaJ_mutated("t1.code.refused")) {
+  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX)) {
     js->on = 0;
     return 0;
   }
@@ -731,7 +730,6 @@ static inline uint64_t valuehole (Comp *C, JitProto *jp, int pc, int h) {
     case JIT_HOLE_TPL:
       if (saws(i)) return (uint64_t)(uintptr_t)(jp->saw + pc);  /* ('t1_saw') */
       return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
-    case JIT_HOLE_MUT: return luaJ_muthole;
     case JIT_HOLE_NCACHE:
       return (uint64_t)(uintptr_t)(jp->data + C->ksize) +
              (uint64_t)pc * JIT_NCACHE_N * sizeof(uint32_t);
@@ -1122,7 +1120,7 @@ static int longbody (const Proto *p, int pc) {
     run += (pc >= far);
     if (t > far) far = t;
   }
-  return run > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody");
+  return run > LUAJ_MAXBODY;
 }
 
 
@@ -1218,7 +1216,7 @@ void luaJ_freeproto_ (lua_State *L, Proto *p) {
     TValue at;  /* the names that 'morekeys' keeps for it */
     Table *own = luaJ_own(L);
     setpvalue(&at, t);
-    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
+    if (t->base != t && own != NULL)
       (void)luaH_pset(own, &at, &G(L)->nilvalue);
   }
   freejp(js, jp);
@@ -1291,7 +1289,7 @@ void luaJ_halfmade (lua_State *L, CallInfo *ci) {
   const Proto *p = ci_func(ci)->p;
   const JitTpl *t = p->jit != NULL ? p->jit->tpls : NULL;
   int pc = cast_int(ci->u.l.savedpc - p->code);
-  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
+  for (; t != NULL; t = t->next) {
     const TValue *o = s2v(ci->func.p + 1 + t->reg);
     if (t->pc < pc && pc <= t->last && ttistable(o))
       luaJ_tplplaces(L, hvalue(o), t, NULL);

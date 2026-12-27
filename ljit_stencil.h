@@ -48,7 +48,6 @@
 **   JIT_U64(PC0|PC1)                &code[pc], &code[pc+1]
 **   JIT_U64(T2REF)                  tier-2 region of a back-edge (ljit_t2.h)
 **   JIT_U64(TPL)                    template of a constructor (ljit_emit.h)
-**   JIT_MUTATED("name")             mutation point (MUT hole, ljit_emit.h)
 **   JIT_KB/KC/KBX/KAX               &K[B], &K[C], &K[Bx], &K[Ax of next]
 **   JIT_GOTO(h) / JIT_ADDR(h), h in:
 **     CONT   next instruction (pc+1; pc+2 after an arithmetic op, which
@@ -242,8 +241,6 @@ JIT_DECL_HOLE(T2REF);
 JIT_DECL_HOLE(TPL);
 /* tier 2: the address of 'luaJ_changes' */
 JIT_DECL_HOLE(CHANGES);
-/* -DLUAJ_MUTATE builds: luaJ_muthash of the active mutant, or 0 */
-JIT_DECL_HOLE(MUT);
 /* per-pc u32 slots (JIT_NCACHE_N of them, JIT_NONODE at first),
    e.g. the node index where a constant key was last found */
 typedef uint32_t JitNCache[JIT_NCACHE_N];
@@ -318,7 +315,7 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 ** that has not been started: X0 before any side effect, X1/X2/XT after).
 */
 #define JIT_POLL(xh)  \
-	{ if (jit_unlikely(JIT_ISNZ(JIT_CI->u.l.trap)) && !JIT_MUTATED("t1.trap.poll")) {  \
+	{ if (jit_unlikely(JIT_ISNZ(JIT_CI->u.l.trap))) {  \
 	    if (jit_likely(L->hookmask == 0)) JIT_CI->u.l.trap = 0;  \
 	    else JIT_GOTO(xh); } }
 
@@ -379,22 +376,6 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 
 
 /*
-** Stencil mutation point (ljit_emit.h): true when LUA_JIT_MUTATE names
-** 'name' (a string literal); the constant 0 unless -DLUAJ_MUTATE.  Use
-** it as 'if (!JIT_MUTATED("t1.x.y") && check fails) goto slow;' so that
-** the mutant takes the path of a passing check.
-*/
-#if defined(LUAJ_MUTATE)
-#define JIT_MUTATED(name)  __extension__ ({  \
-	_Static_assert(sizeof(name) <= JIT_MUTNAMEMAX + 1, "mutation point name too long");  \
-	JIT_NOTE(".ljit.mut", mpn_, name);  \
-	(uint32_t)JIT_U32(MUT) == luaJ_muthash(JIT_MUTPAD(name)); })
-#else
-#define JIT_MUTATED(name)	0
-#endif
-
-
-/*
 ** Value tag (low byte) and key tag of a node in one load, for one compare.
 ** The load goes to a register (the 'asm'): a compare of memory with a 16-bit
 ** constant stops the decoders of Intel CPUs for 3 cycles.
@@ -440,11 +421,10 @@ int jit_ftoi (lua_Number n, lua_Integer *i) {
 #if defined(JIT_F2I)
   *i = JIT_F2I(n);
 #else
-  if (!(n >= (lua_Number)LUA_MININTEGER && n < -(lua_Number)LUA_MININTEGER) &&
-      !JIT_MUTATED("t2.ftoi.range")) return 0;
+  if (!(n >= (lua_Number)LUA_MININTEGER && n < -(lua_Number)LUA_MININTEGER)) return 0;
   *i = (lua_Integer)n;
 #endif
-  return cast_num(*i) == n || JIT_MUTATED("t2.ftoi.frac");
+  return cast_num(*i) == n;
 }
 
 
@@ -459,9 +439,9 @@ static const struct __attribute__((packed)) {
 };
 
 /* 'luaC_barrierback(L, h, v)' of a value with tag 'vt', in line, and on */
-#define JIT_BARRIERNEXT(h,vt,vv,mut)  \
+#define JIT_BARRIERNEXT(h,vt,vv)  \
   { if (((vt) & BIT_ISCOLLECTABLE) && jit_unlikely(isblack(h)) &&  \
-        jit_unlikely(iswhite((vv).gc)) && !JIT_MUTATED(mut)) {  \
+        jit_unlikely(iswhite((vv).gc))) {  \
       if (getage(h) != G_TOUCHED2) {  /* not in a gray list? */  \
         (h)->gclist = G(L)->grayagain; G(L)->grayagain = obj2gco(h);  \
       }  \

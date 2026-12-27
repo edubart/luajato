@@ -63,8 +63,7 @@
 static inline __attribute__((always_inline))
 int cmp_flt (const TValue *o, lua_Number *n) {
   if (ttisfloat(o)) { *n = fltvalue(o); return 1; }
-  if (!ttisinteger(o) || (l_castS2U(ivalue(o)) + (1ull << 53) > (1ull << 54) &&
-                          !JIT_MUTATED("t1.cmp.exact"))) return 0;
+  if (!ttisinteger(o) || l_castS2U(ivalue(o)) + (1ull << 53) > (1ull << 54)) return 0;
   *n = cast_num(ivalue(o));
   return 1;
 }
@@ -72,13 +71,11 @@ int cmp_flt (const TValue *o, lua_Number *n) {
 #define CMP_ORDER(opi,opf,strs,full,K) {  \
 	int cond;  \
 	lua_Number na, nb;  \
-	if (jit_likely((ttisinteger(JIT_vRA) && ttisinteger(JIT_vRB)) ||  \
-	               JIT_MUTATED("t1.cmp.inttype")))  \
+	if (jit_likely(ttisinteger(JIT_vRA) && ttisinteger(JIT_vRB)))  \
 	  cond = opi(ivalue(JIT_vRA), ivalue(JIT_vRB));  \
 	else if (cmp_flt(SRA, &na) && cmp_flt(SRB, &nb))  \
 	  cond = opf(na, nb);  \
-	else if ((ttisstring(SRA) || JIT_MUTATED("t1.cmp.str")) &&  \
-	         ttisstring(SRB) && JIT_CALLSOK)  \
+	else if (ttisstring(SRA) && ttisstring(SRB) && JIT_CALLSOK)  \
 	  cond = strs;  \
 	else  /* large integers with floats, metamethods */  \
 	  CMP_PROTECT(cond, full(L, SRA, SRB), K);  \
@@ -101,9 +98,9 @@ CMP_DEFINE(LE, BODY_LE)
 #define CMP_ORDERI(opi,opf,inv,tm,K) {  \
 	lua_Integer im = JIT_S32(SB);  \
 	int cond;  \
-	if (jit_likely(ttisinteger(JIT_vRA) || JIT_MUTATED("t1.cmpi.inttype")))  \
+	if (jit_likely(ttisinteger(JIT_vRA)))  \
 	  cond = opi(ivalue(JIT_vRA), im);  \
-	else if (ttisfloat(SRA) || JIT_MUTATED("t1.cmpi.flttype"))  \
+	else if (ttisfloat(SRA))  \
 	  cond = opf(fltvalue(SRA), cast_num(im));  \
 	else  \
 	  CMP_PROTECT(cond, luaT_callorderiTM(L, SRA, (int)im, inv,  \
@@ -121,8 +118,7 @@ CMP_DEFINE(GEI, BODY_GEI)
 
 
 /* a metatable known to have no '__eq' */
-#define CMP_NOEQ(mt)	((mt) == NULL || ((mt)->flags & (1u << TM_EQ)) ||  \
-			 JIT_MUTATED("t2.eq.meta"))
+#define CMP_NOEQ(mt)	((mt) == NULL || ((mt)->flags & (1u << TM_EQ)))
 /* values of one tag compare raw (but tables and userdata with a metatable, and
    long strings); other pairs by the generic code */
 #define EQ_SLOW(K)	CMP_PROTECT(cond, luaV_equalobj(L, SRA, SRB), K)

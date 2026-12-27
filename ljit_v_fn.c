@@ -60,7 +60,7 @@ static void vfnreal (VC *V, VR r) {
 static int vthere (const VC *V, int f) {
   int g;
   for (g = V->frame; g >= 0; g = V->frames[g].parent) if (g == f) return 1;
-  return luaJ_mutated("t2.fn.there");
+  return 0;
 }
 
 /* The variable that is upvalue 'j' of 'q', which OP_CLOSURE at 'pc' makes: the value that
@@ -144,7 +144,7 @@ static void vfnsclosed (VC *V, int pc, int s) {
   if (V->nfns == 0) return;
   vheld(V, &V->st, pc + 1, &h);
   for (k = 0; k < V->nobnames; k++)
-    if (h.on[k] && vfnhas(V, V->st.s[k], s) && !luaJ_mutated("t2.fn.close")) {
+    if (h.on[k] && vfnhas(V, V->st.s[k], s)) {
       vfnreal(V, V->st.s[k]); return;
     }
 }
@@ -155,8 +155,10 @@ void vfnafter (VC *V, const VLoop *L, VR r) {
   int j;
   if ((r & VLAZY) || r < L->was.nir || !VISFNEW(r)) return;
   for (j = 0; j < FNOF(r)->n; j++)
-    if (FNOF(r)->up[j].frame >= 0 && !vthere(V, FNOF(r)->up[j].frame) &&
-        !luaJ_mutated("t2.fn.after")) { vfnreal(V, r); return; }
+    if (FNOF(r)->up[j].frame >= 0 && !vthere(V, FNOF(r)->up[j].frame)) {
+      vfnreal(V, r);
+      return;
+    }
 }
 
 /* are all closures only needed by exits? */

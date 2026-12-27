@@ -109,10 +109,17 @@ if [ ! -x "$OUT/stock/$T" ]; then
   mkdir -p "$OUT/stock"; git -C "$SRC" archive "$STOCK_COMMIT" | tar -x -C "$OUT/stock"
   build "$OUT/stock" ${STOCKARGS[@]+"${STOCKARGS[@]}"} lua
 fi
+markpoints() {  # (the sources with their mutation points; only what differs is new for make)
+  local t="$OUT/marked" f; rm -rf "$t"; mkdir "$t"
+  cp -p "$SRC"/*.c "$SRC"/*.h "$SRC"/*.lua "$SRC/makefile" "$t/"
+  "$HERE/mutpoints.sh" on "$t" || { echo "port: mutate.patch does not fit the sources (mutpoints.sh)"; exit 1; }
+  for f in "$t"/*; do cmp -s "$f" "$OUT/mutate/${f##*/}" || cp "$f" "$OUT/mutate/"; done
+}
 for d in jit check mutate ltests; do  # (make rebuilds what changed)
   mkdir -p "$OUT/$d/testes"
   cp -pu "$SRC"/*.c "$SRC"/*.h "$SRC"/*.lua "$SRC/makefile" "$OUT/$d/"
   cp -pu "$SRC"/testes/*.lua "$OUT/$d/testes/"
+  [ $d != mutate ] || markpoints
 done
 build "$OUT/jit" $T; build "$OUT/check" TESTS=-DLUAJ_T2CHECK $T
 [ $ARCH = windows ] || [ $QUICK = 1 ] || build "$OUT/mutate" TESTS=-DLUAJ_MUTATE $T

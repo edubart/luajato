@@ -74,7 +74,6 @@ static void vmark (VC *V, VR *stack, VR v, int need) {
 static void vexacts (VC *V) {
   int more, op;
   VR r;
-  if (luaJ_mutated("t2.val.exact")) return;
   for (r = V->chain[VO_ITEMT]; r; r = VI(r)->prev)
     if (V->need[r] && !VI(VI(r)->d)->exact) VOLD(VI(r)->d)->exact = 1;
   do {
@@ -119,8 +118,7 @@ static int vlasts (VC *V) {
   for (l = 1; l <= V->nloops; l++) {
     const VLoop *L = &V->loops[l];
     const VIns *c;
-    if (L->index == 0 || L->mem || !L->last ||
-        (L->step != 1 && !luaJ_mutated("t2.val.laststep"))) continue;
+    if (L->index == 0 || L->mem || !L->last || L->step != 1) continue;
     V->loop = L->outer; V->st.block = L->pre;
     c = VI(L->count);
     r = c->op == VO_SUB && c->b == L->init ? c->a : vintarith(V, VO_ADD, L->count, L->init);
@@ -245,7 +243,7 @@ static void vplaces (VC *V) {
       B->deep--;  /* (not in each turn) */
     ++p;
     for (r = B->phi; r; r = VI(r)->next) {  /* (all are written, also one that nothing uses) */
-      V->pos[r] = p; V->end[r] = p + !luaJ_mutated("t2.val.deadphi");
+      V->pos[r] = p; V->end[r] = p + 1;
     }
     for (r = B->first; r; r = VI(r)->next) V->pos[r] = V->end[r] = ++p;
     V->bpos[b] = ++p;
@@ -330,8 +328,7 @@ static int vslotlike (const VC *V, VR r, const int *end, const int *ty) {
   for (j = 0; j < 3 && (u = V->hint[u]) != 0; j++) { h[n++] = u; h[n++] = VI(u)->a; }
   for (j = 0; j < n; j++) {
     int k = V->loc[h[j]] < 0 && V->loc[h[j]] > VSPILL ? -1 - V->loc[h[j]] - V->top : -1;
-    if (k >= V->tmp && ty[k] == VISFLT(r) &&
-        (end[k] <= V->pos[r] || luaJ_mutated("t2.val.slotend"))) return k;
+    if (k >= V->tmp && ty[k] == VISFLT(r) && end[k] <= V->pos[r]) return k;
   }
   return -1;
 }

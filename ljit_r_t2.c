@@ -137,7 +137,7 @@ void luaJ_t2_depsfree (void *deps) {
   T2Dep *d = (T2Dep *)deps, *next;
   for (; d != NULL; d = next) {
     next = d->pnext;
-    if (!luaJ_mutated("t2.inl.inval")) luaJ_t2_unprobe(d->r);
+    luaJ_t2_unprobe(d->r);
     d->pnext = NULL; d->pprev = NULL;
   }
 }
@@ -167,7 +167,7 @@ static void freedeps (JitT2Ref *r) {
 static int waitforloop (JitT2Proto *tp) {
   JitT2Ref *r = &tp->r[tp->n - 1];
   while (r > tp->r && !(r->state == T2S_ON && r->nentry)) r--;
-  if (r == tp->r || luaJ_mutated("t2.later")) return 0;
+  if (r == tp->r) return 0;
   tp->later = r; tp->laterentry = r->entry;
   if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, r->probe.at);
   r->entry = NULL; r->nhot = 1;
@@ -321,7 +321,7 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
   }
   L->top.p = base + d->top;  /* (an emergency collection) */
   if (copy) { sethvalue2s(L, ra, t); }
-  else if (d->tpl == NULL || isdummy(&d->tpl->t) || luaJ_mutated("t2.obj.realdue")) {
+  else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
     luaJ_h_newtable(L, ra, d->nh, d->na);
     t = hvalue(s2v(ra));
   }

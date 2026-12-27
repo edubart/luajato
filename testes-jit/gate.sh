@@ -60,7 +60,7 @@ makevars() {   # cfg -> make arguments (one per line); TESTS lands in CFLAGS
     hardstack) echo "TESTS=$LT -DHARDSTACKTESTS" ;;
     asan)      echo "TESTS=-O1 -g -DLUAI_ASSERT -ftrivial-auto-var-init=pattern $SAN"; echo "MYLDFLAGS=-Wl,-E $SAN" ;;
     check)     echo "TESTS=-DLUAJ_T2CHECK" ;;  # release + ljit_v_test.c (fuzz.sh)
-    mutate)    echo "TESTS=-DLUAJ_MUTATE" ;;   # mutation points (mutate.sh)
+    mutate)    echo "TESTS=-DLUAJ_MUTATE" ;;   # mutation points (mutpoints.sh, mutate.sh)
     *) echo "gate: unknown config $1" >&2; return 1 ;;
   esac
   return 0
@@ -82,11 +82,12 @@ build() {      # cfg: snapshot $SRC into $BUILD/$cfg (rebuild only if hash chang
   local c=$1 d="$BUILD/$1" h mv
   mv=$(makevars "$c") || return 1
   h=$( { cd "$SRC" && ls -1 *.c *.h *.lua makefile testes/*.lua 2>/dev/null | sort |
-         xargs sha1sum; echo "$mv"; echo "$CC"; } | sha1sum | cut -c1-16)
+         xargs sha1sum; [ $c != mutate ] || cat "$HERE/mutate.patch"; echo "$mv"; echo "$CC"; } | sha1sum | cut -c1-16)
   if [ -x "$d/lua" ] && [ "$(cat "$d/.hash" 2>/dev/null)" = "$h" ]; then return 0; fi
   rm -rf "$d"; mkdir -p "$d/testes"
   (cd "$SRC" && cp -p *.c *.h makefile "$d/" && { cp -p *.lua "$d/" 2>/dev/null; true; } &&
    cp -p testes/*.lua "$d/testes/")
+  [ $c != mutate ] || "$HERE/mutpoints.sh" on "$d" || { echo "gate: mutate.patch does not fit the sources (mutpoints.sh)"; return 1; }
   local args=("CC=$CC"); while IFS= read -r l; do [ -n "$l" ] && args+=("$l"); done <<<"$mv"
   if taskset -c "$CPUS" make -C "$d" -j16 "${args[@]}" >"$BUILD/logs/build-$c.log" 2>&1; then
     echo "$h" > "$d/.hash"

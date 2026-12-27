@@ -2,7 +2,7 @@
 # testes-jit/mutate.sh -- mutation testing of the JIT's guards (README.md).
 #   mutate.sh [--only n1,n2|--match REGEX|--since COMMIT] [-j N] [--full] [--keep] [--save]
 # Builds the 'mutate' config (release + -DLUAJ_MUTATE, gate.sh), lists its
-# mutation points (LUA_JIT_MUTATE=list) and runs the checks once per point
+# mutation points (LUA_JIT_MUTATE=list; mutpoints.sh) and runs the checks once per point
 # with that mutant active.  A mutant is CAUGHT when some check differs from
 # stock Lua 5.5.1 (output or exit status, crash or timeout); a mutant no
 # check catches SURVIVED: a guard no test needs, i.e. a hole in the tests.
@@ -24,8 +24,8 @@
 # One line per mutant ("CAUGHT name  by <check>" / "SURVIVED name"),
 # a summary, exit status 1 if any mutant survived.  Mutants run in
 # parallel (-j, default: CPUs of GATE_CPUS).  Work in .build/mutate-run/.
-# --since COMMIT, for development: only the points whose source file differs
-# from COMMIT (and points that no source file names).
+# --since COMMIT, for development: only the points whose source file or line in mutate.patch
+# differs from COMMIT (and points that no source file names).
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC=$(cd "$HERE/.." && pwd)
@@ -91,12 +91,14 @@ if [ -n "$ONLY" ]; then
 fi
 if [ -n "$SINCE" ]; then
   names() {  # FILE...: the points they name, whole or by a pasted prefix ("t1.im." name ".id")
-    local p src; src=$(cd "$SRC" && cat /dev/null "$@" 2>/dev/null)
+    local p src; src=$(cd "$MB" && cat /dev/null "$@" 2>/dev/null)
     for p in $ALLPOINTS; do case $src in *"\"$p\""*|*"\"${p%.*.*}.\""*) echo "$p" ;; esac; done
   }
   new=$(cd "$SRC" && git ls-files -o --exclude-standard -- '*.c' '*.h')
   changed="$new $(cd "$SRC" && git diff --name-only "$SINCE" -- '*.c' '*.h')"
   POINTS=$(comm -12 <(echo "$POINTS") <({ names $changed
+    (cd "$SRC" && git diff "$SINCE" -- testes-jit/mutate.patch) | sed -n 's/^++//p' |
+      grep -oE '"t[12]\.[^"]*"' | tr -d '"'
     comm -23 <(echo "$POINTS") <(names $new $(cd "$SRC" && git ls-files -- '*.c' '*.h')); } | sort -u))
   [ -n "$POINTS" ] || { echo "mutate: no mutation point in the files changed since $SINCE"; exit 0; }
 fi

@@ -54,8 +54,6 @@
 
 #define REFUSE		(-1)
 
-/* guard 'c' unless mutation point 't1.lib.<p>' drops it */
-#define ok(p,c)		((c) || luaJ_mutated("t1.lib." p))
 
 /* the function 'f' of a library: 'g' with 'x' */
 #define FAST(f,g,x)  \
@@ -118,7 +116,7 @@ static lua_Unsigned scaled (lua_Number n, int k) {
   lua_Unsigned m;
   int x;
   Wide v;
-  if (!ok("fixed.range", l_mathop(fabs)(n) * p10[k] < 9e18)) return NOROOM;
+  if (!(l_mathop(fabs)(n) * p10[k] < 9e18)) return NOROOM;
   memcpy(&m, &n, sizeof(m));
   x = cast_int(m >> 52) & 0x7ff;  /* exponent, biased */
   m &= ((lua_Unsigned)1 << 52) - 1;
@@ -131,8 +129,7 @@ static lua_Unsigned scaled (lua_Number n, int k) {
     const Wide half = (Wide)1 << (x - 1);
     const Wide rest = v & (2 * half - 1);
     v >>= x;
-    if (rest > half || (rest == half &&
-                        ((v & 1) || luaJ_mutated("t1.lib.fixed.even"))))
+    if (rest > half || (rest == half && (v & 1)))
       v++;
   }
   return (lua_Unsigned)v;
@@ -147,12 +144,12 @@ static lua_Unsigned scaled (lua_Number n, int k) {
 static int shortest (lua_Number a, int p, lua_Unsigned *u) {
   static const lua_Number low[] = {1, 1e-1, 1e-2, 1e-3, 1e-4};
   int i = 0, k = p - 1;
-  if (!ok("num.small", a >= 1e-4) || !(a < p10[p])) return -1;
+  if (!(a >= 1e-4) || !(a < p10[p])) return -1;
   if (a < 1) { while (i < 4 && a < low[i]) i++; k += i; }
   else while (a >= p10[++i]) k--;
-  if (!ok("num.digits", k <= 19)) return -1;
+  if (k > 19) return -1;
   *u = scaled(a, k);
-  if (k == 0 && !ok("num.carry", *u < (lua_Unsigned)p10[p])) return -1;
+  if (k == 0 && *u >= (lua_Unsigned)p10[p]) return -1;
 #define STRIP(when,n,t)  when (k >= (n) && *u % (t) == 0) { *u /= (t); k -= (n); }
   STRIP(if, 8, 100000000) STRIP(if, 4, 10000) STRIP(while, 1, 10)
   return k;
@@ -187,10 +184,9 @@ unsigned luaJ_num2str (const TValue *o, char *buff) {
     }
     if (k > 0 || a == cast_num(u)) ;
     else if ((k = shortest(a, 15, &u)) < 0 ||
-             (!ok("num.exact", cast_num(u) / p10[k] == a) &&
-              (k = shortest(a, 17, &u)) < 0))
+             (cast_num(u) / p10[k] != a && (k = shortest(a, 17, &u)) < 0))
       return luaO_tostringbuff(o, buff);
-    if (decimalpoint() != '.')  /* (no mutation point: needs a locale) */
+    if (decimalpoint() != '.')  /* (another locale) */
       return luaO_tostringbuff(o, buff);
     b = (k == 0) ? pointdigits(e, u * 10, 1, '.') : pointdigits(e, u, k, '.');
   }
@@ -227,7 +223,7 @@ double luaJ_strtod (const char *s, char **end) {
       u = u * 10 + cast_uint(*p - '0');
     k = cast_int(b - p);
   }
-  if (n - k == 0 || !ok("read.digits", n - k <= 19)) return strtod(s, end);
+  if (n - k == 0 || n - k > 19) return strtod(s, end);
   if ((*p | 0x20) == 'e') {
     int e = 0, neg = (p[1] == '-');
     b = (p += 1 + (neg || p[1] == '+'));
@@ -236,16 +232,15 @@ double luaJ_strtod (const char *s, char **end) {
     k += neg ? -e : e;
   }
   if (*p != '\0' && *p != ' ') return strtod(s, end);
-  if (ok("read.exact", u <= (lua_Unsigned)1 << 53) &&
-      ok("read.power", -22 <= k && k <= 22))
+  if (u <= (lua_Unsigned)1 << 53 && -22 <= k && k <= 22)
     r = k < 0 ? cast_num(u) / p10[-k & 31] : cast_num(u) * p10[k & 31];
-  else if (0 <= k && ok("read.mul", k <= 19))
+  else if (0 <= k && k <= 19)
     r = cast_num((Wide)u * (lua_Unsigned)p10[k & 31]);
-  else if (k < 0 && ok("read.div", k >= -19)) {
+  else if (k < 0 && k >= -19) {
     const lua_Unsigned d = (lua_Unsigned)p10[-k & 31];
     const int z = __builtin_clzll(u);  /* (u > 2^53) */
     const Wide v = (Wide)(u << z) << 64;
-    r = cast_num(v / d | (v % d != 0 && !luaJ_mutated("t1.lib.read.rest"))) *
+    r = cast_num(v / d | (v % d != 0)) *
         0x1p-64 / cast_num((lua_Unsigned)1 << z);
   }
   else return strtod(s, end);
@@ -281,9 +276,9 @@ LUAI_DDEC(const luaL_Reg *const luaJ_tablib;)
 LUAI_FUNC int luaJ_random (lua_State *L);  /* lmathlib.c */
 
 /* 'res' = integer argument 'i' (from 0), or 'def' if absent */
-#define optint(p,i,def,res)  \
+#define optint(i,def,res)  \
   { if (n <= (i)) (res) = (def);  \
-    else if (ok(p, ttisinteger(s2v(a + (i))))) (res) = ivalue(s2v(a + (i)));  \
+    else if (ttisinteger(s2v(a + (i)))) (res) = ivalue(s2v(a + (i)));  \
     else return REFUSE; }
 
 
@@ -343,15 +338,14 @@ TString *luaJ_newlstr (lua_State *L, const char *s, size_t l) {
 static inline TString *newstr (lua_State *L, const char *s, size_t l) {
   int isshort = (l <= LUAI_MAXSHORTLEN);
   TString *ts;
-  if (!isshort &&
-      !ok("str.long", G(L)->GCdebt > (l_mem)luaS_sizelngstr(l, LSTRREG)))
+  if (!isshort && G(L)->GCdebt <= (l_mem)luaS_sizelngstr(l, LSTRREG))
     return NULL;
-  ts = luaJ_mutated("t1.lib.str.memory") ? luaS_newlstr(L, s, l) : luaJ_newlstr(L, s, l);
+  ts = luaJ_newlstr(L, s, l);
   if (ts == NULL) return NULL;
 #if defined(HARDMEMTESTS)
   if (gcrunning(G(L))) return NULL;  /* 'condchangemem' would run a GC */
 #endif
-  return (isshort && !ok("str.short", G(L)->GCdebt > 0)) ? NULL : ts;
+  return (isshort && G(L)->GCdebt <= 0) ? NULL : ts;
 }
 
 static int pushstr (lua_State *L, const char *s, size_t l) {
@@ -366,7 +360,7 @@ static int pushstr (lua_State *L, const char *s, size_t l) {
    initial area (l <= LUAL_BUFFERSIZE): the buffer's placeholder is above it */
 static int pushresult (lua_State *L, const char *s, size_t l) {
   int n = pushstr(L, s, l);
-  if (n != REFUSE && !luaJ_mutated("t1.lib.dead.box"))
+  if (n != REFUSE)
     setpvalue(s2v(L->top.p), (void *)L);
   return n;
 }
@@ -375,9 +369,9 @@ static int pushresult (lua_State *L, const char *s, size_t l) {
 /* first argument: a table whose length and new items are its own, or NULL */
 static Table *listarg (lua_State *L, StkId a, int n) {
   Table *t;
-  if (!ok("tab.n", n >= 1) || !ok("tab.type", ttistable(s2v(a)))) return NULL;
+  if (n < 1 || !ttistable(s2v(a))) return NULL;
   t = hvalue(s2v(a));
-  return ok("tab.meta", luaJ_ownlist(L, t)) ? t : NULL;
+  return luaJ_ownlist(L, t) ? t : NULL;
 }
 
 /* would no '__index' be called for the 'n' items after the first 'i' (in the array)? */
@@ -399,16 +393,15 @@ static int f_remove (lua_State *L, StkId a, int n) {
   Table *t = listarg(L, a, n);
   if (t == NULL) return REFUSE;
   size = l_castU2S(luaH_getn(L, t));
-  optint("remove.pos", 1, size, pos);
+  optint(1, size, pos);
   if (pos > size && pos - 1 == size && t->metatable == NULL) {  /* nothing there, nothing to do */
     setnilvalue(s2v(L->top.p)); L->top.p++;
     return 1;
   }
-  if (!ok("remove.array", l_castS2U(size) <= t->asize) ||
-      !ok("remove.range", l_castS2U(pos) - 1u < l_castS2U(size)))
+  if (l_castS2U(size) > t->asize || l_castS2U(pos) - 1u >= l_castS2U(size))
     return REFUSE;
   pos--;  /* C index */
-  if (!ok("remove.index", readable(t, l_castS2U(pos), l_castS2U(size - pos)))) return REFUSE;
+  if (!readable(t, l_castS2U(pos), l_castS2U(size - pos))) return REFUSE;
   arr2obj(t, pos, s2v(L->top.p));  /* the result */
   if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));  /* not 'empty' */
   nmove = cast_sizet(size - 1 - pos);
@@ -417,7 +410,7 @@ static int f_remove (lua_State *L, StkId a, int n) {
           nmove * sizeof(Value));
   *getArrTag(t, size - 1) = LUA_VNIL;
   L->top.p++;
-  if (!luaJ_mutated("t1.lib.dead.nil")) setnilvalue(s2v(L->top.p));
+  setnilvalue(s2v(L->top.p));
   return 1;
 }
 
@@ -427,34 +420,30 @@ static int f_insert (lua_State *L, StkId a, int n) {
   lua_Unsigned e, pos;  /* C indices */
   TValue *v = s2v(a + n - 1);
   Table *t = listarg(L, a, n);
-  if (t == NULL || !ok("insert.n", n == 2 || n == 3)) return REFUSE;
+  if (t == NULL || !(n == 2 || n == 3)) return REFUSE;
   pos = e = luaH_getn(L, t);  /* first empty element */
   if (n == 3) {
     lua_Integer p;
-    optint("insert.pos", 1, 0, p);
+    optint(1, 0, p);
     pos = l_castS2U(p) - 1u;
-    if (!ok("insert.range", pos <= e)) return REFUSE;
+    if (pos > e) return REFUSE;
   }
-  if (!ok("insert.room", e <= t->asize) || !ok("insert.index", readable(t, pos, e - pos)))
+  if (e > t->asize || !readable(t, pos, e - pos))
     return REFUSE;
   if (e == t->asize) {  /* a full array grows (the dead slot is left alone) */
     if (!luaJ_append(L, t, l_castU2S(e) + 1, v, 0)) return REFUSE;
     if (pos == e) return 0;
   }
-  if (!luaJ_mutated("t1.lib.dead.len"))  /* (what 'luaL_len' leaves) */
-    setivalue(s2v(L->top.p), l_castU2S(e));
+  setivalue(s2v(L->top.p), l_castU2S(e));  /* (what 'luaL_len' leaves) */
   if (pos < e) {
-    if (!luaJ_mutated("t1.lib.dead.moved")) {  /* the last value moved */
-      arr2obj(t, pos, s2v(L->top.p));
-      if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));
-    }
+    arr2obj(t, pos, s2v(L->top.p));  /* the last value moved */
+    if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));
     memmove(getArrTag(t, pos + 1), getArrTag(t, pos), cast_sizet(e - pos));
     memmove(getArrVal(t, e), getArrVal(t, e - 1),
             cast_sizet(e - pos) * sizeof(Value));
   }
   obj2arr(t, pos, v);
-  if (!luaJ_mutated("t1.lib.insert.barrier"))
-    luaC_barrierback(L, obj2gco(t), v);
+  luaC_barrierback(L, obj2gco(t), v);
   return 0;
 }
 
@@ -464,24 +453,24 @@ static int f_move (lua_State *L, StkId a, int n) {
   Table *from = listarg(L, a, n), *to = from;
   lua_Integer f, e;
   lua_Unsigned p, m;  /* C index in 'to', number of values */
-  if (from == NULL || !ok("move.n", n == 4 || n == 5) ||
+  if (from == NULL || !(n == 4 || n == 5) ||
       (n == 5 && (to = listarg(L, a + 4, 1)) == NULL) ||
-      (to != from && !ok("move.eq", fasttm(L, from->metatable, TM_EQ) == NULL &&
-                                    fasttm(L, to->metatable, TM_EQ) == NULL)) ||
-      !ok("move.int", ttisinteger(s2v(a + 1)) && ttisinteger(s2v(a + 2)) &&
-                      ttisinteger(s2v(a + 3)))) return REFUSE;
+      (to != from && !(fasttm(L, from->metatable, TM_EQ) == NULL &&
+                       fasttm(L, to->metatable, TM_EQ) == NULL)) ||
+      !(ttisinteger(s2v(a + 1)) && ttisinteger(s2v(a + 2)) &&
+        ttisinteger(s2v(a + 3)))) return REFUSE;
   f = ivalue(s2v(a + 1)); e = ivalue(s2v(a + 2));
   p = l_castS2U(ivalue(s2v(a + 3))) - 1u;
   if (e >= f) {
     m = l_castS2U(e) - l_castS2U(f) + 1u;
-    if (!ok("move.from", f >= 1 && e <= (lua_Integer)from->asize) ||
-        !ok("move.index", readable(from, l_castS2U(f) - 1u, m)) ||
-        !(ok("move.to", p < to->asize && m <= to->asize - p) ||
+    if (!(f >= 1 && e <= (lua_Integer)from->asize) ||
+        !readable(from, l_castS2U(f) - 1u, m) ||
+        !((p < to->asize && m <= to->asize - p) ||
           (to->asize == 0 && p == 0 && luaJ_newlist(L, to, from, l_castS2U(f) - 1u, m))))
       return REFUSE;
     memmove(getArrTag(to, p), getArrTag(from, f - 1), m);
     memmove(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
-    if (isblack(to) && !luaJ_mutated("t1.lib.move.barrier"))
+    if (isblack(to))
       luaC_barrierback_(L, obj2gco(to));
   }
   setobjs2s(L, L->top.p, n == 5 ? a + 4 : a);
@@ -493,11 +482,11 @@ static int f_move (lua_State *L, StkId a, int n) {
 /* next (t [, k]) */
 static int f_next (lua_State *L, StkId a, int n) {
   int more;
-  if (!ok("next.n", n == 1 || n == 2) || !ok("next.table", ttistable(s2v(a))))
+  if (!(n == 1 || n == 2) || !ttistable(s2v(a)))
     return REFUSE;
   if (n == 1) setnilvalue(s2v(a + 1));
   more = luaJ_nextkey(L, hvalue(s2v(a)), s2v(a + 1), a + 1);
-  if (!ok("next.key", more >= 0)) return REFUSE;  /* (or it raises the error) */
+  if (more < 0) return REFUSE;  /* (or it raises the error) */
   if (!more) setnilvalue(s2v(a + 1));
   L->top.p = a + 2 + more;
   return 1 + more;
@@ -509,16 +498,15 @@ static int f_unpack (lua_State *L, StkId a, int n) {
   lua_Integer i, e, len;
   lua_Unsigned k, m;
   if (t == NULL) return REFUSE;
-  optint("unpack.i", 1, 1, i);
+  optint(1, 1, i);
   len = l_castU2S(luaH_getn(L, t));
-  optint("unpack.e", 2, len, e);
-  if (!luaJ_mutated("t1.lib.dead.unpack"))  /* (what 'luaL_len' leaves) */
-    setivalue(s2v(L->top.p), len);
+  optint(2, len, e);
+  setivalue(s2v(L->top.p), len);  /* (what 'luaL_len' leaves) */
   if (i > e) return 0;
-  if (!ok("unpack.range", i >= 1 && e <= (lua_Integer)t->asize)) return REFUSE;
+  if (!(i >= 1 && e <= (lua_Integer)t->asize)) return REFUSE;
   m = l_castS2U(e) - l_castS2U(i) + 1u;
-  if (!ok("unpack.index", readable(t, l_castS2U(i) - 1u, m)) ||
-      !ok("unpack.stack", (lua_Unsigned)(L->stack_last.p - L->top.p) > m))
+  if (!readable(t, l_castS2U(i) - 1u, m) ||
+      (lua_Unsigned)(L->stack_last.p - L->top.p) <= m)
     return REFUSE;
   for (k = l_castS2U(i) - 1u; k < l_castS2U(e); k++, L->top.p++) {
     lu_byte tag = *getArrTag(t, k);
@@ -530,7 +518,7 @@ static int f_unpack (lua_State *L, StkId a, int n) {
 
 /* first argument: a string and its length, or NULL */
 static const char *strarg (StkId a, int n, size_t *l) {
-  if (!ok("strarg.n", n >= 1) || !ok("strarg.type", ttisstring(s2v(a))))
+  if (n < 1 || !ttisstring(s2v(a)))
     return NULL;
   return getlstr(tsvalue(s2v(a)), *l);
 }
@@ -549,11 +537,10 @@ static int f_char (lua_State *L, StkId a, int n) {
   char buf[LUAI_MAXSHORTLEN];
   unsigned long long w = 0;  /* (few are written at once: see ljit_hash.h) */
   int i;
-  if (!ok("char.n", n <= LUAI_MAXSHORTLEN)) return REFUSE;
+  if (n > LUAI_MAXSHORTLEN) return REFUSE;
   for (i = 0; i < n; i++) {
     const TValue *o = s2v(a + i);
-    if (!ok("char.int", ttisinteger(o)) ||
-        !ok("char.range", l_castS2U(ivalue(o)) <= UCHAR_MAX)) return REFUSE;
+    if (!ttisinteger(o) || l_castS2U(ivalue(o)) > UCHAR_MAX) return REFUSE;
     buf[i] = cast_char(cast_uchar(ivalue(o)));
     w = w >> 8 | l_castS2U(ivalue(o)) << 56;
   }
@@ -567,10 +554,10 @@ static int f_rep (lua_State *L, StkId a, int n) {
   size_t l, i, all;
   const char *s = strarg(a, n, &l);
   lua_Integer k;
-  if (s == NULL || !ok("rep.n", n == 2 && ttisinteger(s2v(a + 1)))) return REFUSE;
+  if (s == NULL || !(n == 2 && ttisinteger(s2v(a + 1)))) return REFUSE;
   k = ivalue(s2v(a + 1));
   if (k <= 0 || l == 0) return pushstr(L, "", 0);
-  if (!ok("rep.buf", l <= sizeof(buf) && k <= (lua_Integer)(sizeof(buf) / l)))
+  if (!(l <= sizeof(buf) && k <= (lua_Integer)(sizeof(buf) / l)))
     return REFUSE;
   all = l * cast_sizet(k);
   if (l == 1) memset(buf, *s, all);
@@ -597,13 +584,13 @@ static int f_find (lua_State *L, StkId a, int n) {
   size_t l, lp;
   lua_Integer from;
   const char *s = strarg(a, n, &l), *p, *q;
-  if (s == NULL || !ok("find.p", n >= 2 && ttisstring(s2v(a + 1)))) return REFUSE;
+  if (s == NULL || !(n >= 2 && ttisstring(s2v(a + 1)))) return REFUSE;
   p = getlstr(tsvalue(s2v(a + 1)), lp);
-  optint("find.i", 2, 1, from);
-  if (!ok("find.text", (n >= 4 && !l_isfalse(s2v(a + 3))) ||
-                       luaJ_istext(tsvalue(s2v(a + 1))))) return REFUSE;
+  optint(2, 1, from);
+  if (!((n >= 4 && !l_isfalse(s2v(a + 3))) ||
+        luaJ_istext(tsvalue(s2v(a + 1))))) return REFUSE;
   from = startpos(from, (lua_Integer)l) - 1;
-  if (ok("find.end", from <= (lua_Integer)l && lp <= l - cast_sizet(from))) {
+  if (from <= (lua_Integer)l && lp <= l - cast_sizet(from)) {
     const char *end = s + (l - lp) + 1;  /* it cannot start there */
     for (q = s + from; ; q++) {
       if (lp > 0 && (q = (const char *)memchr(q, *p, cast_sizet(end - q))) == NULL)
@@ -643,7 +630,7 @@ int luaJ_f_concat (lua_State *L, StkId a, int n) {
   size_t l = 0;
   int i, k = -1, some = 0;  /* the last operand that is not empty; how many */
   if (luaJ_h_join(L, a, cast_uint(n), L->top.p)) {
-    if (!ok("cat.gc", G(L)->GCdebt > 0)) return REFUSE;
+    if (G(L)->GCdebt <= 0) return REFUSE;
     L->top.p++;
     return 1;
   }
@@ -653,8 +640,8 @@ int luaJ_f_concat (lua_State *L, StkId a, int n) {
     if (s > 0) { k = i; some++; }
     l += s;
   }
-  if (!ok("cat.short", l > LUAI_MAXSHORTLEN)) return REFUSE;
-  if (ok("cat.one", some == 1) && ttisstring(s2v(a + k))) {  /* (the same object) */
+  if (l <= LUAI_MAXSHORTLEN) return REFUSE;
+  if (some == 1 && ttisstring(s2v(a + k))) {  /* (the same object) */
     setobjs2s(L, L->top.p, a + k);
     L->top.p++;
     return 1;
@@ -699,7 +686,7 @@ static void docall (lua_State *L, void *func) {
   lua_unlock(L);
   n = (*fvalue(s2v(a)))(L);
   lua_lock(L);
-  if ((c->callstatus & CIST_TBC) && !luaJ_mutated("t1.lib.pcall.box"))
+  if (c->callstatus & CIST_TBC)
     luaF_close(L, a, CLOSEKTOP, 0);  /* (a buffer that 'gsub' did not need) */
   L->ci = ci;
   results(L, a, n);
@@ -720,11 +707,10 @@ int luaJ_f_calls (lua_State *L, StkId a, int n) {
   ptrdiff_t errfunc = L->errfunc;
   int st;
   UNUSED(n);
-  if (!ok("pcall.gc", g->GCdebt > 0) || L->hookmask || ci->next == NULL ||
-      MAYMOVE(L)) return REFUSE;
+  if (g->GCdebt <= 0 || L->hookmask || ci->next == NULL || MAYMOVE(L)) return REFUSE;
   g->gcstp |= GCSTPGC; g->gcstopem = 1; L->errfunc = 0;
   /* a hook set by a signal waits for the end: its error is no failure of this call */
-  L->allowhook = luaJ_mutated("t2.calls.hook");
+  L->allowhook = 0;
   /* an error looks for the line in the frame of the region, which need not have a pc */
   ci->u.l.savedpc = clLvalue(s2v(ci->func.p))->p->code + 1;
   st = luaD_rawrunprotected(L, docall, a);
@@ -739,8 +725,7 @@ int luaJ_f_call (lua_State *L, StkId a, int n) {
   int j;
   for (j = 1; j < n; j++) {
     const TValue *o = s2v(a + j);
-    if (!ok("pcall.fn", !ttisfunction(o)) ||
-        (ttistable(o) && !ok("pcall.meta", hvalue(o)->metatable == NULL)) ||
+    if (ttisfunction(o) || (ttistable(o) && hvalue(o)->metatable != NULL) ||
         ttisfulluserdata(o) || ttisthread(o)) return REFUSE;
   }
   return luaJ_f_calls(L, a, n);
@@ -845,7 +830,7 @@ l_sinline int mapcase (lua_State *L, StkId a, int n, int how) {
   char buf[LUAL_BUFFERSIZE];
   size_t l, i;
   const char *s = strarg(a, n, &l);
-  if (s == NULL || !ok("case.buf", l <= sizeof(buf))) return REFUSE;
+  if (s == NULL || l > sizeof(buf)) return REFUSE;
   for (i = 0; i < l; i++)
     buf[i] = (how == 2) ? s[l - 1 - i] :
              cast_char(how ? toupper(cast_uchar(s[i])) : tolower(cast_uchar(s[i])));
@@ -869,16 +854,15 @@ static int plainstrings (lua_State *L) {
 int luaJ_f_formats (lua_State *L, StkId a, int n) {
   int t;
   for (t = LUA_TNIL; t <= LUA_TNUMBER; t++)
-    if (!ok("formats.basic", G(L)->mt[t] == NULL)) return REFUSE;
-  return ok("formats.str", plainstrings(L)) ? luaJ_f_call(L, a, n) : REFUSE;
+    if (G(L)->mt[t] != NULL) return REFUSE;
+  return plainstrings(L) ? luaJ_f_call(L, a, n) : REFUSE;
 }
 
 
 /* what 'tostring' makes of nil or a boolean, or NULL: a metatable may say it */
 static const char *constname (lua_State *L, const TValue *o, size_t *l) {
   const char *s = ttisnil(o) ? "nil" : ttistrue(o) ? "true" : "false";
-  if (!ok("name.type", ttisnil(o) || ttisboolean(o)) ||
-      !ok("name.meta", G(L)->mt[ttype(o)] == NULL)) return NULL;
+  if (!(ttisnil(o) || ttisboolean(o)) || G(L)->mt[ttype(o)] != NULL) return NULL;
   *l = strlen(s);
   return s;
 }
@@ -903,11 +887,11 @@ static const char *fltdigits (char *e, lua_Number x, const char **f) {
   int k = 6;  /* precision */
   lua_Unsigned u = 0;
   if (**f == '.') { ++*f; k = twodigits(f); }
-  if (decimalpoint() != '.') return NULL;  /* (no mutation point, as above) */
+  if (decimalpoint() != '.') return NULL;
   if (**f == 'f') {
-    if (!ok("fmt.prec", k <= 19) || (u = scaled(x, k)) == NOROOM) return NULL;
+    if (k > 19 || (u = scaled(x, k)) == NOROOM) return NULL;
   }
-  else if (**f != 'g' || !ok("fmt.gprec", k <= 18) ||
+  else if (**f != 'g' || k > 18 ||
            (k = x == 0 ? 0 : shortest(l_mathop(fabs)(x), k + (k == 0), &u)) < 0)
     return NULL;
   return pointdigits(e, u, k, k > 0 ? '.' : 0);
@@ -932,28 +916,27 @@ static int f_format (lua_State *L, StkId a, int n) {
     const char *s;  /* the item without sign and padding */
     int left, zero, neg = 0, width;
     const TValue *o;
-    if (!ok("fmt.buf", be - b >= 120)) return REFUSE;  /* its MAX_ITEM */
+    if (be - b < 120) return REFUSE;  /* its MAX_ITEM */
     if (*f != '%' || *++f == '%') { *b++ = *f; continue; }
-    if (!ok("fmt.arg", ++arg < n)) return REFUSE;
+    if (++arg >= n) return REFUSE;
     o = s2v(a + arg);
     left = (*f == '-');
     zero = (*f == '0');
     f += left + zero;
     width = (*f != '0') ? twodigits(&f) : 0;  /* (else another flag) */
     if (*f == 's') {
-      if (ttisnumber(o) && ok("fmt.nmeta", G(L)->mt[LUA_TNUMBER] == NULL))
+      if (ttisnumber(o) && G(L)->mt[LUA_TNUMBER] == NULL)
         { l = luaJ_num2str(o, num); s = num; }
       else if (!ttisstring(o)) {
         if ((s = constname(L, o, &l)) == NULL) return REFUSE;
       }
       else {
-        if (strs++ == 0 && !ok("fmt.meta", plainstrings(L))) return REFUSE;
+        if (strs++ == 0 && !plainstrings(L)) return REFUSE;
         s = getlstr(tsvalue(o), l);
       }
-      if (!ok("fmt.sbuf", l <= cast_sizet(be - b)) ||
-          !ok("fmt.szero", !zero) ||  /* (an error) */
-          (left + width > 0 &&  /* idem */
-           !ok("fmt.snul", memchr(s, '\0', l) == NULL)))
+      if (l > cast_sizet(be - b) ||
+          zero ||  /* (an error) */
+          (left + width > 0 && memchr(s, '\0', l) != NULL))  /* idem */
         return REFUSE;
     }
     else {
@@ -961,7 +944,7 @@ static int f_format (lua_State *L, StkId a, int n) {
         lua_Integer v;
         unsigned long long w;
         if (ttisinteger(o)) v = ivalue(o);
-        else if (!ok("fmt.d", ttisfloat(o) && luaV_flttointeger(fltvalue(o), &v, F2Ieq)))
+        else if (!(ttisfloat(o) && luaV_flttointeger(fltvalue(o), &v, F2Ieq)))
           return REFUSE;
         if (*f == 'd' && width == 0 && (l = jit_int2word(v, &w)) > 0) {
           memcpy(b, &w, 8); b += l;
@@ -972,7 +955,7 @@ static int f_format (lua_State *L, StkId a, int n) {
       }
       else {
         lua_Number x = 0;
-        if (!ok("fmt.f", tonumberns(o, x)) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
+        if (!tonumberns(o, x) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
         neg = (signbit(x) != 0);
       }
       l = cast_sizet(e - s);
@@ -984,7 +967,7 @@ static int f_format (lua_State *L, StkId a, int n) {
     memcpy(b, s, l); b += l;
     for (; width > 0; width--) *b++ = ' ';
   }
-  if (strs && !luaJ_mutated("t1.lib.dead.meta"))
+  if (strs)
     setnilvalue(s2v(L->top.p + 2));  /* as the search for '__tostring' */
   return pushresult(L, buf, cast_sizet(b - buf));
 }
@@ -994,16 +977,16 @@ static int f_format (lua_State *L, StkId a, int n) {
 static int f_tostring (lua_State *L, StkId a, int n) {
   const char *s;
   size_t l;
-  if (!ok("tostr.n", n >= 1)) return REFUSE;
-  if (ttisnumber(s2v(a)) && ok("tostr.nmeta", G(L)->mt[LUA_TNUMBER] == NULL)) {
+  if (n < 1) return REFUSE;
+  if (ttisnumber(s2v(a)) && G(L)->mt[LUA_TNUMBER] == NULL) {
     char buf[LUA_N2SBUFFSZ];
     return pushstr(L, buf, luaJ_num2str(s2v(a), buf));
   }
   if (!ttisstring(s2v(a)))
     return (s = constname(L, s2v(a), &l)) != NULL ? pushstr(L, s, l) : REFUSE;
-  if (!ok("tostr.smeta", plainstrings(L))) return REFUSE;
+  if (!plainstrings(L)) return REFUSE;
   setobjs2s(L, L->top.p, a);
-  if (!luaJ_mutated("t1.lib.dead.tostr")) setnilvalue(s2v(L->top.p + 1));
+  setnilvalue(s2v(L->top.p + 1));
   L->top.p++;
   return 1;
 }
@@ -1078,8 +1061,8 @@ int luaJ_libfast (lua_State *L, CallInfo *ci, StkId func, int wanted,
 #if defined(HARDSTACKTESTS)
   return 0;  /* precall moves the stack at every call */
 #endif
-  if (!ok("hook", L->hookmask == 0) || !ok("ci", ci->next != NULL) ||
-      !ok("stack", L->stack_last.p - L->top.p > LUA_MINSTACK))
+  if (L->hookmask != 0 || ci->next == NULL ||
+      L->stack_last.p - L->top.p <= LUA_MINSTACK)
     return 0;
   n = f(L, func + 1, cast_int(L->top.p - func) - 1);
   if (n == REFUSE) return 0;
