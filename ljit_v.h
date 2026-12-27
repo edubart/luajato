@@ -345,7 +345,7 @@ enum {
 
 /* what an operation is, which of its operands are values, and its template ('ljit_v_ops.h') */
 enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_WORLD = 16, V_PART = 32,
-  V_RAND = V_VAL | V_WORLD };
+  V_LONG = 64, V_RAND = V_VAL | V_WORLD };
 enum { U_AB = 3, U_AC = 5, U_ABC = 7, U_ACD = 13, U_ABCD = 15 };
 enum { H_K = 1, H_SLOT = 2, H_TAG = 4, H_KTAG = 8, H_MEMA = 16, H_MEMB = 32, H_WHY = 64,
   H_T1 = 128, H_A5 = 256, H_B5 = 512, H_C5 = 1024, H_IN5 = 2048,
@@ -431,8 +431,8 @@ typedef struct VLoop {
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
-  int slow;            /* a turn may take long: it has a loop or a library call,
-                          or may compare long strings */
+  int slow;            /* a turn may take long: it has a loop or a V_LONG.  (Loop 0: the
+                          same of the whole region) */
   int mem;             /* with a VO_T1: each turn begins with all in memory */
   VR pre, first, last, outer;  /* blocks */
   VR index, counter, init, count, tab;  /* tab: over 'ipairs': the table */

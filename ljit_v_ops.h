@@ -13,6 +13,8 @@
 ** V_DO     anything else
 ** V_PART   (and) it reads nothing but the place that 'a', 'b' and k name, or what no metatable
 **          tells: a store to another place, or of a metatable, does not count ('vapart')
+** V_LONG   (and) it may take long: it calls C code for tables or strings of any size (VO_LIB: if
+**          it compares two strings).  Hooks are looked for in each turn of a loop with one ('slow')
 ** The template of a usual operation; 'vvaluecode' and 'veffectcode' (ljit_v_code.c) have the
 ** code of the others.  In its name (see 'vtemplate'):
 ** %r       the register of the result
@@ -62,7 +64,7 @@ OP(SHL,     V_VAL,          U_AB)
 OP(SHR,     V_VAL,          U_AB)
 OP(NEG,     V_VAL,          U_AB)
 OP(I2F,     V_VAL,          U_AB)
-OP(LIB,     V_VAL,          U_AB)   /* row k of 'vlib' of a and b */
+OP(LIB,     V_VAL | V_LONG, U_AB)   /* row k of 'vlib' of a and b */
 OP(BYTE,    V_VAL,          U_AB)   /* the byte at a + b + k, which stays the same */
 OP(RAND,    V_RAND,         U_AB)   /* the next random number of the state at a: a float, or
                                        0 to b */
@@ -99,9 +101,9 @@ OP(SAME,    V_VAL | V_CHK,  U_AB,   "tm_vsame_5", H_MEMA | H_MEMB | H_WHY | H_OU
 OP(ATIS,    V_VAL | V_CHK,  U_AB)   /* 1, or 0 if a, which is a VO_FIND in table b, leads to
                                        a nil and b does not inherit that key (a check, too:
                                        that it has type k otherwise) */
-OP(FAST,    V_VAL | V_CHK | V_PART, U_ABC)  /* function k & 255 of 'vlib', of k >> 8 & 255 values,
+OP(FAST,    V_VAL | V_CHK | V_PART | V_LONG, U_ABC)  /* function k & 255 of 'vlib', of k >> 8 & 255 values,
                                        a, b and c the last ones (a check, too) */
-OP(CHANGE,  V_RAND | V_EXIT, U_ABC)  /* the same for one that changes items */
+OP(CHANGE,  V_RAND | V_EXIT | V_LONG, U_ABC)  /* the same for one that changes items */
 OP(ARG,     V_PUT,          U_ABC)  /* a, b and c are values k and on for the next
                                        VO_FAST */
 OP(RUN,     V_VAL | V_CHK,  U_AB,   "tm_vrun%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)
@@ -109,7 +111,7 @@ OP(RUN,     V_VAL | V_CHK,  U_AB,   "tm_vrun%e_5_%a7", H_B5 | H_KTAG | H_WHY | H
                too: that it ends there) */
 OP(RUNM,    V_VAL | V_CHK,  U_AB,   "tm_vrunm%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)
             /* the same for a table with an '__index', where no item comes from there */
-OP(NEXTK,   V_VAL | V_CHK,  U_AB)   /* the first entry of table a after the key b goes to
+OP(NEXTK,   V_VAL | V_CHK | V_LONG, U_AB)   /* the first entry of table a after the key b goes to
                                        the spare slots k and k + 1, values of any type; 0:
                                        none. Not found: its exit */
 OP(NEXT,    V_VAL | V_CHK,  U_AB)   /* the first entry of table a after b (0: none, or
@@ -123,10 +125,10 @@ OP(ITEMN,   V_VAL | V_CHK | V_PART, U_AB)   /* item b + k of the array at a (k >
                                        too: that it is the same, if 'exact') */
 OP(GETA,    V_VAL | V_CHK,  U_AB)   /* item b + k of table a, in its array or not (a check,
                                        too: its type) */
-OP(GET,     V_PUT | V_EXIT, U_ABC)  /* spare slot d becomes item b + k of table a, of any type;
+OP(GET,     V_PUT | V_EXIT | V_LONG, U_ABC)  /* spare slot d becomes item b + k of table a, of any type;
                                        or, if c is a string, the field c of it, or of what
                                        its metatables lead to (unless k is VRAW) */
-OP(SET,     V_PUT | V_EXIT, U_ABC)  /* item b + k of table a becomes slot VTMP */
+OP(SET,     V_PUT | V_EXIT | V_LONG, U_ABC)  /* item b + k of table a becomes slot VTMP */
 OP(TMPI,    V_VAL,          U_AB,   "tm_vsloti_5", H_SLOT | H_OUT)
             /* the tag of what is in slot k */
 OP(MTOF,    V_VAL | V_CHK,  U_AB,   "tm_vmtof_5", H_SLOT | H_WHY | H_OUT)
