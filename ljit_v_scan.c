@@ -202,19 +202,31 @@ static int vloops (VScan *S) {
   return 1;
 }
 
+/* the kind of memory of the fields 'key', a name or an object: one of its own, as long as
+   there are any left */
+int vfieldkind (VC *V, const void *key) {
+  int n = 64 - VK_FIELD0, i = VK_FIELD0 + (int)(((uintptr_t)key >> 4) % (unsigned)n), j;
+  for (j = 0; j < n; j++) {
+    if (V->names[i].key == NULL) V->names[i].key = key;
+    if (V->names[i].key == key) break;
+    if (++i == 64) i = VK_FIELD0;
+  }
+  return i;
+}
+
 /* the kinds of memory that 'i' changes */
-static uint64_t vstores (const Proto *p, Instruction i) {
+static uint64_t vstores (VC *V, const Proto *p, Instruction i) {
   switch (GET_OPCODE(i)) {
     case OP_SETTABLE: case OP_SETI: return 3 | VBIT(VK_NUM);
     case OP_SETUPVAL: return (uint64_t)7 << VK_UPV(1) | VBIT(VK_UPNUM);
     case OP_SETFIELD: case OP_SETTABUP:
-      return VBIT(VK_FIELD(tsvalue(&p->k[GETARG_B(i)])));
+      return VBIT(vfieldkind(V, tsvalue(&p->k[GETARG_B(i)])));
     default: return 0;
   }
 }
 
 /* what loops write, inner ones first.  0: they are not nested */
-static int vwrites (VScan *S) {
+static int vwrites (VC *V, VScan *S) {
   const Instruction *code = S->p->code;
   int pc, j;
   for (pc = S->end; pc >= S->head; pc--) {
@@ -229,7 +241,7 @@ static int vwrites (VScan *S) {
         set |= S->set[AT(j)]; kill |= S->kill[AT(j)];
         j = inner;  /* (its last instruction counts here, too: OP_FORLOOP) */
       }
-      set |= vsets(code[j]); kill |= vstores(S->p, code[j]);
+      set |= vsets(code[j]); kill |= vstores(V, S->p, code[j]);
     }
     S->set[AT(pc)] = set; S->kill[AT(pc)] = kill;
   }
@@ -329,7 +341,7 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   S->again = S->nlocal + n; S->self = 0;
   j = vloops(S);
   if (V->nscans == 0 && R->ref->fun) vselfloop(S, R->cl);
-  if (!j || !vwrites(S)) { R->why = "v:loops"; return NULL; }
+  if (!j || !vwrites(V, S)) { R->why = "v:loops"; return NULL; }
   vcountlocals(S);
   vliveness(S);
   V->nscans++;

@@ -94,7 +94,7 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   guard = PURE(VO_IS, TY_INT, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, metatable), guard),
                r, 0);
   guard = vemit(V, VO_LEADS, 0, r, vconstptr(V, key), f, 0,
-                VK_FIELD(key), guard);  /* (such a store may change it) */
+                vfieldkind(V, key), guard);  /* (such a store may change it) */
   r = PUREG(VO_FUN, TY_FN, f, 0, 0, guard);
   vexis(V, r, clLvalue(o));
   return r;

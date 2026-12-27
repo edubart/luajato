@@ -238,7 +238,7 @@ static int vobhas (VC *V, VR r, VR x, uint64_t *seen) {
 /* the kinds of memory with key 'j' of an object.  A loop that stores to them may
    change that field */
 #define VKEYS(f)	((f)->key == VMT ? 0 : (f)->key ?  \
-	VBIT(VK_FIELD((f)->key)) : (7 | VBIT(VK_NUM)))
+	VBIT(vfieldkind(V, (f)->key)) : (7 | VBIT(VK_NUM)))
 
 /* may the object 'r' have the metamethod 'e'?  0: no (a check); 1: it had; -1: or it is
    not known */

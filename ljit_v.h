@@ -594,7 +594,8 @@ typedef struct VC {
   VSet written;        /* slots */
   unsigned char *tier1;  /* [pc - head] of the region's function: is a VO_T1 */
   struct { VR t, b; lua_Integer k; int ty; } read;  /* the item that was read last */
-  struct { const void *key; int types; } names[32];  /* 'vnametypes' */
+  struct { const void *key; int types; } names[64];  /* by their kinds of memory:
+                          'vfieldkind', 'vnametypes' */
   VR bad;              /* see 'vobclose' */
   int deep;            /* 'vnamed' in itself */
   int again;           /* so many tables that follow are like 'like': 'vallturns' */
@@ -733,13 +734,12 @@ enum {
   VK_UPNUM,            /* upvalues that are numbers of either type */
   VK_UPTAG,            /* tags of upvalues */
   VK_UPAT,             /* where upvalues are: nothing in an era changes it */
-  VK_FIELD0            /* fields, by name */
+  VK_FIELD0            /* fields, by name ('vfieldkind') */
 };
 #define VK_ITEM(ty)	(((ty) > TY_FLT ? TY_TAB : (ty)) - 1)
 #define VK_UPV(ty)	(3 + VK_ITEM(ty))
 #define VK_TAG(ty)	((ty) == TY_INT ? VK_TAGINT : (ty) == TY_FLT ? VK_TAGFLT :  \
 	 (ty) == TY_NIL ? VK_TAGS : VK_OTHER)
-#define VK_FIELD(k)	(VK_FIELD0 + (int)((k)->hash % (64 - VK_FIELD0)))
 #define VISUP(m)	((m) == VK_UPNUM || ((m) >= VK_UPV(TY_INT) && (m) <= VK_UPV(TY_TAB)))
 
 /* a place in memory that has a value of Lua: an item, a field, an upvalue */
@@ -822,6 +822,7 @@ V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
 
 /* ljit_v_scan.c */
 V_FUNC VSet vsets (Instruction i);
+V_FUNC int vfieldkind (VC *V, const void *key);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
 
 

@@ -666,7 +666,7 @@ static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
 static VR vfound (VC *V, VR t, VR key, int ty) {
   int opt = ty >= TY_OPT;
   VR node = WORLD(VO_FIND, TY_TAB, t, key, 0), is = 0, r;
-  VPlace P = vfieldat(node, 0, VK_FIELD((const TString *)V->example[key]), NULL);
+  VPlace P = vfieldat(node, 0, vfieldkind(V, V->example[key]), NULL);
   vnewspare(V, 0);
   if (opt) is = TAGGED(VO_ATIS, TY_INT, node, t, ty -= TY_OPT);
   else {
@@ -702,9 +702,7 @@ static int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
 
 /* the types that fields named 'key' had in this region so far, with those of 'types' */
 static int vnametypes (VC *V, const void *key, int types) {
-  unsigned i = (unsigned)((uintptr_t)key >> 4) % 32u;
-  if (V->names[i].key != key) { V->names[i].key = key; V->names[i].types = 0; }
-  return V->names[i].types |= types;
+  return V->names[vfieldkind(V, key)].types |= types;
 }
 
 /* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
@@ -884,7 +882,7 @@ static int vfieldplace (VC *V, VR t, const TString *key, VR guard, VPlace *P) {
   else if (!vlayout(V, t, &guard)) return 0;
   else o = vseenkey(V, h, key);
   if (V->R->why) return 0;
-  *P = vfieldat(0, 0, VK_FIELD(key), o);
+  *P = vfieldat(0, 0, vfieldkind(V, key), o);
   P->guard = guard;
   if (!isabstkey(o)) {
     P->base = WORLDG(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, node), guard);
