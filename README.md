@@ -36,7 +36,7 @@ make -j            # ./lua and liblua.a
 ./lua program.lua
 ```
 
-Needed: Linux on x86-64 ([other platforms](#other-platforms) are experimental), GNU make, and **GCC 16.2 or newer** as `gcc` (or `make CC=...`). The result runs on every x86-64 CPU (SSE2).
+Needed: Linux on x86-64 ([other platforms](#other-platforms) are experimental), GNU make, and **GCC 14 or newer** as `gcc` (or `make CC=...`). Take GCC 16.2 or newer if you can: the JIT is written and measured for it, and runs about 5 to 8% fewer instructions than with GCC 14 or 15. The result runs on every x86-64 CPU (SSE2).
 
 If the compiler cannot build the JIT, `make` builds the plain interpreter **without an error**. This shows which one you have:
 
@@ -57,7 +57,7 @@ Run `make clean` before you change an option.
 
 ### Other platforms
 
-We run the whole test suite only on x86-64 Linux with GCC 16.2. All others are **experimental** in this beta: they were tried as far as it says here, and the compiler has changed since. If you use one, run the tests there first ([testes-jit/README.md](testes-jit/README.md)).
+We run the whole test suite only on x86-64 Linux, with GCC 16.2 for each change and with GCC 14.2 and 15.3 before a release. All others are **experimental** in this beta: they were tried as far as it says here, and the compiler has changed since. If you use one, run the tests there first ([testes-jit/README.md](testes-jit/README.md)).
 
 | platform | state |
 |:--|:--|
