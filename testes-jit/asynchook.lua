@@ -798,8 +798,14 @@ do
                 " end local s = 0 for i = 1, n do s = s + f(i) end return s")
   end
   local old = {new(1), new(2)}
+  -- a loop that needs too many registers for a region: that is found in there, when it has
+  -- run often enough, and its code would change ('luaJ_t2_unprobe', t1.code.refused)
+  local big = load("local n, a = ... local s = 0 for i = 1, n do s = s + select('#', a" ..
+                   (", a"):rep(243) .. ") end return s")
+  for i = 1, 100 do big(0, "x") end
   print("sandbox", old[1](500), old[2](1))
   print("sandbox", sandbox(function ()
+    print("sandbox", big(500, "x"), big(500, "x"))
     for k = 3, 12 do print("sandbox", new(k)(500), old[1](500), old[2](500)) end
   end))
 end

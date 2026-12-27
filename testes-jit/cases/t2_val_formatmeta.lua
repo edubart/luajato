@@ -40,3 +40,20 @@ end
 debug.setmetatable(print, {__tostring = cnt}); n = 0
 print(any(300, {"x", 1, 2.5, true}), any(300, {"x", print, 2.5, true}), any(300, {"x", print, 2.5, true}), n)
 debug.setmetatable(print, nil)
+
+-- (t1.lib.formats.str) the metatable of strings alone gets a '__tostring', in a loop that ran before without one
+do
+  local n = 0
+  local function f (k, a, b)
+    local s, c = 0, nil
+    for _ = 1, k do local x = n; c = string.format("%q|%s", a, b); s = s + n - x end
+    return s, c
+  end
+  for _ = 1, 200 do f(3, "a", "b") end
+  local mt = getmetatable("")
+  mt.__tostring = function () n = n + 1; return "s" end
+  local s, c = f(5, "a", "b")
+  for _ = 1, 20 do s = s + f(5, "a", "b") end
+  mt.__tostring = nil
+  print(s, c, n, (f(5, "a", "b")))
+end

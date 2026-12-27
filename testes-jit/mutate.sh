@@ -54,6 +54,9 @@ done
 # Remove an entry once a test
 # catches it (mutate.sh then says so).
 KNOWN="
+t1.revive.from no test is known (as t1.revive.rest)
+t1.revive.lid no test is known (as t1.revive.rest)
+t1.revive.rest no test is known (9,000 random constructors with collections in them show only t1.revive)
 t1.append.snil the templates store a nil that makes no key themselves
 t1.append.sthere no template comes to the insertion with a name that has a value
 t1.lib.str.memory needs a refused allocation, which only the ltests build has (case t2_lib_nomem)
@@ -70,7 +73,7 @@ t2.val.node a turn begins at a key that is there, and the next step refuses tabl
 # Decision mutants: points whose mutant changes what the JIT decides, not
 # how a program behaves; caught when decide.sh's pinned decisions change, or a
 # loop does not come back to its regions (recover.sh).
-DECIDE="t2.ver.cap t2.work t2.val.again t2.later t2.val.worse t2.val.openways t2.val.openlist t2.val.foriter t2.val.stepway t2.val.callslots t2.val.emptyloop t2.steps t2.obj.outermost t1.maxbody t2.call.never t2.call.example"
+DECIDE="t2.val.loopslot t2.val.testset t2.ver.cap t2.work t2.val.again t2.later t2.val.worse t2.val.openways t2.val.openlist t2.val.foriter t2.val.stepway t2.val.callslots t2.val.emptyloop t2.steps t2.obj.outermost t1.maxbody t2.call.never t2.call.example"
 T0=$(date +%s%N)
 case ${CC:-gcc} in   # (as in check.sh, which exports it and builds the second)
   gcc) STOCK=${STOCK:-$SRC/bench/.build/lua-stock} ;;
