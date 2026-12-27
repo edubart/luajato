@@ -105,7 +105,7 @@ typedef struct VLib {
 static MakeFn vsame, vfloor, vdeg, vrad, vrem, vextreme, vmathtype, vrandom, vlenof, vonebyte,
   vtointeger, vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
   vsetmetatable, vfieldof, vunpack, vinsert, vremove, vmodf, vtonumber, vnonumber, vsizeof,
-  vrawset, vchange, vnextof, vformat;
+  vrawset, vchange, vnextof, vlistnext, vformat;
 
 static const VLib vlib[] = {
   [VL_MOD] =    {0, "", "ff", OP_(C_MOD, TY_FLT, "t2_vcallm_5", luaJ_h_nummod)},
@@ -201,6 +201,7 @@ static const VLib vlib[] = {
   {'b', "tonumber", "si",    RESULTS("?i", 0)},
   {'b', "tostring", "*",     MAKESTR(vtostring)},
   {'b', "next", "t*",        MAKE(vnextof)},
+  {'b', "(ipairs)", "ti",    MAKE(vlistnext)},
   {'b', "next", "t",         RESULTS("?..", luaJ_f_next)},
   {'b', "type", "w",         MAKESTR(vtype)},
   {'b', "assert", ".+",      MAKE(vassert)},
@@ -929,6 +930,30 @@ static VR vnextof (VC *V, const VLibCall *c) {
   if (!ventries(V, c->arg[0], ty, o) ||
       vnextkey(V, c->arg[0], vways(V, c->arg[1]), &k) == 0) return 0;
   r[0] = vspare(V, k, &o[0]); r[1] = vspare(V, k + 1, &o[1]);
+  return vresult(V, c, r, 2);
+}
+
+/* the iterator of 'ipairs', called by the program itself: the next index and its item, or
+   one nil at the end, which is a way of its own */
+static VR vlistnext (VC *V, const VLibCall *c) {
+  VR r[2], x;
+  int ty, yes, no;
+  r[0] = vaddk(V, c->arg[1], 1);
+  r[1] = x = vitem(V, c->arg[0], r[0], 0);
+  if (V->R->why) return 0;
+  ty = VI(x)->ty;
+  if (ty == TY_NIL) return vresult(V, c, &x, 1);
+  if (ty == TY_OPT || ty == TY_WAYS) {
+    if (ty == TY_OPT) vbranch(V, VC_EQ, VI(x)->b, vconstint(V, 1), &yes, &no);
+    else vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, x, 0, 0), vconstint(V, LUA_VNIL), &no, &yes);
+    if (V->R->why) return 0;
+    V->st.block = (VR)no;
+    r[1] = vconstbits(V, TY_NIL, 0);
+    vresult(V, c, &r[1], 1);
+    if (V->R->why || vpend(V, V->frame, c->pc + 1, 1) == NULL) return 0;
+    V->st.block = (VR)yes;
+    r[1] = ty == TY_OPT ? vsettle(V, x, 1) : x;
+  }
   return vresult(V, c, r, 2);
 }
 

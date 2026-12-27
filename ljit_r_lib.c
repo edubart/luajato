@@ -1019,6 +1019,7 @@ lua_CFunction luaJ_libfn (char lib, const char *name) {
 const char *luaJ_libname (lua_CFunction cf, char *lib) {
   const char *s;
   const luaL_Reg *r;
+  if (cf == luaJ_ipairsaux) { *lib = 'b'; return "(ipairs)"; }  /* (no library names it) */
   for (s = "tsbm"; (*lib = *s) != 0; s++)
     for (r = library(*s); r->name != NULL; r++) if (r->func == cf) return r->name;
   return "";
