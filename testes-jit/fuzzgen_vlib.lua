@@ -20,7 +20,7 @@ local function top (t) return table.remove(t) end
 local PAT = {"'b+'", "'%a+'", "'^(%w)c'", "'(%d+)'", "'%s'", "'()b'", "'[^ ]*$'", "'%.'", "'x*'", "P", "P"}
 local function gen (f)
   local depth, lines = 0, 0
-  local function S () return pick{"s1", "s2", "s3", "W[i % #W + 1]", "W[j]", "'a b'", "s1"} end
+  local function S () return pick{"s1", "s2", "s3", "W[i % #W + 1]", "W[j]", "('a b')", "s1"} end
   local function I () return pick{"i", "j", "n1", "n2", tostring(R(-2, 9)), "i & 3"} end
   local function N () return pick{I(), I(), "x1", "x2", "0.5", "3"} end
   local function V () return pick{N(), S()} end
