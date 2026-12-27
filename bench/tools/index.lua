@@ -10,7 +10,7 @@ end
 local t = { (intro:gsub("%s+$", "")) }
 t[2] = "\n## Complete index\n"
 local all = dofile("catalog.lua")
-assert(#all + 4 <= 1000, "combined primary and session workload count exceeds 1,000")
+assert(#all <= 1000, "more than 1,000 cases")
 local holdout, evaluation, modern, areas, groups = 0, 0, 0, {}, {}
 for _, c in ipairs(all) do
   local area = c.id:match("^(.+)/")

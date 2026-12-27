@@ -3,7 +3,7 @@ local input = assert(arg[1], "provide a TSV file")
 local templateDir = (arg[0]:match("^(.*)/") or ".") .. "/report/"
 local loadResults = dofile(templateDir .. "results.lua")
 local run = loadResults(input)
-local trace, series, study, extraHeaders, sweep, research, metrics =
+local trace, series, study, extraHeaders, sweep, metrics =
   dofile(templateDir .. "attachments.lua")(run, input, loadResults, templateDir)
 local ids, rows, headers, engines = run.ids, run.rows, run.headers, run.engines
 local function geomean(a)
@@ -402,26 +402,7 @@ local function slowdowns()
   ) .. "</tbody></table></div></div>"
 end
 local stamp, host = headers[1]:match("^(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d):%d%dZ (.+)$")
-local cards, experiments, files, nav, css, js = "", "", "", "", "", ""
-if research then
-  names.qlua = "QLua"
-  cards, experiments, files = dofile(templateDir .. "evidence.lua")({
-    dir = templateDir,
-    path = research .. "/",
-    run = run,
-    read = read,
-    load = loadResults,
-    ratio = ratio,
-    tag = tag,
-    stat = stat,
-    grouped = grouped,
-    geomean = geomean,
-    names = names,
-  })
-  nav = '<a href="#research">Experiments</a>'
-  css = read(templateDir .. "evidence.css")
-  js = read(templateDir .. "evidence.js")
-end
+local css, js = "", ""
 local hwNav, hardware, hwData = "", "", ""
 if metrics then
   names.qlua = "QLua"
@@ -438,10 +419,6 @@ local values = {
       and "The instrumented build measures compilation in process CPU milliseconds."
     or trace:find("\n# stats ", 1, true) and "The legacy instrumented build reports elapsed compilation time including scheduling delays."
     or "Compiler timing requires an instrumented build.",
-  CARDS = cards,
-  RESEARCH = experiments,
-  FILES = files,
-  NAV = nav,
   TITLE = escape(stamp and (host .. " · " .. stamp:gsub("T", " ") .. " UTC") or headers[1]),
   TOTAL = #ids,
   ROUNDS = run.rounds,

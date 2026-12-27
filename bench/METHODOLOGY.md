@@ -16,10 +16,9 @@ Keep performance numbers, rankings and optimization priorities with the run that
 | Question | What to inspect |
 |---|---|
 | Did the candidate reduce CPU time? | Compare the per-case intervals with the chosen budget. Check both execution orders. The geometric mean describes the selection and can hide individual regressions. |
-| Does the effect depend on warmup? | Compare first calls, late batches and [cumulative CPU time](longitudinal/README.md) at equal invocation counts on the same cases. A late lead may take many calls to offset compilation costs. |
+| Does the effect depend on warmup? | Compare first calls and late batches at equal invocation counts on the same cases (`time --calls N`). A late lead may take many calls to offset compilation costs. |
 | Which compiler behavior changed? | Replay the same schedule with [diagnostics](GUIDE.md#investigate-a-performance-change). Check compilation, entries, deoptimizations and emitted code. Vary one decision at a time where possible. A timing transition alone cannot identify its cause. |
 | Does the change transfer? | Break out results by split and workload family. Use [stock opcode profiles](diversity/README.md) to find related controls. Similar dispatch patterns can hide differences in types, data layout and native calls. |
-| Does earlier traffic affect later requests? | Use [paired sessions](sessions/README.md) to compare identical requests after different histories. Check the steady control and repeat with fresh seeds. |
 | What does the change cost? | Compare [cycles, instructions, misses and peak RSS](metrics/README.md) using the same backend and call schedule. Repeat short batches with more work. Counters suggest hypotheses to test. |
 
 Repeated batches or windows in one process share VM state. Use independent process pairs for inference. Report unresolved cases and retain failed runs. Repeat critical comparisons on other hosts and real applications before generalizing.
@@ -41,10 +40,10 @@ Compared with the practice of other virtual machines' suites:
 | Practice | Here |
 |---|---|
 | Startup, slow iterations and average count separately ([JetStream 3](https://browserbench.org/JetStream3.0/in-depth.html), 77 workloads) | First call, early and late batches are recorded for each case. The headline numbers use late batches; `count` adds the total with compiling. Slow single iterations have no score. |
-| Fresh processes as the unit of statistics, no assumed steady state ([warmup research](https://arxiv.org/abs/1602.00602)) | Yes: random order in pairs, intervals corrected for the number of cases, budgets of calls to follow warmup. |
+| Fresh processes as the unit of statistics, no assumed steady state ([warmup research](https://arxiv.org/abs/1602.00602)) | Yes: random order in pairs, intervals corrected for the number of cases, fixed numbers of calls to follow warmup (`tools/study.sh`). |
 | Diversity measured, not assumed ([DaCapo Chopin](https://openresearch-repository.anu.edu.au/entities/publication/83b93fbe-3803-4fae-944e-4536a1249a26), 22 workloads in 47 dimensions) | By opcode pairs of stock Lua only (`hot`, `diversity/`). Types, memory behavior and C calls are not characterized. |
 | Real programs | 36 published libraries and small applications around them. The inputs are small: half of the cases take stock Lua under 1.9 ms per call. |
-| Large heaps, long runs, latency | Hardly: four sessions with changing requests (`sessions/`). Memory is measured (`run.sh metrics`) but in no score. |
+| Large heaps, long runs, latency | No. Memory is measured (`run.sh metrics`) but in no score. |
 
 So the breadth of cases and the statistics are up to what is usual elsewhere, and single repeated decisions are better controlled than in most suites. It is weak where programs are large: megabytes of live objects, thousands of lines of hot code, minutes of running. Judge changes to the allocator, the collector or the limits of the code cache with such programs besides.
 

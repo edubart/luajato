@@ -123,18 +123,7 @@ These 63 original workloads use generated inputs and require no third-party modu
 
 Twenty-seven further original drivers use the bundled versions listed above. They cover [argparse toolchains and completion generation](cases/libraries/argparse/toolchain.lua), [XML filtering, notices, HTML components and PEG logs](cases/libraries/documents/reports.lua), [Penlight shipment, inventory and settings workflows](cases/libraries/penlight/workflows.lua), [JSON interchange, patch semantics, exception recovery, inspect and Serpent](cases/libraries/serialization/interchange.lua), [Lua Fun log and pagination pipelines](cases/libraries/functional/pipelines.lua) and [lume, classic and middleclass game simulation](cases/libraries/game/simulation.lua). All inputs are generated locally. The game simulations belong to evaluation. The functional pipelines belong to the development holdout, but for two that guided changes.
 
-## Supplemental application sessions
-
-The [session drivers](sessions/scenarios.lua) are original synthetic applications outside the primary index. They reuse the library sources and licenses listed above and never enter its scores. The [session protocol](sessions/README.md) describes the inputs, independent checks, matched controls and dispatch variants.
-
-| Application | Dependencies | Workload |
-|:--|:--|:--|
-| checkout | dkjson | Decode changing carts and update a customer ledger |
-| simulation | middleclass, lume | Evolve vehicle state across different classes and method targets |
-| storefront | etlua | Render pages with a bounded template cache |
-| inventory | SLAXML | Apply changing XML movement records to stock balances |
-
-The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/README.md), threshold overrides, [dispatch profiles](diversity/README.md) and alternate seeds reuse existing workload IDs. The [methodology](METHODOLOGY.md) lists the design references separately from adopted code.
+[Paired evaluation](paired/README.md), threshold overrides, [dispatch profiles](diversity/README.md) and alternate seeds use the same workload IDs. The [methodology](METHODOLOGY.md) lists the design references separately from adopted code.
 
 ## Complete index
 

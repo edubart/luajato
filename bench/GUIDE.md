@@ -112,45 +112,22 @@ The comparison refuses changes to the workload fingerprint, protocol, batch sche
 
 Measurements and HTML stay local: `experiment.sh` writes to a new folder in `.build/experiments/` for every run. The only recorded data in the repository are `diversity/index.tsv`, the opcode transitions of stock Lua that `hot` searches, and `probe/calls.tsv`, the calls per batch of `count`. Running the suite never rewrites them.
 
-## Reproduce the complete report
+## Measure all engines for a report
 
-The full **research** campaign is a release study. For a routine whole-suite sweep use [experiment.sh full](README.md). The sweep runs all primary workloads with fewer repetitions and skips the separate research tracks.
-
-To regenerate the research HTML from a complete results directory, run `./tools/render.sh results REPORT.html` here.
-
-To measure a new research edition, set absolute executable paths and CPU IDs for the host. Set `LUA_ARCHIVE` to a local, unmodified Lua 5.5.1 source archive for an offline counter build. Otherwise the counter builder downloads and checks the archive. Only this optional build needs a C toolchain.
-
-From the repository root, `make stats` builds an executable that prints what compiling costs (`LUAJ_STATS`). It is used only for diagnostics.
+[`experiment.sh full`](README.md) runs all cases. With the lower-level commands, from the suite directory:
 
 ```bash
-make -j12 stats
-export QLUA="$PWD/lua" STATS="$PWD/stats/lua"
-export CPUS=0,2,4,6,8,10,12,14
-export CPU=16 REPLICATION_CPU=0
-bench/tools/research.sh "$PWD/bench/.build/campaign-01"
+./run.sh time --engines qlua,stock,luajit,tier1,off --rounds 6 --batches 8 --ms 12 --cpus 0,2,4,6 --output all.tsv
+./run.sh diagnose --replay all.tsv --output diagnostics.tsv
+./run.sh metrics --baseline all.tsv --output metrics.tsv
+lua5.5 report.lua all.tsv --metrics metrics.tsv --diagnostics diagnostics.tsv > all.html
 ```
 
-The output directory must be new. `CPUS` sets pinned workers, `CPU` selects the session core and `REPLICATION_CPU` selects the repeat. Both single-core settings default to the first CPU in the list. Use `lua5.5 tools/host.lua 0,2,4,6 --strict` from this directory to check physical core sharing and governors before a run. The check never changes machine settings. The launcher records machine details, fingerprints and the run plan. It draws a fresh session seed after hashing the builds. Set `SEED` and `REPLICATION_SEED` to replay specific session streams. Keep every seed and outcome when evaluating a candidate.
+Give the executables with `--qlua`, `--stock` and `--luajit`. For what compiling costs, add `--stats PATH` to `diagnose`: `make stats` in the repository's root builds that executable, `stats/lua` (`LUAJ_STATS`).
 
-The launcher runs the experiments sequentially. See the [experiment index](README.md#reference) for individual protocols.
-
-### Run only the primary comparison
-
-Use `bench/tools/measure.sh` from the repository root for the original primary comparison, diagnostics, hardware measurements and fixed-call controls. This produces a smaller report without the three research experiments.
-
-Select CPU IDs appropriate to the machine or omit `CPUS` for serial timing. Each listed CPU gets a worker. Prefer one physical core per worker, a quiet host and stable power settings. A case stays on the same CPU across its engines and rounds. The unpinned default is one timing worker and six workers in other modes.
-
-The script writes into `.build/measurements/` in this directory. Pass a new absolute output directory to keep previous runs. In a standalone copy give absolute paths in `QLUA`, `STOCK`, `LUAJIT` as needed. Omitting `STATS` keeps the release counters and leaves compiler time unavailable. Set `NOTES` to a plain-text file of actual build details. The published edition includes its own build notes in `results/build.txt`.
+Select CPU IDs appropriate to the machine or omit `--cpus` for serial timing. Each listed CPU gets a worker. Prefer one physical core per worker, a quiet host and stable power settings. `lua5.5 tools/host.lua 0,2,4,6 --strict` checks physical core sharing and governors, and never changes machine settings. A case stays on the same CPU across its engines and rounds. The unpinned default is one timing worker and six workers in other modes. `time --notes FILE` adds a plain-text file of build details.
 
 For regression decisions, collect fresh baseline and candidate measurements with the same driver.
-
-Rebuild just the primary report from this directory without running any workloads.
-
-```bash
-lua5.5 report.lua results/baseline.tsv --metrics results/metrics.tsv --diagnostics results/diagnostics.tsv \
-  --thresholds results/thresholds.tsv --sweep results/threshold-512.tsv \
-  --sweep results/threshold-1400.tsv > primary.html
-```
 
 ### Measurement details
 

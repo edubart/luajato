@@ -43,6 +43,6 @@ Linux, Bash, GCC, GNU tools, `flock`, `setarch` and `taskset`. The scripts run o
 
 ## Reference
 
-[Lower-level commands, adding a case](GUIDE.md) · [Statistics of pairs](paired/README.md) · [Hardware counters and memory](metrics/README.md) · [Opcode profiles](diversity/README.md) · [Warmup](longitudinal/README.md) · [Changing requests](sessions/README.md) · [Methodology](METHODOLOGY.md) · [Catalog](CATALOG.md) · [Licenses](licenses/)
+[Lower-level commands, adding a case](GUIDE.md) · [Statistics of pairs](paired/README.md) · [Hardware counters and memory](metrics/README.md) · [Opcode profiles](diversity/README.md) · [Methodology](METHODOLOGY.md) · [Catalog](CATALOG.md) · [Licenses](licenses/)
 
 `tools/test.sh [LUA [SOURCES]]` tests the scripts themselves (LUA and SOURCES as absolute paths).

@@ -9,12 +9,11 @@ return function(run, input, loadResults, dir)
         name == "diagnostics"
         or name == "thresholds"
         or name == "sweep"
-        or name == "research"
         or name == "metrics"
       )
         and arg[i + 1]
         and not paths[name],
-      "expected [--diagnostics file] [--metrics file] [--thresholds file [--sweep file ...]] [--research dir]"
+      "expected [--diagnostics file] [--metrics file] [--thresholds file [--sweep file ...]]"
     )
     if name == "sweep" then
       variants[#variants + 1] = arg[i + 1]
@@ -26,15 +25,6 @@ return function(run, input, loadResults, dir)
   local trace, series = "", ""
   local thresholdInfo = ""
   local headers = {}
-  if paths.research then
-    assert(
-      paths.diagnostics and paths.thresholds and #variants >= 2,
-      "research report requires diagnostics and both threshold controls"
-    )
-    headers[#headers + 1] = "Host snapshot (separate observation, see UTC time)"
-    local f <close> = assert(io.open(paths.research .. "/environment.txt"))
-    headers[#headers + 1] = f:read("a")
-  end
   local digest, metrics
   if paths.metrics or paths.diagnostics then
     local pipe = assert(io.popen("sha256sum < '" .. input:gsub("'", "'\\''") .. "'"))
@@ -43,7 +33,7 @@ return function(run, input, loadResults, dir)
   end
   if paths.metrics then
     metrics =
-      dofile(dir .. "../metrics/results.lua").load(paths.metrics, run, digest, paths.research)
+      dofile(dir .. "../metrics/results.lua").load(paths.metrics, run, digest)
     for h in ("\n" .. metrics.raw):gmatch("\n# ([^\n]+)") do
       if h:match("^passed=") then
         break
@@ -98,8 +88,7 @@ return function(run, input, loadResults, dir)
     end
     assert(done, "missing diagnostic totals")
     assert(
-      count == tonumber(trace:match("\n# rounds=1 [^\n]* cases=(%d+)\n"))
-        and (not paths.research or count == #run.ids),
+      count == tonumber(trace:match("\n# rounds=1 [^\n]* cases=(%d+)\n")),
       "unexpected diagnostic coverage"
     )
     for _, key in ipairs({ "suite", "qlua", "protocol=" }) do
@@ -192,5 +181,5 @@ return function(run, input, loadResults, dir)
       break
     end
   end
-  return trace, series, thresholdInfo, headers, table.concat(scripts, "\n"), paths.research, metrics
+  return trace, series, thresholdInfo, headers, table.concat(scripts, "\n"), metrics
 end

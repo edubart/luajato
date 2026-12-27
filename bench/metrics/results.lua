@@ -42,7 +42,7 @@ local function divide(x, y, k)
     return x / y * (k or 1)
   end
 end
-function M.load(path, run, digest, full)
+function M.load(path, run, digest)
   local file <close> = assert(io.open(path))
   local raw = file:read("a")
   assert(
@@ -98,12 +98,6 @@ function M.load(path, run, digest, full)
         and threshold == (run.raw:match("\n# threshold (%d+)\n") or "default"),
       "different metrics configuration"
     )
-    if full then
-      assert(total == #run.ids, "incomplete metrics selection")
-      for e in pairs(run.engines) do
-        assert(active[e], "missing metrics engine " .. e)
-      end
-    end
   end
   local binary = {}
   for _, e in ipairs(names) do
