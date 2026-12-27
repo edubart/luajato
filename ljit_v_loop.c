@@ -171,6 +171,13 @@ static void vnodesat (VC *V, VSeen *seen, VR nodes) {
   at->world = V->st.v[VK_KEYS]; at->nodes = nodes;
 }
 
+/* the index of an 'ipairs' loop, an integer: what the check of an instruction there has taught
+   ('vnotany') is not about it */
+static VR vlistindex (VC *V, int a) {
+  VR r = RDANY(a + 3);
+  return VI(r)->ty == TY_WAYS ? vtyped(V, r, TY_INT) : RD(a + 3);
+}
+
 /* the variables of a loop over 'ipairs': 'i' and that item (maybe not asked for),
    which the loop from 'head' on gets next */
 static void vlistvars (VC *V, int head, int a, VR i) {
@@ -227,7 +234,7 @@ static int vlimits (VC *V, VLoop *L, int a, int run) {
   if (run) {
     VSeen *seen = &VF->seen[L->head - VF->scan->head];
     L->run = seen->run = (unsigned char)run; L->tab = RD(a + 1); L->step = 1;
-    L->count = seen->at.count; L->init = RD(a + 3);
+    L->count = seen->at.count; L->init = vlistindex(V, a);
     return 1;
   }
   st = vconststep(V, L->head, a + 1);
@@ -266,14 +273,14 @@ static int vopen (VC *V, int head, int a, int run) {
   VR mk;
   int mem = (S->kill[head - S->head] == ~(uint64_t)0);
   if (V->nloops >= LUAJ_MAXLOOPS - 1) return vfull(V, "v:loops");
-  if (mem && run) vlistvars(V, head, a, RD(a + 3));
+  if (mem && run) vlistvars(V, head, a, vlistindex(V, a));
   if (mem) { a = -1; run = 0; }
   if (V->blocks[pre].snap == 0) {
     if (V->st.snap == 0) V->st.snap = vsnap(V, head, &V->st);
     vblock(V, pre)->snap = V->st.snap;
   }
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
-  if (run) { VR t = RD(a + 1); if (VISOBJ(t)) vreal(V, t); RD(a + 3); }
+  if (run) { VR t = RD(a + 1); if (VISOBJ(t)) vreal(V, t); vlistindex(V, a); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
   l = V->nloops + 1; L = &V->loops[l];
   L->mem = mem;
@@ -731,7 +738,7 @@ static int vreopen (VC *V, int l) {
   V->frame = L.frame; vcut(V, l); V->pc = L.head;
   if (bad) vreal(V, bad);
   if (seen->peel != PEEL_NOW) return vopen(V, L.head, a, L.run) ? L.head : -1;
-  if (L.run) vlistvars(V, L.head, a, RD(a + 3));
+  if (L.run) vlistvars(V, L.head, a, vlistindex(V, a));
   return V->R->why == NULL ? L.head : -1;
 }
 
@@ -769,7 +776,7 @@ static int vturn (VC *V, int pc) {
   const VLoop *L = &V->loops[VLOOP];
   int mem = VLOOP && L->mem && L->head == head && L->frame == V->frame;
   if (seen->peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
-    VR c = run ? seen->at.count : RD(a), iv = RD(a + (run ? 3 : 2));
+    VR c = run ? seen->at.count : RD(a), iv = run ? vlistindex(V, a) : RD(a + 2);
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
     VWays w;
     if (R->why) return -1;
