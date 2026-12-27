@@ -654,6 +654,7 @@ typedef struct VC {
   short *loc;          /* [nir] its register, or the slot in memory -1 - loc, or none */
   int usesflt;         /* a float is in a register */
 #if defined(LUAJ_T2CHECK)
+  VR now;              /* the instruction whose code is made, or 0: 'vlintnamed' */
   struct VProof *proof;  /* [nir] see 'vprove' */
   VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
 #endif
@@ -1027,6 +1028,8 @@ V_FUNC int vverifycode (VC *V, VR r);
 V_FUNC int vlint (VC *V);
 V_FUNC int vlintregs (VC *V);
 V_FUNC void vlintscratch (const VC *V, VR v, int scr);
+V_FUNC void vlintnamed (const VC *V, VR v);
+#define VCODEOF(V,r)	((V)->now = (r))
 #define VERIFY(r,how)	vverify(V, op, ty, a, b, c, k, mem, r, how)
 typedef struct VProof {  /* of a value, see 'vprove' */
   VR by, obj;          /* what says that it is safe, and that 'a' is an object; or 0 */
@@ -1047,6 +1050,8 @@ V_FUNC void vprove (VC *V, VR r, VR guard);
 #define vlint(V)	1
 #define vlintregs(V)	1
 #define vlintscratch(V,v,scr)	((void)0)
+#define vlintnamed(V,v)	((void)0)
+#define VCODEOF(V,r)	((void)0)
 #define vmade(V,r)	((void)0)
 #define vprovefn(V,f,p)	((void)0)
 #define vprove(V,r,guard)	((void)0)

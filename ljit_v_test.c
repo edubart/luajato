@@ -609,6 +609,16 @@ void vlintscratch (const VC *V, VR v, int scr) {
   abort();
 }
 
+/* The code of an instruction takes 'v': is that one of its operands, or its result?  Else
+   'vregs' does not know of it, and another value may be there */
+void vlintnamed (const VC *V, VR v) {
+  VR o[4];
+  int n = V->now ? voperands(V, V->now, o) : 0;
+  if (V->now == 0 || v == V->now || VNOWHERE(v)) return;
+  while (n > 0 && o[n - 1] != v) n--;
+  vmust(V, n > 0, V->now, "reads what 'voperands' does not name");
+}
+
 /* 'r', in block 'b', reads 'o' (for exits: as 'vtoslot' does) */
 static void vlintread (VC *V, const VR *has, VR r, VR o, int b, const char *what) {
   int at;

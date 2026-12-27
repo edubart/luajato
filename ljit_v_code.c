@@ -13,6 +13,7 @@
 /* the slot in memory where 'v' lives.  One that is in a register or nowhere has none: that
    refuses the region */
 int vmemof (VC *V, VR v) {
+  vlintnamed(V, v);
   if (VHASSLOT(v)) return -1 - V->loc[v];
   vmust(V, 0, v, "is not in memory");
   V->R->why = "v:not in memory";
@@ -50,6 +51,7 @@ static int vput (VC *V, VR v, int d) {
 /* the integer or pointer 'v' in a register: its own, or 'scr' */
 int vintreg (VC *V, VR v, int scr) {
   TR *R = V->R;
+  vlintnamed(V, v);
   if (ISK(v)) return kitem(R, stencilnamed("t2_imov_%d_k", scr), pooli(R, KINT(v))) ? scr : -1;
   if (VHASREG(v)) return V->loc[v];
   return vget(V, v, scr);
@@ -57,6 +59,7 @@ int vintreg (VC *V, VR v, int scr) {
 
 int vfltreg (VC *V, VR v, int scr) {
   TR *R = V->R;
+  vlintnamed(V, v);
   if (ISK(v)) return kitem(R, stencilnamed("t2_fmov_%d_k", scr), poolf(R, knum(V, v))) ? scr : -1;
   if (VHASREG(v)) return V->loc[v];
   return vget(V, v, scr);
@@ -1104,9 +1107,12 @@ static int vblockcode (VC *V, int b, int *next) {
   R->stubs[b] = R->nitems;
   if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
                         !vbare(V, B->era))) return 0;
-  for (r = B->first; r && r != tested; r = VI(r)->next)
+  for (r = B->first; r && r != tested; r = VI(r)->next) {
+    VCODEOF(V, r);
     if (V->need[r] >= 2 && VI(r)->op < VO_CMP && VI(r)->op != VO_NOP &&
         !(vopinfo[VI(r)->op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
+  }
+  VCODEOF(V, 0);
   switch (B->term) {
     case VT_EXIT: {
       const VSnap *s = &V->snaps[B->snap];
@@ -1171,6 +1177,7 @@ int vcode (VC *V) {
   TR *R = V->R;
   int b, k, next = 0, all = V->nblocks + V->nloops + 1;
   R->role = R->pop = 0; R->pc = R->head;
+  VCODEOF(V, 0);
   if ((R->stubs = (int *)tmemraw(R, (size_t)all * sizeof(int))) == NULL) return 0;
   R->nstubs = all;
   for (k = 0; k < all; k++) R->stubs[k] = -1;

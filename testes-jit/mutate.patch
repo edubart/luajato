@@ -2275,7 +2275,7 @@
    if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
 -                        !vbare(V, B->era))) return 0;
 +                        (!luaJ_mutated("t2.val.bare") && !vbare(V, B->era)))) return 0;
-   for (r = B->first; r && r != tested; r = VI(r)->next)
+   for (r = B->first; r && r != tested; r = VI(r)->next) {
 @@ -1145,3 +1147,3 @@
      for (r = V->blocks[L->first].phi; r; r = VI(r)->next)
 -      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b) back = i->k;
