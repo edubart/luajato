@@ -145,13 +145,15 @@ int idivk (TR *R, int mod, int d, lua_Integer c) {
                : shiftk(R, "sar", d, s);
   else {
     int small = (mod == 2 && (c >> 32 == 0 || luaJ_mutated("t2.imods.divisor")));
-    uint64_t k[4];
+    uint64_t k[3];
+    Item *it;
     k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) +
            !luaJ_mutated("t2.idivk.round");
-    k[1] = (uint64_t)s; k[2] = (uint64_t)c;
-    if (small) k[3] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
-    return kitem(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d),
-                 poolk(R, k, 3 + small));
+    k[1] = (uint64_t)c;
+    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
+    it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
+    if (it != NULL) { it->kc = poolk(R, k, 2 + small); it->a = (uint32_t)s; }
+    return it != NULL;
   }
 }
 

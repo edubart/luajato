@@ -156,13 +156,13 @@ T2_ID(IMOV_D)
 T2_ID(IOP_D, mod) T2_ID(IOP_D, idiv)
 
 /* by a constant greater than 0 ('idivk' in ljit_v_link.c): a power of 2, or the
-   multiplier, shift and divisor (for imods a second multiplier, too) at KC.  A
+   multiplier and divisor (for imods a second multiplier, too) at KC, the shift A.  A
    negative n is floored through its complement: floor(n / c) == ~floor(~n / c) */
 static inline __attribute__((always_inline))
 lua_Unsigned t2_idivk (lua_Integer i, const lua_Unsigned *k) {
   lua_Unsigned neg = (lua_Unsigned)(i >> 63);
   lua_Unsigned n = (lua_Unsigned)i ^ neg;
-  return ((lua_Unsigned)(((unsigned __int128)n * k[0]) >> 64) >> (k[1] & 63)) ^ neg;
+  return JIT_SHIFTK(shr, >>, (lua_Unsigned)(((unsigned __int128)n * k[0]) >> 64), A) ^ neg;
 }
 #define T2_KP	((const lua_Unsigned *)(const void *)&JIT_DATA(KC))
 /* (shifts by the constant A, 0 to 63) */
@@ -176,12 +176,12 @@ T2_STENCIL(idivk_##d) {  \
   I(d) = l_castU2S(t2_idivk(I(d), T2_KP)); T2_NEXT(); }  \
 T2_STENCIL(imodk_##d) {  \
   const lua_Unsigned *k = T2_KP;  \
-  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[2]); T2_NEXT(); }  \
+  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[1]); T2_NEXT(); }  \
 T2_STENCIL(imods_##d) {  /* (short for 0 <= Id < 2^32) */  \
   const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
   if (jit_likely(n >> 32 == 0) || JIT_MUTATED("t2.imods.large"))  \
-    n = (lua_Unsigned)(((unsigned __int128)(n * k[3]) * k[2]) >> 64);  \
-  else n -= t2_idivk(I(d), k) * k[2];  \
+    n = (lua_Unsigned)(((unsigned __int128)(n * k[2]) * k[1]) >> 64);  \
+  else n -= t2_idivk(I(d), k) * k[1];  \
   I(d) = l_castU2S(n); T2_NEXT(); }
 T2_ID(IDIVK)
 
@@ -421,19 +421,19 @@ T2_STENCIL(name##_##k) {  \
 #define T2_REMOK	(__builtin_fabs(u_) <= 0x1p26)
 #define T2_FMOD(a,b)  \
   T2_REM(r_, a, b)  \
-  if (r_ < 0) r_ += (b);  \
   if (jit_likely((T2_REMOK || JIT_MUTATED("t2.fmod.up")) &&  \
-                 ((b) > 0 || JIT_MUTATED("t2.fmod.below")) && (r_ > 0 ||  \
-        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero")))))) {  \
-    a = r_; T2_NEXT(); }
+                 ((b) > 0 || JIT_MUTATED("t2.fmod.below")))) {  \
+    if (jit_likely(r_ > 0)) { a = r_; T2_NEXT(); }  \
+    if (r_ < 0) { a = r_ + (b); T2_NEXT(); }  \
+    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero"))) { a = r_; T2_NEXT(); } }
 /* (all exact for a power of 2) */
 #define T2_MODP(a,b,d)  \
   lua_Integer n_ = JIT_F2I((a) * gfk);  \
-  r_ = (a) - JIT_I2DT(n_) * (b);  \
-  if (r_ < 0) r_ += (b);  \
-  if (jit_likely((n_ != LUA_MININTEGER || JIT_MUTATED("t2.fmodp.far")) && (r_ > 0 ||  \
-        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmodp.zero")))))) {  \
-    d = r_; T2_NEXT(); }
+  if (jit_likely(n_ != LUA_MININTEGER || JIT_MUTATED("t2.fmodp.far"))) {  \
+    r_ = (a) - JIT_I2DT(n_) * (b);  \
+    if (jit_likely(r_ > 0)) { d = r_; T2_NEXT(); }  \
+    if (r_ < 0) { d = r_ + (b); T2_NEXT(); }  \
+    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmodp.zero"))) { d = r_; T2_NEXT(); } }
 #define T2_CMOD(a,b)  \
   T2_REM(r_, a, b)  \
   if (jit_likely((a > 0 && (b) > 0 && T2_REMOK && r_ >= 0) ||  \
