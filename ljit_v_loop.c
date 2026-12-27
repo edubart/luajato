@@ -385,7 +385,8 @@ static void vcarry (VC *V, int l, int m) {
 }
 
 /* The same for one that may be an integer or a float: its item, or a field that holds
-   'c' (a float then) or (d, c) as in VO_NUM */
+   'c' (a float then) or (d, c) as in VO_NUM.  (An item that gets nil or a string by another
+   name: that changes VK_OTHER, so the check behind the load, 'vitemchk', is in the loop) */
 static void vcarrynum (VC *V, int l, int m, VR poll) {
   VLoop *L = &V->loops[l];
   const VIns *S = VI(V->st.v[m]);
