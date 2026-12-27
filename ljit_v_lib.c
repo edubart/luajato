@@ -767,8 +767,7 @@ static VR vanymeta (VC *V, VR x, const TRFact *f) {
   if (f && (f->failed & FAILED_PLACE))  /* (one has a '__metatable') */
     return (VR)fail(V->R, "v:metatable");
   x = vways(V, x);
-  m = WORLD(VO_MTOF, TY_TAB, x, 0, luaJ_mutated("t2.val.mtofmt") ? 0 :
-            (int)offsetof(Table, metatable));  /* (what it reads: see 'vapart') */
+  m = WORLD(VO_MTOF, TY_TAB, x, 0, 0);
   return append(V, VO_OPT, TY_OPT, m,
                 vintarith(V, VO_SHR, PURE(VO_NEG, TY_INT, m, 0, 0), vconstint(V, 63)), 0, 0,
                 V->st.block);

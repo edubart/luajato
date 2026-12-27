@@ -1,5 +1,5 @@
 -- getmetatable of a value of any type before and after a 'setmetatable' of the table that
--- it may be: the first answer does not hold for the second call (t2.val.mtofmt)
+-- it may be: the first answer does not hold for the second call (t2.val.apart)
 local N = {}
 N.__index = N; N.foo = 1
 local function f (n, keep, vals)

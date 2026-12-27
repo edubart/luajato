@@ -11,6 +11,8 @@
 ** V_RAND   it changes memory, and has a value
 ** V_EXIT   it is no check, but has an exit too
 ** V_DO     anything else
+** V_PART   (and) it reads nothing but the place that 'a', 'b' and k name, or what no metatable
+**          tells: a store to another place, or of a metatable, does not count ('vapart')
 ** The template of a usual operation; 'vvaluecode' and 'veffectcode' (ljit_v_code.c) have the
 ** code of the others.  In its name (see 'vtemplate'):
 ** %r       the register of the result
@@ -80,7 +82,7 @@ OP(LAST,    V_VAL,          U_AB)   /* a + b after the loop with index a, which 
 OP(NEXTRA,  V_VAL,          U_AB,   "tm_vnextra_%r", 0)
             /* the number of extra arguments of the region's function */
 OP(UPV,     V_VAL,          U_AB)   /* the address of upvalue k */
-OP(PTR,     V_VAL,          U_AB,   "tm_vgeti_%r_k_%a", H_K)
+OP(PTR,     V_VAL | V_PART, U_AB,   "tm_vgeti_%r_k_%a", H_K)
             /* the pointer at a + k, which stays the same */
 OP(FUN,     V_VAL,          U_AB)   /* the closure a, where checks say that it still is
                                        there */
@@ -97,7 +99,7 @@ OP(SAME,    V_VAL | V_CHK,  U_AB,   "tm_vsame_5", H_MEMA | H_MEMB | H_WHY | H_OU
 OP(ATIS,    V_VAL | V_CHK,  U_AB)   /* 1, or 0 if a, which is a VO_FIND in table b, leads to
                                        a nil and b does not inherit that key (a check, too:
                                        that it has type k otherwise) */
-OP(FAST,    V_VAL | V_CHK,  U_ABC)  /* function k & 255 of 'vlib', of k >> 8 & 255 values,
+OP(FAST,    V_VAL | V_CHK | V_PART, U_ABC)  /* function k & 255 of 'vlib', of k >> 8 & 255 values,
                                        a, b and c the last ones (a check, too) */
 OP(CHANGE,  V_RAND | V_EXIT, U_ABC)  /* the same for one that changes items */
 OP(ARG,     V_PUT,          U_ABC)  /* a, b and c are values k and on for the next
@@ -114,9 +116,9 @@ OP(NEXT,    V_VAL | V_CHK,  U_AB)   /* the first entry of table a after b (0: no
                                        before all): an index of its array part or, of type
                                        TY_POS, a node (a check, too: that it has only this
                                        part) */
-OP(NODE,    V_VAL | V_CHK,  U_AB,   "tm_vnode_5_%a7", H_SLOT | H_WHY | H_OUT)
+OP(NODE,    V_VAL | V_CHK | V_PART, U_AB,   "tm_vnode_5_%a7", H_SLOT | H_WHY | H_OUT)
             /* the node of table a whose key is in slot k (a check, too) */
-OP(ITEMN,   V_VAL | V_CHK,  U_AB)   /* item b + k of the array at a (k >= VFIELD: the field
+OP(ITEMN,   V_VAL | V_CHK | V_PART, U_AB)   /* item b + k of the array at a (k >= VFIELD: the field
                                        at a + k - VFIELD), a number, as a float (a check,
                                        too: that it is the same, if 'exact') */
 OP(GETA,    V_VAL | V_CHK,  U_AB)   /* item b + k of table a, in its array or not (a check,
@@ -130,9 +132,9 @@ OP(TMPI,    V_VAL,          U_AB,   "tm_vsloti_5", H_SLOT | H_OUT)
 OP(MTOF,    V_VAL | V_CHK,  U_AB,   "tm_vmtof_5", H_SLOT | H_WHY | H_OUT)
             /* the metatable of what is in slot k, or 0 (a check, too: that it has no
                '__metatable') */
-OP(ITEMT,   V_VAL,          U_AB)   /* the tag at a + b + k, or of that field; d: the
+OP(ITEMT,   V_VAL | V_PART, U_AB)   /* the tag at a + b + k, or of that field; d: the
                                        VO_ITEMN there */
-OP(LOAD,    V_VAL,          U_AC,   "tm_vget%t_%r_%C7_%a", H_K)
+OP(LOAD,    V_VAL | V_PART, U_AC,   "tm_vget%t_%r_%C7_%a", H_K)
             /* of memory at a + 8 * c + k, where c is -b */
 OP(STORE,   V_PUT,          U_ACD,  "tm_vput%t_%c_%D7_%a", H_K)
             /* c := memory at a + 8 * d + k, where d is -b */
@@ -146,14 +148,14 @@ OP(NEW,     V_VAL | V_EXIT, U_AB)   /* a table with the keys of object k; no sto
                                        the one that was seen while the tags are 'mem' */
 OP(FNEW,    V_VAL,          U_AB)   /* the closure that k says ('VFn'): it is never made in
                                        the region, only by exits */
-OP(BOUND,   V_CHK,          U_AB,   "tm_vbnd_%B7_%a", H_K | H_WHY)
+OP(BOUND,   V_CHK | V_PART, U_AB,   "tm_vbnd_%B7_%a", H_K | H_WHY)
             /* b + k is an index of the array of table a (from 0) */
-OP(TAG,     V_CHK,          U_AB,   "tm_vtag%e_%B7_%a", H_K | H_TAG | H_WHY)
+OP(TAG,     V_CHK | V_PART, U_AB,   "tm_vtag%e_%B7_%a", H_K | H_TAG | H_WHY)
             /* the byte at a + b + k is the tag of type 'ty' */
 OP(ATTAG,   V_CHK,          U_AB)   /* a VO_FIND a leads to a value of type k */
 OP(ALL,     V_CHK,          U_ABC)  /* items b + k and so on, c more, have type 'ty'; k:
                                        VALLK */
-OP(LID,     V_CHK,          U_AB,   "tm_lid_%a", H_K | H_WHY)   /* table a has layout k */
+OP(LID,     V_CHK | V_PART, U_AB,   "tm_lid_%a", H_K | H_WHY)   /* table a has layout k */
 OP(KEY,     V_CHK,          U_AB)   /* table a has the string b at the place k ('Jcs.nc') */
 OP(NOPAIRS, V_CHK,          U_AB,   "tm_vnopairs_%a7", H_WHY)   /* table a has no '__pairs' */
 OP(ROOM,    V_CHK,          U_AB)   /* a C function may be called, 'k' frames deep, whose
@@ -190,7 +192,7 @@ OP(NODUE,   V_CHK,          U_AB)   /* no collection is due */
 OP(LITTER,  V_CHK,          U_AB)
             /* what the loop from block k on, which ends here, did not have to make (k < 0:
                the region) counts for the next collection, and none is due */
-OP(CLOSED,  V_CHK,          U_AB,   "tr_noclose", H_SLOT | H_WHY)
+OP(CLOSED,  V_CHK | V_PART, U_AB,   "tr_noclose", H_SLOT | H_WHY)
             /* no variable from slot k on is an upvalue or to be closed (only a VO_T1 makes
                some) */
 OP(PUT,     V_DO,           U_AB)   /* a in the slot k, before a VO_T1 or a loop with one */

@@ -490,9 +490,14 @@ VR vhere (VC *V, int b) {
   return append(V, VO_NOP, 0, 0, 0, 0, 0, b);
 }
 
-/* are the places of store 's' and of a load surely different?  (The same index,
-   or the same kind of field, but another constant) */
-static int vapart (const VIns *s, int b, int k) { return s->b == b && s->k != k; }
+/* does store 's' surely change nothing of what 'op' reads for 'a', 'b' and 'k'?  (The same
+   index, or the same kind of field, but another constant.  Those of what a VO_FIND gave
+   count from there) */
+static int vapart (const VC *V, const VIns *s, int op, int a, int b, int k) {
+  return s->b == b && s->k != k &&
+         ((vopinfo[op].what & V_PART) || luaJ_mutated("t2.val.apart")) &&
+         (VI(a)->op != VO_FIND || luaJ_mutated("t2.val.findapart"));
+}
 
 /* may each turn of 'L' leave before what comes next in block 'blk'? */
 static int vmayleave (const VC *V, const VLoop *L, int blk) {
@@ -545,8 +550,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
     if ((op == VO_LOAD || op == VO_PTR || luaJ_mutated("t2.val.storeop")) &&
         VI(m)->a == a && VI(m)->b == b && VI(m)->k == sk)
       return VERIFY(VI(m)->c, VCSTORED);  /* what was stored there */
-    if ((VI(a)->op == VO_FIND && !luaJ_mutated("t2.val.findapart")) ||
-        !vapart(VI(m), b, sk)) break;
+    if (!vapart(V, VI(m), op, a, b, sk)) break;
     m = VI(m)->mem;
   }
   blk = to;

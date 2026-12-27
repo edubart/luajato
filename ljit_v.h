@@ -336,7 +336,7 @@ enum {
   VO_MAX };
 
 /* what an operation is, which of its operands are values, and its template ('ljit_v_ops.h') */
-enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_WORLD = 16,
+enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_WORLD = 16, V_PART = 32,
   V_RAND = V_VAL | V_WORLD };
 enum { U_AB = 3, U_AC = 5, U_ABC = 7, U_ACD = 13, U_ABCD = 15 };
 enum { H_K = 1, H_SLOT = 2, H_TAG = 4, H_KTAG = 8, H_MEMA = 16, H_MEMB = 32, H_WHY = 64,

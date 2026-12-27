@@ -1049,8 +1049,7 @@ static int vpairs (VC *V, int a, int b) {
     V->R->why = "v:pairs"; return -1;
   }
   vccall(V, a + 6);
-  WORLD(VO_NOPAIRS, 0, t, 0, luaJ_mutated("t2.val.pairsmt") ? 0 :
-        (int)offsetof(Table, metatable));  /* (what it reads: see 'vapart') */
+  WORLD(VO_NOPAIRS, 0, t, 0, 0);
   ra[a] = vconstbits(V, TY_CFN, ADDR(luaJ_next));
   ra[a + 2] = ra[a + 3] = vconstbits(V, TY_NIL, 0);
   return V->R->why == NULL ? 1 : -1;
