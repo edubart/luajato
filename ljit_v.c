@@ -140,7 +140,7 @@ static unsigned char *vregion (TR *R) {
   VC *V;
   int k;
   VDUMPS(vdumpfacts(R));
-  if (R->ver->nfact > VMAXFACTS) { R->why = "v:facts"; return NULL; }
+  if (R->ver->nfact + R->ver->ncallee > VMAXFACTS) { R->why = "v:facts"; return NULL; }
   if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
   V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values;
   if (!vfirstframe(V) || !vtables(V)) return NULL;

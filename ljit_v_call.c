@@ -543,18 +543,18 @@ static int vpasson (VC *V, int pc) {
 /* The functions like 'fn' that the CALL at 'pc' found, to 'c': of Lua functions one of each
    Proto.  '*isnew': none of them is that of 'fn', which was seen now */
 static int vcallees (VC *V, int pc, VR fn, void **c, int *isnew) {
-  const TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
+  const TRCallee *f = V->R->ver->callee, *e = f + V->R->ver->ncallee;
   const void *ex = V->example[fn];
   int n = 0, isc = VI(fn)->ty == TY_CFN;
   *isnew = 1;
   if (VI(fn)->op == VO_FUN || VISFNEW(fn) || ISK(fn)) return 0;  /* (it is one function) */
   if (ex != NULL && !isc) ex = ((const LClosure *)ex)->p;
   for (; f < e; f++) {
-    if (f->callee == NULL || f->at.pc != VF->code + pc || f->isc != isc) continue;
-    c[n] = isc ? (void *)(uintptr_t)f->callee
-               : (void *)luaJ_keptfn(V->R->L, (const Proto *)f->callee);
+    if (f->at != VF->code + pc || f->isc != isc) continue;
+    c[n] = isc ? (void *)(uintptr_t)f->f
+               : (void *)luaJ_keptfn(V->R->L, (const Proto *)f->f);
     if (c[n] == NULL) continue;  /* (no closure of it is left) */
-    if (ex == NULL || ex == f->callee) *isnew = 0;
+    if (ex == NULL || ex == f->f) *isnew = 0;
     n++;
   }
   return n;

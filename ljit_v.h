@@ -175,16 +175,20 @@ typedef struct TRCheck {
 /* what checks at one site have taught */
 typedef struct TRFact {
   TRSite at;
-  const void *callee;  /* the CALL there was once of a Lua function of this Proto, or, with
-                          'isc', of this C function (a fact of its own for each; only
-                          compared); else NULL */
-  int isc;
-  int ncallee;         /* how often that was new */
   int failed;          /* the bits above */
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
   int inherits;        /* a field: how many tables led to it ('vallturns') */
 } TRFact;
+
+/* a function that the CALL 'at' has met */
+typedef struct TRCallee {
+  const Instruction *at;
+  const void *f;       /* of a Lua function its Proto, or, with 'isc', a C function (only
+                          compared) */
+  int isc;
+  int n;               /* how often it was new again */
+} TRCallee;
 
 #define MAXCALLEE	4	/* functions to choose among at a CALL */
 #define MAXFAILED	12
@@ -205,6 +209,7 @@ typedef struct TRVer {
   struct { int check, tag, n; } failed[MAXFAILED];  /* which ones, with what tag last,
                                    and how often */
   int nt1;             /* instructions of loops that run as in tier 1 */
+  TRCallee *callee; int ncallee;  /* behind 'fact' */
   int nfact, maxfact;
   TRFact fact[1];      /* [maxfact]: what it was compiled with */
 } TRVer;

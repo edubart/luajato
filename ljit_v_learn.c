@@ -45,21 +45,21 @@ static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c
   const Instruction *i = c->at.pc;
   const TValue *o;
   const void *q;
-  TRFact *f, *e = v->fact + v->nfact;
+  TRCallee *f, *e = v->callee + v->ncallee;
   int n = 0;
   if (i != g->pc) return 0;
   o = s2v(L->ci->func.p + 1 + g->slot + GETARG_A(*i));
   if (ttisLclosure(o)) { q = clLvalue(o)->p; luaJ_keepfn(L, clLvalue(o)); }
   else if (ttislcf(o) && (c->ty == TY_CFN || c->at.part == AT_OPERAND)) q = val_(o).p;
   else return 0;
-  for (f = v->fact; f < e; f++)
-    if (f->callee != NULL && f->at.pc == i) {
-      if (f->callee == q) return f->ncallee++ < 4;  /* (it was collected) */
+  for (f = v->callee; f < e; f++)
+    if (f->at == i) {
+      if (f->f == q) return f->n++ < 4;  /* (it was collected) */
       n++;
     }
   if (n == MAXCALLEE) return 0;
-  v->nfact++;
-  f->callee = q; f->isc = ttislcf(o); f->at = siteof(i, AT_VALUE);
+  v->ncallee++;
+  f->at = i; f->f = q; f->isc = ttislcf(o);
   return 1;
 }
 
@@ -75,8 +75,7 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
     if (newcallee(L, v, g, c)) return 1;
   }
   else if (iscall && now && c->at.part == AT_OPERAND) (void)newcallee(L, v, g, c);
-  for (f = v->fact; f < v->fact + v->nfact; f++)
-    if (f->callee == NULL && samesite(f->at, c->at)) break;
+  for (f = v->fact; f < v->fact + v->nfact && !samesite(f->at, c->at); f++) ;
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }
   if (c->ty) f->types |= 1 << c->ty;
   if (tag >= 0) f->tag = 0x100u | (uint32_t)tag;
@@ -122,8 +121,7 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
     if (o->r[i].ver == NULL) continue;
     for (f = o->r[i].ver->fact, e = f + o->r[i].ver->nfact; f < e; f++) {
       const Instruction *at = f->at.pc;
-      if (f->callee != NULL || f->at.part != AT_VALUE ||
-          at < code + r->head || at > code + r->end) continue;
+      if (f->at.part != AT_VALUE || at < code + r->head || at > code + r->end) continue;
       if (GET_OPCODE(*at) != OP_GETTABLE && GET_OPCODE(*at) != OP_GETI &&
           GET_OPCODE(*at) != OP_SETTABLE && GET_OPCODE(*at) != OP_SETI &&
           GET_OPCODE(*at) != OP_CLOSURE) continue;
@@ -141,13 +139,15 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
    guard 'g' is in and what failed there (all of it: that saves versions).  NULL:
    nothing new */
 TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
-  int i, news = 0, n = g ? g->v->nfact + g->v->nfailed + 1 : MAXINHERIT;
-  TRVer *v = (TRVer *)calloc(1, sizeof(TRVer) + (size_t)(n + VMAXFNS) * sizeof(TRFact));
+  int i, news = 0, n = g ? g->v->nfact + g->v->nfailed : MAXINHERIT;
+  size_t nfact = (size_t)(n + VMAXFNS), nc = g ? (size_t)(g->v->ncallee + g->v->nfailed) : 0;
+  TRVer *v = (TRVer *)calloc(1, sizeof(TRVer) + nfact * sizeof(TRFact) + nc * sizeof(TRCallee));
   if (v == NULL) return NULL;
-  v->maxfact = n + VMAXFNS;
+  v->maxfact = (int)nfact; v->callee = (TRCallee *)(void *)(v->fact + nfact);
   if (g == NULL) { inherit(v, r, n); return v; }
   memcpy(v->fact, g->v->fact, (size_t)g->v->nfact * sizeof(TRFact));
-  v->nfact = g->v->nfact;
+  memcpy(v->callee, g->v->callee, (size_t)g->v->ncallee * sizeof(TRCallee));
+  v->nfact = g->v->nfact; v->ncallee = g->v->ncallee;
   for (i = 0; i < g->v->nfailed; i++) {
     const TRCheck *c = &g->v->checks[g->v->failed[i].check];
     int now = samecheck(c, &g->v->checks[g->r->failed]);
@@ -162,7 +162,7 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
 /* what failed checks have taught there, or NULL */
 static TRFact *vfactat (const VC *V, TRSite at) {
   TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
-  for (; f < e; f++) if (f->callee == NULL && samesite(f->at, at)) return f;
+  for (; f < e; f++) if (samesite(f->at, at)) return f;
   return NULL;
 }
 
