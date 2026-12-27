@@ -408,7 +408,7 @@ JIT_STENCIL(nm) {  \
   JIT_NEXT();  \
  loop: ;  \
   JIT_GOTO(TARGET);  \
- poll: __attribute__((cold));  \
+ poll: LUAJ_COLDLABEL;  \
   if (jit_likely(!T2_HOOKED)) JIT_GOTO(TARGET);  \
   I(c)++; BACK;  \
   JIT_GOTO(X0); }

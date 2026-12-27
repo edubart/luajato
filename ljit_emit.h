@@ -33,6 +33,12 @@
 #define LUAJ_HELPER	JIT_HIDDEN extern
 #if defined(ljit_stencil_h)  /* (the helpers themselves run often enough) */
 #define LUAJ_COLD	__attribute__((cold))
+/* the same for a label (clang has it for functions only) */
+#if defined(__clang__)
+#define LUAJ_COLDLABEL
+#else
+#define LUAJ_COLDLABEL	__attribute__((cold))
+#endif
 #else
 #define LUAJ_COLD
 #endif

@@ -376,7 +376,7 @@ local function extract (elf, set)
   local fp = {}
   local straight = {}  -- names of straight stencils (JIT_STENCIL_STRAIGHT)
   local tailed = {}  -- helpers that must be tail-called (JIT_TAILHELPER)
-  local regions  -- for stencils of regions, with registers of their own: M.regions
+  local regions  -- for stencils of regions: M.regions; {} without registers of their own
   for i = 0, #secs do
     local s = secs[i]
     local function notes ()  -- the strings of a section (JIT_NOTE)
@@ -386,8 +386,8 @@ local function extract (elf, set)
     if s.name == ".ljit.straight" then
       for name in notes() do straight[name] = true end
     elseif s.name == ".ljit.regions" then
-      local r = M.regions
-      regions = notes()() == "lost" and r or { scratch = r.scratch, call = r.call }
+      local r, i7 = M.regions, notes()()
+      regions = i7 == "lost" and r or i7 == "saved" and { scratch = r.scratch, call = r.call } or {}
     elseif s.name == ".ljit.tail" then
       for name in notes() do tailed["JIT_HELPER_" .. name] = true end
     elseif s.name == ".ljit.fp" then
@@ -523,7 +523,7 @@ local function extract (elf, set)
         if r.id == "JIT_HELPER_luaJ_h_assertfail" then cold[r.offset - 1] = true end
       end
       -- (without the texts of instructions: testes-jit/scratchcheck.lua)
-      local why = regions and ins and ins[1].mn and checkcalls(name, ins, regions, cold)
+      local why = regions and regions.scratch and ins and ins[1].mn and checkcalls(name, ins, regions, cold)
       if why then fail("%s: %s %s", path, sym.name, why) end
       if not relayout(st, ins, tailed, regions) then
         for _, r in ipairs(st.relocs) do

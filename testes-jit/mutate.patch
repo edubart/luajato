@@ -1867,7 +1867,7 @@
 +  T2_X0IF((GCObject *)(uintptr_t)I(t) != gcvalue(s2v(base - 1)), "t2.val.self")  \
    JIT_NEXT(); }
 @@ -411,4 +417,4 @@
-  poll: __attribute__((cold));  \
+  poll: LUAJ_COLDLABEL;  \
 -  if (jit_likely(!T2_HOOKED)) JIT_GOTO(TARGET);  \
 -  I(c)++; BACK;  \
 +  if (jit_likely(!T2_HOOKED) || JIT_MUTATED("t2.count.poll")) JIT_GOTO(TARGET);  \

@@ -33,6 +33,7 @@ JIT_NOTE(".ljit.regions", jit_regions_, "lost");
 #define T2_PARAMS37
 #define T2_ARGS37
 #else
+JIT_NOTE(".ljit.regions", jit_regions_, "arguments");
 #define T2_PARAMS37	lua_Integer gi3, lua_Integer gi4, lua_Integer gi5, lua_Integer gi7,
 #define T2_ARGS37	gi3, gi4, gi5, gi7,
 #endif
