@@ -63,6 +63,7 @@ t2.class.size only keeps a read inside of a smaller table: the key is compared n
 t2.pcall.inner needs a refused allocation, too (case t2_pcall_nomem)
 t2.pcall.top every exit there sets L->top after it (tr_settop)
 t2.val.storeop only the self checks of the check build show it (case t2_val_setmeta33)
+t2.val.extype only the self checks of the check build show it for certain (t2_ver_dead, mm_depth, t2_audit_callouts)
 t2.val.item no test is known in which a region begins at an item that has just changed
 t2.val.node a turn begins at a key that is there, and the next step refuses tables with an array itself
 "

@@ -101,7 +101,7 @@ VR vnewfn (VC *V, int pc) {
   if ((cl = (LClosure *)tmem(V->R, (size_t)sizeLclosure(n))) == NULL ||
       (none = (UpVal *)tmem(V->R, sizeof(UpVal))) == NULL) return 1;
   none->v.p = &none->u.value; setnilvalue(none->v.p);
-  cl->p = q; cl->nupvalues = cast_byte(n);
+  cl->tt = LUA_VLCL; cl->p = q; cl->nupvalues = cast_byte(n);
   for (j = 0; j < n; j++) {
     int at = q->upvalues[j].idx;
     f->up[j].frame = -1; f->up[j].at = at; f->up[j].v = of;

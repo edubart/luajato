@@ -48,6 +48,18 @@ static void vfall (VC *V, int b, int to) {
 /* the object 'o' is an example of the value 'r'.  A table that is made here keeps its model
    (a load may give back what was stored, and that may be such a table) */
 static void vexis (VC *V, VR r, const void *o) {
+#if defined(TR_CHECK)
+  int ty = VI(r)->ty;
+  TValue u;
+  if (o != NULL && (ty == TY_TAB || ty == TY_STR || ty == TY_FN) && !VISMADE(r)) {
+    settt_(&u, ctb(((const GCObject *)o)->tt));
+    if (vtypeof(&u) != ty) {
+      fprintf(stderr, "value compiler check: value %d has an example of another type, pc %d\n",
+              r, V->pc + 1);
+      abort();
+    }
+  }
+#endif
   if (!VISMADE(r) || luaJ_mutated("t2.val.exnew")) EXAMPLE(r) = o;
 }
 

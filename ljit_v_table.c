@@ -222,9 +222,14 @@ static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
   vhasnt(V, m, e, guard);
 }
 
-/* the object 'o', if it is one, is an example of the value 'r' */
+/* the object 'o', if it is one, is an example of the value 'r'.  Not if that has another
+   type: what the region stored at a place comes back as it is, also where the object that
+   is there now makes another type expected (the check of that fails then) */
 static void vexof (VC *V, VR r, const TValue *o) {
-  if (iscollectable(o) || ttislcf(o)) vexis(V, r, val_(o).p);
+  int ty = VI(r)->ty;
+  if ((iscollectable(o) || ttislcf(o)) &&
+      (ty == vtypeof(o) || ty >= TY_OPT || luaJ_mutated("t2.val.extype")))
+    vexis(V, r, val_(o).p);
 }
 
 /* the number of either type at 'P', from memory */
@@ -635,7 +640,7 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
   r = vgetitem(V, t, b, k, ty, &o);
   if (V->R->why || VI(r)->ty >= TY_OPT) return r;  /* (or it had several types) */
   V->read.t = t; V->read.b = b; V->read.k = k; V->read.ty = VI(r)->ty;
-  if (V->example[r] == NULL && vtypeof(&o) == VI(r)->ty)
+  if (V->example[r] == NULL)
     vexof(V, r, &o);  /* (what was just stored there has its own) */
   return r;
 }
@@ -685,7 +690,8 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
   if (!opt && ty == TY_TAB && (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block))) {
     /* loaded before this check, maybe as nil: what is read from it stays behind it */
     VR q = append(V, VO_SOME, TY_TAB, r, 0, 0, 0, V->st.block);
-    vexis(V, q, V->example[r]); r = q;
+    if (VI(r)->ty == ty) vexis(V, q, V->example[r]);
+    r = q;
   }
   return opt ? append(V, VO_OPT, TY_OPT, r, is, 0, 0, V->st.block) : r;
 }
@@ -1058,7 +1064,7 @@ static VR vupval (VC *V, int n, VR v) {
   }
   else {
     r = vreadat(V, &P, ty);
-    if (ty == TY_INT && VI(r)->op == VO_LOAD) vexis(V, r, o);
+    if (VI(r)->ty == TY_INT && VI(r)->op == VO_LOAD) vexis(V, r, o);
   }
   return r;
 }
