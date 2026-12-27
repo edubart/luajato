@@ -177,9 +177,9 @@ int vfailed (const VC *V, const Instruction *pc) {
 }
 
 /* the type to expect when 'ty' was seen: a number of either type if a check for
-   that one failed before, or for floats: integers among them seldom are all */
+   that one failed before */
 static int vexpect (const TRFact *f, int ty) {
-  return ISNUMTY(ty) && f != NULL && (f->failed & (1 << ty | FAILED_FLT)) ? TY_MIX : ty;
+  return ISNUMTY(ty) && f != NULL && (f->failed & 1 << ty) ? TY_MIX : ty;
 }
 
 /* the frame of slot 's' at the exit 'sn', and where that frame is */

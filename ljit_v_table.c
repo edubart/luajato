@@ -928,8 +928,7 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
     V->R->why = "v:field"; return 1;
   }
   if (isabstkey(P.seen)) return vinherit(V, t, key);
-  if (!f || !ISNUMTY(ty)) seen = 1 << ty;
-  else seen = f->failed & FAILED_INT ? nums : 1 << ty | (f->failed & FAILED_FLT);
+  seen = f && ISNUMTY(ty) && (f->failed & FAILED_INT) ? nums : 1 << ty;
   seen = vnametypes(V, key, seen);  /* (integers at first, and then floats: most often in
                                        the fields of this name everywhere) */
   if (!ISFRESH(t)) {
