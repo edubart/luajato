@@ -468,6 +468,7 @@ t2.val.numint case t2_val_learn [thr0]
 t2.val.nups case t2_vcall [thr0]
 t2.val.oneresult case t2_val_oneresult [thr0]
 t2.val.openmax case t2_val_openmax
+t2.val.openlist decide [thr0]
 t2.val.openways decide [thr0]
 t2.val.optopt case t2_val_opt_types [t20]
 t2.val.outer case t2_val_outer [thr0]

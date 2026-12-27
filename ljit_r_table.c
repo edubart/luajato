@@ -1049,6 +1049,22 @@ static int tplskips (const Proto *q, Instruction i, int r) {
 }
 
 
+/* the template 'tpl' of a table without keys, but with room for 'na' items, as OP_SETLIST
+   makes it; or NULL */
+const JitTpl *luaJ_tplitems (const JitTpl *tpl, unsigned na) {
+  JitTpl *base = tpl->base, *c;
+  if (na > MAXTPLARRAY) return NULL;
+  for (c = base; c != NULL; c = c->next)
+    if (c->base == base && isdummy(&c->t) && c->t.asize == na) return c;
+  if ((c = (JitTpl *)malloc(sizeof(JitTpl))) == NULL) return NULL;
+  *c = *base;
+  c->t.asize = na; c->pc = c->last = 0;  /* (no part of the code makes it) */
+  tplsizes(c, 0);
+  c->next = base->next; base->next = c;
+  return c;
+}
+
+
 /*
 ** Make the template of the NEWTABLE at 'pc', if it is small, and note it
 ** for the instruction and for the SETFIELDs of its keys.  These run once

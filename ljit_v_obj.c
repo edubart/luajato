@@ -389,13 +389,26 @@ static VR vobread (VC *V, Instruction i, VR r) {
   }
 }
 
-/* the items of a list go into the object 'o' */
+/* The items of a list go into the object 'o'.  If open values are among them, that is another
+   one with just the room for these (and other ways here may bring other numbers of them) */
 static int voblist (VC *V, Instruction i, VR o) {
-  int n = (int)GETARG_vB(i), j;
+  int n = (int)GETARG_vB(i), a = GETARG_A(i), j;
   if (VISCOPY(o)) return 1;  /* (its items are in it) */
-  if (n == 0 || TESTARG_k(i) || !VISOBJ(o)) return fail(V->R, "v:list");
+  if (TESTARG_k(i) || !VISOBJ(o)) return fail(V->R, "v:list");
+  if (n == 0) {
+    const JitTpl *d = OB(o)->tpl;
+    n = V->st.open - (VF->off + a + 1);
+    if (V->st.open == VOPENMEM || GETARG_vC(i) != 0 || OB(o)->n > 0 || !isdummy(&d->t) ||
+        n > VMAXKEYS ||
+        (d = luaJ_tplitems(d, luaJ_mutated("t2.val.openlist") ? 0 : (unsigned)n)) == NULL)
+      return fail(V->R, "v:list");
+    o = vnewob(V, NULL);
+    if (V->R->why) return 0;
+    OB(o)->tpl = d;
+    V->st.s[VF->off + a] = o; V->st.open = 0;
+  }
   for (j = 1; j <= n; j++) {
-    VR v = RD(GETARG_A(i) + j);
+    VR v = RD(a + j);
     if (V->R->why || !vobset(V, o, NULL, (lua_Integer)GETARG_vC(i) + j, v))
       return fail(V->R, "v:list");
   }
