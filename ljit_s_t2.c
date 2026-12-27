@@ -287,20 +287,23 @@ T2_ID(IABS)
 #define CX_nle(a,b)	(!((a) <= (b)))
 #define CX_neq(a,b)	(!((a) == (b)))
 
-/* (not T2_NEXT: after 'a == b' GCC would pass one register in both places) */
-#define CMP_BODY(c,x,y)  \
-  { if (CX_##c(x, y)) T2_GOTO(TARGET); T2_GOTO(CONT); }
+/* integers: without telling GCC that they are equal then; it would pass one register in
+   both places */
+#define CXI_eq(a,b)	JIT_SAME(a, b)
+#define CXI_neq(a,b)	(!JIT_SAME(a, b))
+
+#define CMP_BODY(cond)	{ if (cond) T2_GOTO(TARGET); T2_NEXT(); }
 
 /* (floats: the first operand in the scratch register, so that there are
    not 7 times as many; the copy costs nothing measurable) */
-#define FCMP_(c,b)	T2_STENCIL(fcmp_##c##_7_##b) CMP_BODY(c, F(7), F(b))
+#define FCMP_(c,b)	T2_STENCIL(fcmp_##c##_7_##b) CMP_BODY(CX_##c(F(7), F(b)))
 #define FCMP(c)	T2_FS(FCMP_, c) FCMP_(c, k) FCMP_(c, m)
 FCMP(lt) FCMP(le) FCMP(eq) FCMP(nlt) FCMP(nle) FCMP(neq)
 
-#define ICMP_(c,a,b)	T2_STENCIL(icmp_##c##_##a##_##b) CMP_BODY(c, I(a), I(b))
-#define ICMP_A(c,a)	T2_IS(ICMP_, c, a) ICMP_(c, a, k) ICMP_(c, k, a)
-#define ICMP(c)	T2_ID(ICMP_A, c)
-ICMP(lt) ICMP(le) ICMP(eq) ICMP(nlt) ICMP(nle) ICMP(neq)
+#define ICMP_(CX,c,a,b)	T2_STENCIL(icmp_##c##_##a##_##b) CMP_BODY(CX##c(I(a), I(b)))
+#define ICMP_A(CX,c,a)	T2_IS(ICMP_, CX, c, a) ICMP_(CX, c, a, k) ICMP_(CX, c, k, a)
+#define ICMP(CX,c)	T2_ID(ICMP_A, CX, c)
+ICMP(CX_, lt) ICMP(CX_, le) ICMP(CXI_, eq) ICMP(CX_, nlt) ICMP(CX_, nle) ICMP(CXI_, neq)
 
 
 /* OP_MOVE of a slot kept in memory */

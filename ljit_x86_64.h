@@ -44,7 +44,7 @@
 **     JIT_F2I(f): (optional) a double truncated, LUA_MININTEGER if that is no
 **     integer, JIT_TRUNC32(f): the same as a double, below 2^31 (both needed
 **     where the compiler has no fused multiply-add);
-**     JIT_BIT(n): (optional) 1 << n
+**     JIT_BIT(n): (optional) 1 << n; JIT_SAME(a,b): (optional) are two integers equal?
 **
 ** to ljit.c
 **   JIT_R_*: relocation kinds (ljitgen writes these names)
@@ -144,6 +144,8 @@ char *jit_plus (const void *p, const void *s) {
 #define JIT_EQ8(m,h)	({ int f_;  \
 	__asm__("cmpb $1, %b1\n\t.reloc .-1, R_X86_64_8, %c2"  \
 	        : "=@cce"(f_) : "qm"(m), "i"(_JIT_##h)); f_; })
+#define JIT_SAME(a,b)	({ int f_;  \
+	__asm__("cmpq %2, %1" : "=@cce"(f_) : "r"(a), "rm"(b)); f_; })
 /* the byte 'm' := the constant h */
 #define JIT_SET8(m,h)	__asm__("movb $1, %0\n\t.reloc .-1, R_X86_64_8, %c1"  \
 	                        : "=m"(m) : "i"(_JIT_##h));

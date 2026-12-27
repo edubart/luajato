@@ -329,6 +329,9 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 #if !defined(JIT_EQ8)
 #define JIT_EQ8(m,h)	((m) == JIT_U32(h))
 #endif
+#if !defined(JIT_SAME)  /* are two integers equal? */
+#define JIT_SAME(a,b)	((a) == (b))
+#endif
 #if !defined(JIT_SET8)
 #define JIT_SET8(m,h)	(m) = (lu_byte)JIT_U32(h);
 #endif
