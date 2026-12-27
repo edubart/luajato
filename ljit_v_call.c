@@ -361,7 +361,8 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
 }
 
 /* From which instructions of 'p' does it return without an effect, whatever is not known:
-   only constants, moves, reads and comparisons, no loop?  NULL: it can't from the first one */
+   only constants, moves, reads and comparisons, no loop, and its arguments stay as they are?
+   NULL: it can't from the first one */
 static unsigned char *vshortway (VC *V, const Proto *p) {
   unsigned char *way = (unsigned char *)tmem(V->R, (size_t)p->sizecode + 2);
   int k;
@@ -373,13 +374,14 @@ static unsigned char *vshortway (VC *V, const Proto *p) {
     else if (op == OP_JMP) way[k] = GETARG_sJ(i) >= 0 && way[k + 1 + GETARG_sJ(i)];
     else if (op == OP_TEST || (op >= OP_EQ && op <= OP_GEI)) way[k] = way[k + 1] | way[k + 2];
     else way[k] = op <= OP_GETFIELD && op != OP_LOADKX && op != OP_LFALSESKIP &&
-                  op != OP_SETUPVAL && way[k + 1];
+                  op != OP_SETUPVAL && way[k + 1] &&
+                  GETARG_A(i) >= p->numparams;
   }
   return way[0] ? way : NULL;
 }
 
 /* The CALL of the function of this frame is made after all: again from there, where it
-   is refused */
+   is refused.  Its arguments are where they were: parameters, which 'vshortway' lets nobody set */
 static void vnoway (VC *V) {
   const VFrame *F = VF;
   VFrame *P = &V->frames[F->parent];
@@ -387,7 +389,7 @@ static void vnoway (VC *V) {
   int k, func = VFUNC(F);
   if (p == NULL) return;
   for (k = func; k < V->top; k++)
-    p->st.s[k] = k - func < F->nargs ? F->in[k - func] : VDEAD;
+    if (k - func >= F->nargs) p->st.s[k] = VDEAD;
   if (GETARG_B(P->code[F->callpc]) == 0)
     p->st.open = (VR)VOPENTO(func + F->nargs);
   p->st.alt = VREAL;
@@ -432,12 +434,11 @@ static int vlevels (const VC *V, const Proto *p) {
 /* the call 'C' is one too many of a recursion: in the frame 'N' only the short ways
    through 'p' are inlined, and then the CALL may still be made ('vnoway') */
 static int vshortcall (VC *V, const VCall *C, const Proto *p, VFrame *N) {
-  size_t size = (size_t)C->b * sizeof(VR);
   if (C->want < 0 || C->tail || C->known || C->mm || C->cm || C->pcall || isvararg(p) ||
-      (N->way = vshortway(V, p)) == NULL || (N->in = (VR *)tmem(V->R, size)) == NULL)
+      C->b - 1 > p->numparams ||  /* (its registers would be there) */
+      (N->way = vshortway(V, p)) == NULL)
     return fail(V->R, "v:recursion");
   N->nargs = C->b;
-  memcpy(N->in, &V->st.s[VF->off + C->a], size);
   return 1;
 }
 

@@ -574,7 +574,7 @@ typedef struct VFrame {
                           choice of it among several, or 0 */
   unsigned char *way;  /* only its ways to a return without an effect are inlined: where
                           they go on ('vshortway'); or NULL */
-  VR *in; int nargs;   /* then: the function and arguments of the call */
+  int nargs;           /* then: slots of the call: they stay as they are, see 'vnoway' */
   struct VSeen *seen;  /* [pc - head] */
 } VFrame;
 
