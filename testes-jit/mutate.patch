@@ -1007,21 +1007,35 @@
 -    if (!luaJ_manyfull(getArrTag(t, 0), size) && !checknoTM(mt, TM_INDEX)) return -1;
 +    if (!luaJ_manyfull(getArrTag(t, 0), size) && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
      d.t.asize = size; d.abytes = (unsigned)ARRBYTES(size); d.total += d.abytes;
-@@ -939,3 +958,4 @@
+@@ -940,4 +959,5 @@
    }
 -  if (n != all || t->metatable != NULL || sizenode(t) != sizenode(b)) return 0;
+-  first = (j == n && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
 +  if ((n != all || t->metatable != NULL || sizenode(t) != sizenode(b)) &&
 +      !luaJ_mutated("t1.nilfield.changed")) return 0;
++  first = ((j == n || luaJ_mutated("t1.nilfield.first")) && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
    clearnodes(t, t->lsizenode >= 3);
-@@ -959,4 +979,5 @@
-   const TValue *key = &clLvalue(s2v(ci->func.p))->p->k[GETARG_B(i)];
--  int gone = isabstkey(luaH_Hgetshortstr(t, tsvalue(key))) && !hasdead(t, key);
+@@ -949,3 +969,4 @@
+     while (++j < tpl->n)
+-      setempty(gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top)));
++    { TValue *e = gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top));
++      if (!luaJ_mutated("t1.nilfield.moved")) setempty(e); }
+   }
+@@ -960,3 +981,4 @@
+ static int dropkey (Table *t, Node *n) {
+-  if (gnext(n) != 0 || n >= LASTFREE(t->node)) return 0;
++  if ((gnext(n) != 0 && !luaJ_mutated("t1.nilfield.chain")) ||
++      (n >= LASTFREE(t->node) && !luaJ_mutated("t1.nilfield.free"))) return 0;
+   setnilkey(n);
+@@ -977,5 +999,5 @@
+   const TValue *v = luaH_Hgetshortstr(t, tsvalue(key));
+-  int gone = isabstkey(v) ? !hasdead(t, key) :
++  int gone = isabstkey(v) ? (!hasdead(t, key) || luaJ_mutated("t1.nilfield.dead")) :
+              t->lsizenode >= 3 && isempty(v) && dropkey(t, nodefromval(v));
 -  if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
-+  int gone = isabstkey(luaH_Hgetshortstr(t, tsvalue(key))) &&
-+             (!hasdead(t, key) || luaJ_mutated("t1.nilfield.dead"));
 +  if (!(gone && (t->metatable == NULL || luaJ_mutated("t1.nilfield.meta"))) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
      /* (clang's musttail wants the signature of the caller) */
-@@ -1038,5 +1059,7 @@
+@@ -1057,5 +1079,7 @@
            strncmp(getshrstr(tsvalue(key)), "__", 2) == 0 ||
 -          !tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)))
 +          (!tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)) &&

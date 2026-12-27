@@ -1,15 +1,18 @@
 -- Constructors with several nil fields list the others in stock Lua's order, that of the first call,
 -- also when a collection came between two fields (t1.nilfield.dead) or a function gave the table a metatable
--- (t1.nilfield.meta).  Each nil after the first one costs no more than a store
+-- (t1.nilfield.meta).  A nil that no other key's place depends on takes just its own key away
+-- (t1.nilfield.chain, .free); else the first one puts the later keys in, too (.first, .moved)
 local function order (t)
   local s = {}
   for k in next, t do s[#s + 1] = k end
   return table.concat(s, " ")
 end
 local function names (f)  -- (other places in each)
-  local s = {}
-  for j = 1, f % 5 == 0 and 100 or 14 do s[j] = ("n%d_%d = %s"):format(f * 31 + j * 7, j, j % 3 == 0 and "y" or
-                                                 j == 2 and "g()" or "x") end
+  local s, two = {}, (f - 1) % 5 < 2
+  for j = 1, f % 5 == 0 and 100 or two and 8 or 14 do
+    s[j] = ("n%d_%d = %s"):format(f * 31 + j * 7, j, (two and j // 2 == 3 or not two and j % 3 == 0) and "y" or
+                                  j == 2 and "g()" or "x")
+  end
   return table.concat(s, ", ")
 end
 local bad = 0

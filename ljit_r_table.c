@@ -918,18 +918,19 @@ int luaJ_f_copylist (lua_State *L, StkId a, int n) {
 /*
 ** Table 't', maybe a copy of a template by 'tpl' that not all of its fields are stored
 ** into yet, gets only the keys that have a value, in their order, as the stock functions
-** put them.  (One that is no copy, as a collection was due, has just these places
-** already.)  0: not done, since a hook got hold of it and changed it, or 'no', if it is
-** no NULL, has a value.
+** put them; if 'no' is the first one without, those after it, too.  (One that is no copy, as
+** a collection was due, has just these places already.)  0: not done, since a hook got hold
+** of it and changed it, or 'no', if it is no NULL, has a value.
 */
 int luaJ_tplplaces (lua_State *L, Table *t, const JitTpl *tpl, const TString *no) {
   const Table *b = &tpl->t;
   TString *ks[MAXTPLNODES];
   TValue v[MAXTPLNODES];
   unsigned j, n = 0, all = 0;
+  int first;
   Node *top;
   for (j = 0; j < sizenode(t); j++) all += !isempty(gval(gnode(t, j)));
-  for (j = 0; j < tpl->n; j++) {
+  for (j = 0; n < all && j < tpl->n; j++) {
     TString *key = keystrval(gnode(b, tpl->at[j]));
     const TValue *o = luaH_Hgetshortstr(t, key);
     if (isempty(o)) continue;  /* (also if absent) */
@@ -938,26 +939,44 @@ int luaJ_tplplaces (lua_State *L, Table *t, const JitTpl *tpl, const TString *no
     ks[n++] = key;
   }
   if (n != all || t->metatable != NULL || sizenode(t) != sizenode(b)) return 0;
+  first = (j == n && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
   clearnodes(t, t->lsizenode >= 3);
   top = t->node + sizenode(t);
   for (j = 0; j < n; j++)
     setobj(L, gval(newnode(t->node, sizenode(t) - 1u, ks[j], &top)), &v[j]);
+  if (first) {
+    if (isblack(t)) luaC_barrierback_(L, obj2gco(t));
+    while (++j < tpl->n)
+      setempty(gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top)));
+  }
   if (t->lsizenode >= 3) LASTFREE(t->node) = top;
   return 1;
 }
 
 
+/* The key of node 'n' goes from a table with 'lastfree', if all others are where they would be
+   without it: no search for a free node came by, so it is at its own place, and no other key
+   wanted that one */
+static int dropkey (Table *t, Node *n) {
+  if (gnext(n) != 0 || n >= LASTFREE(t->node)) return 0;
+  setnilkey(n);
+  gnode(t, 0)->u.lid = 0;
+  return 1;
+}
+
 /*
 ** A SETFIELD of a constructor's key gets nil.  The stock functions put no key into the
-** table then, so that later ones get other places.  (The first nil takes all keys without
-** a value away: for the later ones nothing is left to do)
+** table then, so that later ones get other places.  (Often nothing else moves.  Else a
+** second nil takes all keys without a value away: for later ones nothing is left to do)
 */
 uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl *tpl,
                            void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
   Table *t = hvalue(s2v(base + GETARG_A(i)));
   const TValue *key = &clLvalue(s2v(ci->func.p))->p->k[GETARG_B(i)];
-  int gone = isabstkey(luaH_Hgetshortstr(t, tsvalue(key))) && !hasdead(t, key);
+  const TValue *v = luaH_Hgetshortstr(t, tsvalue(key));
+  int gone = isabstkey(v) ? !hasdead(t, key) :
+             t->lsizenode >= 3 && isempty(v) && dropkey(t, nodefromval(v));
   if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
     /* (clang's musttail wants the signature of the caller) */
     __typeof__(&luaJ_h_nilfield) slow = (__typeof__(slow))(void *)luaJ_h_tabslow;
