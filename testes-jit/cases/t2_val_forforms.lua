@@ -3,7 +3,7 @@
 local iters = {
   "pairs(t)", "next, t", "next, t, nil", "ipairs(t)", "iter, t, 0", "iter, t, 1", "next, h", "pairs(h)", "pairs(m)",
   "count(#t)", "three, t, 0", "string.gmatch('a1b2c3', '(%a)(%d)')", "object, t, 0", "pairs(own)", "ipairs(own)",
-  "ipairs(e)", "pairs(e)", "rawget, link, 1", "coroutine.wrap(function () for i = 1, 3 do coroutine.yield(i, -i, i, 7) end end)",
+  "ipairs(t, 5)", "ipairs(e, t)", "pairs(t, t)", "ipairs((t))", "iter, t, 0.0", "iter, t, 1.5", "next, t, 2", "next, m, 'k'", "ipairs(e)", "pairs(e)", "rawget, link, 1", "coroutine.wrap(function () for i = 1, 3 do coroutine.yield(i, -i, i, 7) end end)",
 }
 local bodies = {
   "s = s .. show(A)", "s = s .. show(A) if #s > 90 then break end", "s = show(A) V = 5", "s = show(A) .. #s V = nil",
@@ -47,7 +47,7 @@ for _, it in ipairs(iters) do
           if f then
             n = n + 1
             local r
-            for i = 1, 8 do r = f() end
+            for i = 1, 8 do local _ _, r = pcall(f) end
             out[#out + 1] = #r < 40 and r or #r .. r:sub(1, 20)
           end
         end

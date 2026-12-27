@@ -14,7 +14,8 @@ local use = {
   "for h = 1, 2 do o.x = num(o.x) + h end r = r + o.x", "table.insert(o, i) r = r + #o", "r = r + num(o:m(2))", "r = r + num(getmetatable(o) == C)",
   "setmetatable(o, C) r = r + num(o:m(1)) last = o", "local g = function () return o end o.x = 3 r = r + num(g().x)", "r = r + num(o(2)) + num(o())",
   "if i > 3 then o.x = i + 1 last = o end r = r + num(o.x)", "o.x = 1 collect(i) r = r + num(o.x) old = o", "if num(o.x) > 3 then break end last = o",
-  "r = r + num(o + 1) + num(#o)", "if o == last then r = r + 9 end if i == 2 then last = o end", "last = tostring(o):sub(1, 1) r = r + #last",
+  "r = r + num(o + 1) + num(#o)", "if o == {x = i} then r = r + 1 end", "if {} ~= o then r = r + 1 end last = o", "if o == C.new(i) then r = r + 1 end if C.new(i) == o then r = r + 2 end",
+  "if o == last then r = r + 9 end if i == 2 then last = o end", "last = tostring(o):sub(1, 1) r = r + #last",
 }
 local C = {}
 C.__index = C
