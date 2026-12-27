@@ -246,6 +246,9 @@ static int vlimits (VC *V, VLoop *L, int a, int run) {
     return fail(V->R, "v:float loop");
   L->step = ISK(st) && KINT(st) == (short)KINT(st) ? (int)KINT(st) : 0;
   V->st.s[L->a + 1] = st;
+  /* (the integer that it is, not a value of any type: the index with a variable step gets its
+     next one after the exit at the end of the turn, in the same place) */
+  if (L->step == 0) V->st.s[L->a + 2] = L->init;
   return 1;
 }
 
