@@ -38,6 +38,9 @@ static void *tmemraw (TR *R, size_t n) {
   }
   m = R->top;
   R->top += n; R->left -= n;
+#if defined(LUAJ_T2CHECK)
+  memset(m, 0x44, n);  /* (what is read before it is set shows) */
+#endif
   return m;
 }
 

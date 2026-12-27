@@ -189,7 +189,7 @@ static int vloops (VScan *S) {
     for (j = vsuccs(code, pc, t); j-- > 0; ) {
       if (t[j] > pc) continue;
       if (t[j] < S->head || (S->lend[AT(t[j])] != 0 && GET_OPCODE(code[pc]) != OP_JMP) ||
-          (pc == 0 && S->end > 0 && !luaJ_mutated("t2.val.emptyloop")))
+          (pc == 0 && !luaJ_mutated("t2.val.emptyloop")))
         return 0;
       S->lend[AT(t[j])] = pc; any = 1;
     }

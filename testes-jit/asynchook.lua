@@ -635,6 +635,8 @@ stopped("t2-while", function ()
   local x = 0
   while true do x = x + 1 end
 end)
+-- (functions with nothing else: their loop ends at instruction 0)
+for i = 1, 5 do stopped("t2-empty", function () while true do end end) end
 stopped("t2-for", function ()
   local x = 0.0
   for i = 1, math.maxinteger do x = x + i end
