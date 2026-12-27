@@ -1012,6 +1012,7 @@ static int vnextturn (VC *V, int pc, int a, int first) {
     ra[a + 3] = q;
   }
   ra[a + 4] = v;
+  for (; n > 2; n--) ra[a + 2 + n] = vconstbits(V, TY_NIL, 0);  /* ('next' gives two values) */
   return vonturn(V, head, call, first);
 }
 
