@@ -722,14 +722,16 @@ int luaJ_f_calls (lua_State *L, StkId a, int n) {
   if (!ok("pcall.gc", g->GCdebt > 0) || L->hookmask || ci->next == NULL ||
       MAYMOVE(L)) return REFUSE;
   g->gcstp |= GCSTPGC; g->gcstopem = 1; L->errfunc = 0;
+  /* a hook set by a signal waits for the end: its error is no failure of this call */
+  L->allowhook = luaJ_mutated("t2.calls.hook");
   /* an error looks for the line in the frame of the region, which need not have a pc */
   ci->u.l.savedpc = clLvalue(s2v(ci->func.p))->p->code + 1;
   st = luaD_rawrunprotected(L, docall, a);
   if (l_unlikely(st != LUA_OK)) {
-    L->ci = ci; L->allowhook = hooks;
+    L->ci = ci;
     luaD_closeprotected(L, savestack(L, a), cast(TStatus, st));  /* (its buffer) */
   }
-  g->gcstp = stp; g->gcstopem = stopem; L->errfunc = errfunc;
+  g->gcstp = stp; g->gcstopem = stopem; L->errfunc = errfunc; L->allowhook = hooks;
   return st == LUA_OK ? 1 : REFUSE;
 }
 int luaJ_f_call (lua_State *L, StkId a, int n) {

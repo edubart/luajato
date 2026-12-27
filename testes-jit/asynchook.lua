@@ -646,6 +646,14 @@ stopped("t2-builtin", function ()
   while true do x = floor(x * 0.5 + 1.5) end
 end)
 -- functions with '...', which are regions as a whole: loops, and calls without any
+-- nearly always while the call has a buffer to close: that runs a function, and so the hook,
+-- whose error is not one of 'concat'
+stopped("t2-concat", function ()
+  local t = {}
+  for i = 1, 5000 do t[i] = "abc" end
+  while true do local s = table.concat(t) end
+end)
+
 stopped("t2-vararg-while", function (...)
   local x = select("#", ...)
   while true do x = x + 1 end
