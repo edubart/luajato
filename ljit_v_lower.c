@@ -589,6 +589,14 @@ static int vnotnew (VC *V, int pc) {
   return !VMAYNIL(v) || luaJ_mutated("t2.val.nilfield");
 }
 
+/* the table 'r' in register 'b'; without an example what the register holds now is one */
+static VR vliketable (VC *V, VR r, int b) {
+  const TValue *o = frameval(V->R, VF->off + b);
+  if (V->R->why == NULL && VI(r)->ty == TY_TAB && V->example[r] == NULL && !vtooearly(V) &&
+      o != NULL && ttistable(o)) vexof(V, r, o);
+  return r;
+}
+
 /* one instruction */
 static int vlower (VC *V, int pc) {
   TR *R = V->R;
@@ -632,7 +640,7 @@ static int vlower (VC *V, int pc) {
     case OP_GETFIELD:
       t = RD(b);
       vallturns(V, t, tsvalue(&k[c]), b);
-      r = vgetfield(V, t, tsvalue(&k[c]));
+      r = vgetfield(V, vliketable(V, t, b), tsvalue(&k[c]));
       V->again = 0;
       break;
     case OP_SETFIELD:
@@ -644,7 +652,7 @@ static int vlower (VC *V, int pc) {
       break;
     case OP_SELF:
       t = RD(b); VDECIDED(t);
-      r = vmethod(V, t, tsvalue(&k[c]));
+      r = vmethod(V, vliketable(V, t, b), tsvalue(&k[c]));
       if (R->why) return 0;
       ra[a + 1] = t; break;
     case OP_GETTABUP: r = vgetfield(V, vupval(V, b, 0), tsvalue(&k[c])); break;

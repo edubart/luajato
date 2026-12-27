@@ -128,6 +128,10 @@ static VR vmethod (VC *V, VR t, const TString *key) {
     if (V->R->why == NULL || !istab) return r;
   }
   if (!istab) return (VR)!fail(V->R, "v:method");
+  if (failed == FAILED_OTHER && !luaJ_t1moved(VF->scan->p, V->pc)) {
+    r = vnamed(V, t, key, 0, 0);  /* (the class may have been made again) */
+    if (V->R->why == NULL && VI(r)->ty == TY_FN) return r;
+  }
   return vanynamed(V, t, key);
 }
 
