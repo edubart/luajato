@@ -355,7 +355,7 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
   int i;
   lua_State *L;
 #if defined(LUA_USE_JIT)
-  f = luaJ_ownalloc(f, ud);  /* a state for another thread? */
+  luaJ_ownalloc(f, ud);  /* a state for another thread? */
 #endif
   global_State *g = cast(global_State*,
                        (*f)(ud, NULL, LUA_TTHREAD, sizeof(global_State)));

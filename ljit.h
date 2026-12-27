@@ -240,7 +240,10 @@ LUAI_FUNC void luaJ_mmunwind (lua_State *L);
 #include "lauxlib.h"
 void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
                 __attribute__((weak));  /* NULL without lrpalloc.o */
-#define luaJ_ownalloc(f,ud)	((f) == lrp_alloc && (ud) == NULL ? luaL_alloc : (f))
+/* (a declaration, since others follow it) */
+#define luaJ_ownalloc(f,ud)  \
+	__attribute__((unused)) lua_Alloc own_ =  \
+	  (f = ((f) == lrp_alloc && (ud) == NULL) ? luaL_alloc : (f))
 #endif
 
 #define luaJ_freeproto(L,p)  { if ((p)->jit) luaJ_freeproto_(L, p); }
