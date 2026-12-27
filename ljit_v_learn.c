@@ -300,6 +300,10 @@ static int vslottype (const VC *V, int e, int s, const void **ex, const TRFact *
                                         dead objects, see 'traversethread') */
   VR r;
   int ty, saw;
+  if (V->frame > 0 && s == VFUNC(VF)) {  /* (it is in there as long as the frame is) */
+    *f = NULL; *ex = VF->cl;
+    return TY_FN;
+  }
   if ((*f = vfactat(V, vslotsite(V, V->eras[e].snap, s))) != NULL) return vtaught(*f, o, ex, opt);
   for (; (r = V->eras[e].old[s]) == 0 && e != 0; e = V->eras[e].up) ;
   if (r == 0 || r == VDEAD || VI(r)->ty == TY_WAYS) {
