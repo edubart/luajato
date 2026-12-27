@@ -259,7 +259,10 @@ int vtier1 (VC *V, int pc) {
   if (op == OP_TFORPREP && luaJ_target(VF->code, pc) >= V->frames[0].scan->end)
     return vfull(V, "v:loops");  /* (a 'break' of it ends the region) */
   kind = op == OP_CALL ? vdirect(V, pc, &q) : 0;
-  if (kind == 2) V->st.s[VF->off + GETARG_A(i)] = VDEAD;  /* (it stores the function) */
+  if (kind == 2) {  /* (it stores the function) */
+    if (V->nobjs) vsnapnow(V);  /* (an argument that becomes a table now needs an exit) */
+    V->st.s[VF->off + GETARG_A(i)] = VDEAD;
+  }
   vputt1(V, pc, kind);
   vexis(V, (VR)(V->nir - 1), q);
   V->st.open = 0;
