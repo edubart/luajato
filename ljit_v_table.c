@@ -655,7 +655,7 @@ static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
       if (V->R->why == NULL) V->R->why = "v:__index";
       return 1;
     }
-    if (V->again > 0) { V->again--; vexis(V, m, V->like); }
+    if (V->like) { vexis(V, m, V->like); V->like = NULL; }
     V->deep++;
     m = vnamed(V, m, key, 0, 0);
     V->deep--;
@@ -814,33 +814,16 @@ static int vfixed (VC *V, VR t, const TString *key, const TRFact *f, int any) {
   return V->R->why == NULL && !isempty(o);
 }
 
-/* after how many tables that lead on by '__index' does 'h' have 'key'?  Or -1 */
-static int vinherits (const VC *V, const Table *h, const TString *key) {
-  int n;
-  for (n = 0; h != NULL && n < VMAXINDEX; n++) {  /* (NULL: not known) */
-    const TValue *o = luaH_Hgetshortstr((Table *)(uintptr_t)h, (TString *)(uintptr_t)key);
-    if (!isempty(o)) return n;
-    o = fasttm(V->R->L, h->metatable, TM_INDEX);
-    if (o == NULL) return -1;
-    h = VTABOF(o);
-  }
-  return -1;
-}
-
-/* A layout of the table 't' in register 'b', or of one that it inherits 'key' from, was not as
-   in the example, which is that of one way (VO_PHI), or that of the first turn of a loop that
-   makes 't' (VO_NEW).  The table that is there now is a better one; but a new table keeps its
-   own: as many like it follow as lead to 'key' from the one that is there */
-static void vallturns (VC *V, VR t, const TString *key, int b) {
+/* A layout of the table 't' in register 'b', or of one that it inherits from, was not as in the
+   example, which is that of one way (VO_PHI), or that of the first turn of a loop that makes 't'
+   (VO_NEW).  The table that is there now is a better one; a new table keeps its own, but what it
+   inherits from is as for the one that is there: a loop may have made that, too */
+static void vallturns (VC *V, VR t, int b) {
   const TValue *o = frameval(V->R, VF->off + b);
-  int isnew = VI(t)->op == VO_NEW, n;
-  if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
-      vtypeof(o) != TY_TAB) return;
-  if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
-                                                           example is needed) */
-  if (!isnew) vexis(V, t, hvalue(o));
-  V->like = (Table *)V->example[t];
-  V->again = n - vinherits(V, V->like, key);
+  if (!(VFAILED & FAILED_EARLY) || VI(t)->ty != TY_TAB || vtypeof(o) != TY_TAB) return;
+  if (VI(t)->op == VO_PHI) vexis(V, t, hvalue(o));
+  else if (VI(t)->op == VO_NEW && (o = fasttm(V->R->L, hvalue(o)->metatable, TM_INDEX)) != NULL)
+    V->like = VTABOF(o);
 }
 
 /* field 'key' by the layout that was seen, unless that failed twice, or that one does not

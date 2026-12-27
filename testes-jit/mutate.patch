@@ -2872,12 +2872,12 @@
      P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
 +    if (luaJ_mutated("t2.val.findguard")) P.guard = 0;
    }
-@@ -838,3 +840,3 @@
-   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
--      vtypeof(o) != TY_TAB) return;
-+      vtypeof(o) != TY_TAB || luaJ_mutated("t2.val.again")) return;
-   if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
-@@ -900,3 +902,3 @@
+@@ -836,3 +838,3 @@
+   const TValue *o = frameval(V->R, VF->off + b);
+-  if (!(VFAILED & FAILED_EARLY) || VI(t)->ty != TY_TAB || vtypeof(o) != TY_TAB) return;
++  if (!(VFAILED & FAILED_EARLY) || VI(t)->ty != TY_TAB || vtypeof(o) != TY_TAB || luaJ_mutated("t2.val.again")) return;
+   if (VI(t)->op == VO_PHI) vexis(V, t, hvalue(o));
+@@ -898,3 +900,3 @@
  static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
 -  if (ty == TY_NIL || ty == 0)
 +  if (ty == TY_NIL || (ty == 0 && !luaJ_mutated("t2.val.anymeta")))
