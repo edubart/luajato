@@ -15,6 +15,7 @@ One entry point:
 | `NOFUZZ=1 testes-jit/check.sh` | the quick check with `fuzzall.sh` in place of a batch of each generator | about 2 min |
 | `testes-jit/soak.sh [MINUTES]` | generated programs with new seeds, on CPU time that nobody else wants; failures in `.build/soak/FAILED` | runs beside the work |
 | `testes-jit/hw.sh` | first run on a real arm64 or riscv64 machine (see below) | a few min |
+| `testes-jit/mini.sh [--light] [CC ...]` | makes `miniqlua.h` and, with each compiler, runs programs that embed it (`mini.c`) and the Lua tests with a `lua` made from it; `--light`: without the Lua tests | 2 to 3 min per compiler on 4 CPUs, `--light` 1 min |
 
 What to run when, so that nobody waits for a test that will not tell them anything:
 

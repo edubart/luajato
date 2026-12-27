@@ -73,6 +73,8 @@ A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.
 
 Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm -ldl`. C modules built for Lua 5.5 work. `liblua.a` uses the C library's allocator; only the `lua` program has its own.
 
+Or copy QLua into your project as one file: `make miniqlua.h` (needs GCC 16 on x86-64 Linux) writes all of it, with the JIT's machine code ready made. Include the file wherever you use the Lua API, and in one C file `#define LUA_IMPL` before that; compile this one with `-O2`. The JIT works when GCC 14 or newer compiles it for x86-64 Linux; for any other compiler or machine, and for C++, the file is the plain interpreter. It uses the C library's allocator, too, and reads the variables below. Its options are at the top of the file.
+
 - For a shared library, or a program linked by a compiler that makes position-independent executables by default (as in most distributions), build with `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
 - A compiler other than the one that built `liblua.a` has to link with `-fno-lto`, since the objects also hold GCC's intermediate code.
 - Lua has to be compiled as C, with `longjmp` for errors. Compiled as C++, or with `LUA_32BITS`, it needs `JIT=0`.
