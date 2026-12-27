@@ -390,11 +390,6 @@ static int vmodk (VC *V, const VIns *i, int d) {
   return idivk(V->R, vabout(V, i->a, 6) < 4294967296.0 ? 2 : 1, d, KINT(i->b));
 }
 
-/* does nobody need the first operand of 'i' after it?  (Then the result may go over it) */
-static int vlastuse (VC *V, const VIns *i) {
-  return V->end[i->a] <= V->pos[i - V->ir] || luaJ_mutated("t2.val.over");
-}
-
 /* the integer operation 'i' in register 'd' */
 static int vintbinop (VC *V, const VIns *i, int d) {
   static const char *const names[] = {"add", "sub", "mul", "", "mod", "idiv", "band",
@@ -422,10 +417,8 @@ static int vintbinop (VC *V, const VIns *i, int d) {
   }
   b = VHASREG(i->b) ? V->loc[i->b] : -1;
   if ((b == d && i->a != i->b) || (b < 0 && shift && d != ISCR)) {
-    if (i->op == VO_SUB || i->op == VO_MOD || i->op == VO_IDIV || shift) {
-      int o = b == d && VHASREG(i->a) && vlastuse(V, i) ? V->loc[i->a] : ISCR;
-      return vintbinop(V, i, o) && movereg(R, TY_INT, d, o);
-    }
+    if (i->op == VO_SUB || i->op == VO_MOD || i->op == VO_IDIV || shift)
+      return vintbinop(V, i, ISCR) && movereg(R, TY_INT, d, ISCR);
     if ((a = vintreg(V, i->a, ISCR)) < 0) return 0;
     return newitem(R, stencilnamed("t2_iop_%s_%d_%d", op, d, a)) >= 0;
   }
@@ -449,7 +442,8 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
   }
   if (!VHASREG(i->b))
     return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), -1 - V->loc[i->b]) >= 0;
-  if (b == d && a != d && (a == 7 || vlastuse(V, i)))  /* (two moves less) */
+  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir] ||
+                           luaJ_mutated("t2.val.fover")))  /* (two moves less) */
     return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
            movereg(R, TY_FLT, d, a);
   return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, d, a, b)) >= 0;
