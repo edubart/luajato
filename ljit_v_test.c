@@ -741,6 +741,23 @@ static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
   return more;
 }
 
+/* Block 'b' gives spare slots the values of the next turn: no exit after that may need what was
+   there before */
+static void vlintspares (const VC *V, int b) {
+  const VBlock *B = &V->blocks[b];
+  VR put[VMAXSPARE] = {0}, r;
+  int j;
+  for (r = B->first; r; r = VI(r)->next) {
+    int sn = vexitof(VI(r)) ? VI(r)->exit : r == B->last && VENDEXIT(V, b) ? B->snap : 0;
+    if (VI(r)->op == VO_PUT && (VI(r)->k & VSPARE)) put[VI(r)->k & 0xff] = r;
+    for (j = 0; sn && j < V->snaps[sn].n; j++) {
+      VR v = V->snapslots[V->snaps[sn].at + j].v;
+      vmust(V, v == 0 || v >= VDEAD || VI(v)->ty != TY_WAYS || put[VSPARED(VI(v))] <= v, v,
+            "is overwritten before an exit that needs it");
+    }
+  }
+}
+
 /* is every value still where it is read? */
 int vlintregs (VC *V) {
   size_t n = (size_t)VPLACES(V);
@@ -757,6 +774,7 @@ int vlintregs (VC *V) {
       more |= vlintblock(V, in, seen, has, b, sure);
     }
   } while (more || !sure++);
+  for (b = 0; b < V->nblocks; b++) vlintspares(V, b);
   return 1;
 }
 
