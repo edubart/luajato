@@ -707,9 +707,9 @@ static int vlower (VC *V, int pc) {
     case OP_GETI: r = vitem(V, RD(b), vconstint(V, c), 0); break;
     case OP_GETFIELD:
       t = RD(b);
-      vallturns(V, t, b);
+      vallturns(V, t, tsvalue(&k[c]), b);
       r = vgetfield(V, vliketable(V, t, b), tsvalue(&k[c]));
-      V->like = NULL;
+      V->again = 0;
       break;
     case OP_VARARG: return vvarargs(V, i);
     case OP_GETVARG:

@@ -633,7 +633,8 @@ typedef struct VC {
                           'vfieldkind', 'vnametypes' */
   VR bad;              /* see 'vobclose' */
   int deep;            /* 'vnamed' in itself */
-  const Table *like;   /* the example of the next table that '__index' gives, if any: 'vallturns' */
+  int again;           /* so many tables that follow are like 'like': 'vallturns' */
+  Table *like;
   int redo;            /* a loop to begin again: it changes more than was known */
   int peel;            /* the loop whose first turn is to come apart then, or 0 */
   int alt;             /* 'st.alt' where this instruction began */
