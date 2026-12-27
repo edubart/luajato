@@ -945,8 +945,13 @@ V_FUNC unsigned char *finish (TR *R);
    fewer registers; VDUMP prints them */
 #if defined(TR_CHECK)
 V_FUNC int force (TR *R);
+V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
+V_FUNC int vexfits (const VC *V, VR r, const void *o);
+V_FUNC void vlintcut (const VC *V, int nir);
 #else
 #define force(R)	1
+#define vmust(V,ok,r,what)	((void)0)  /* the compiler stops unless 'ok': value 'r' 'what' */
+#define vlintcut(V,nir)	((void)0)
 #endif
 #if defined(LUAJ_T2CHECK)
 V_FUNC int vckoff (void);

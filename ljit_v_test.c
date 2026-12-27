@@ -395,6 +395,36 @@ int vlintregs (VC *V) {
 
 #if defined(TR_CHECK)
 
+/* unless 'ok', value 'r' 'what', and the compiler is wrong */
+void vmust (const VC *V, int ok, VR r, const char *what) {
+  if (ok) return;
+  fprintf(stderr, "value compiler check: value %d %s, pc %d\n", r, what, V->pc + 1);
+  abort();
+}
+
+/* has the example 'o' of the value 'r' its type? */
+int vexfits (const VC *V, VR r, const void *o) {
+  int ty = VI(r)->ty;
+  TValue u;
+  if (o == NULL || (ty != TY_TAB && ty != TY_STR && ty != TY_FN) || VISMADE(r)) return 1;
+  settt_(&u, ctb(((const GCObject *)o)->tt));
+  return vtypeof(&u) == ty;
+}
+
+/* the table was cut back to the values below 'nir': none of these names one that is gone */
+void vlintcut (const VC *V, int nir) {
+  int r;
+  for (r = 1; r < nir; r++) {
+    const VIns *i = VI(r);
+    int uses = vopinfo[i->op].uses;  /* (others are no values: slots, types) */
+    if (i->op == VO_LOAD || i->op == VO_ITEMN || i->op == VO_ITEMT) uses |= 2 | 8;
+    vmust(V, !(((uses & 1) && i->a >= nir) || ((uses & 2) && i->b >= nir) ||
+               ((uses & 4) && i->c >= nir) || ((uses & 8) && i->d >= nir) || i->mem >= nir),
+          (VR)r, "names one that is gone");
+  }
+}
+
+
 typedef struct Force {
   uint32_t n, period, hits, count;  /* (as tr_force and tr_hook need them) */
   const char *what;

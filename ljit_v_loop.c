@@ -276,6 +276,24 @@ static int vopen (VC *V, int head, int a, int run) {
   return R->why == NULL;
 }
 
+/* cut what came since loop 'L' began out of block 'B' */
+static void vcutblock (VC *V, const VLoop *L, VBlock *B) {
+  VR r, last = 0;
+  while (B->phi >= L->was.nir) B->phi = VI(B->phi)->next;
+  if (B->store >= L->was.nir) B->store = 0;
+  if (B->snap >= L->was.nsnaps) B->snap = 0;
+  if (!B->cut) return;
+  B->cut = 0;
+  for (r = B->first; r; r = VI(r)->next)
+    if (r < L->was.nir) {
+      if (r == B->store) B->before = last;
+      if (last) VOLD(last)->next = r; else B->first = r;
+      last = r;
+    }
+  if (last) { VOLD(last)->next = 0; B->last = last; }
+  else if (B->first >= L->was.nir) B->first = B->last = 0;
+}
+
 /* cut the table back to where loop 'l' began (0: the call) */
 static void vcut (VC *V, int l) {
   VLoop *L = &V->loops[l];
@@ -285,23 +303,7 @@ static void vcut (VC *V, int l) {
     V->same[V->hash[i]] = V->sib[i];
     V->blocks[VI(i)->block].cut = 1;
   }
-  for (b = 0; b < L->was.nblocks; b++) {
-    VBlock *B = &V->blocks[b];
-    VR r, last = 0;
-    while (B->phi >= L->was.nir) B->phi = VI(B->phi)->next;
-    if (B->store >= L->was.nir) B->store = 0;
-    if (B->snap >= L->was.nsnaps) B->snap = 0;
-    if (!B->cut) continue;
-    B->cut = 0;
-    for (r = B->first; r; r = VI(r)->next)
-      if (r < L->was.nir) {
-        if (r == B->store) B->before = last;
-        if (last) VOLD(last)->next = r; else B->first = r;
-        last = r;
-      }
-    if (last) { VOLD(last)->next = 0; B->last = last; }
-    else if (B->first >= L->was.nir) B->first = B->last = 0;
-  }
+  for (b = 0; b < L->was.nblocks; b++) vcutblock(V, L, &V->blocks[b]);
   for (i = 1; i <= L->was.nloops; i++) {
     VLoop *M = &V->loops[i];
     while (M->nphi > 0 && M->phiof[M->slots[M->nphi - 1]] >= L->was.nir)
@@ -312,20 +314,7 @@ static void vcut (VC *V, int l) {
       VOLD(i)->mem = (VR)i;  /* (not ISFRESH) */
   for (i = V->chain[VO_ITEMN]; i; i = VI(i)->prev)  /* and its last reader ('vcarrynum') */
     if (VI(i)->d >= L->was.nir) VOLD(i)->d = 0;
-#if defined(TR_CHECK)
-  for (i = 1; i < L->was.nir; i++) {
-    const VIns *q = VI(i);
-    int uses = vopinfo[q->op].uses;  /* (others are no values: slots, types) */
-    if (q->op == VO_LOAD || q->op == VO_ITEMN || q->op == VO_ITEMT) uses |= 2 | 8;
-    if (((uses & 1) && q->a >= L->was.nir) || ((uses & 2) && q->b >= L->was.nir) ||
-        ((uses & 4) && q->c >= L->was.nir) ||
-        ((uses & 8) && q->d >= L->was.nir) || q->mem >= L->was.nir) {
-      fprintf(stderr, "value compiler check: value %d names one that is gone, pc %d\n", i,
-              V->pc + 1);
-      abort();
-    }
-  }
-#endif
+  vlintcut(V, L->was.nir);
   V->blocks[L->pre].term = 0;
   V->size = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
@@ -340,13 +329,7 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   VIns *i = VOLD(r);
   VBlock *B = &V->blocks[i->block];
   VR *p, last = 0;
-#if defined(TR_CHECK)
-  if (VI(a)->ty != i->ty && !V->R->why) {
-    fprintf(stderr, "value compiler check: value %d starts with one of another type, pc %d\n", r,
-            V->pc + 1);
-    abort();
-  }
-#endif
+  vmust(V, VI(a)->ty == i->ty || V->R->why, r, "starts with one of another type");
   for (p = &V->chain[i->op]; *p != r; p = &VOLD(*p)->prev) ;
   *p = i->prev;
   for (p = &B->first; *p != r; p = &VOLD(*p)->next) last = *p;

@@ -48,18 +48,7 @@ static void vfall (VC *V, int b, int to) {
 /* the object 'o' is an example of the value 'r'.  A table that is made here keeps its model
    (a load may give back what was stored, and that may be such a table) */
 static void vexis (VC *V, VR r, const void *o) {
-#if defined(TR_CHECK)
-  int ty = VI(r)->ty;
-  TValue u;
-  if (o != NULL && (ty == TY_TAB || ty == TY_STR || ty == TY_FN) && !VISMADE(r)) {
-    settt_(&u, ctb(((const GCObject *)o)->tt));
-    if (vtypeof(&u) != ty) {
-      fprintf(stderr, "value compiler check: value %d has an example of another type, pc %d\n",
-              r, V->pc + 1);
-      abort();
-    }
-  }
-#endif
+  vmust(V, vexfits(V, r, o), r, "has an example of another type");
   if (!VISMADE(r) || luaJ_mutated("t2.val.exnew")) EXAMPLE(r) = o;
 }
 
@@ -68,12 +57,7 @@ static void vismodel (VC *V, VR r, const VModel *m) { EXAMPLE(r) = &m->t; }
 
 /* the model of 'r', a table that was made here (VISMADE) */
 static VModel *vmodel (const VC *V, VR r) {
-#if defined(TR_CHECK)
-  if (!VISMADE(r)) {
-    fprintf(stderr, "value compiler check: value %d has no model, pc %d\n", r, V->pc + 1);
-    abort();
-  }
-#endif
+  vmust(V, VISMADE(r), r, "has no model");
   return (VModel *)(void *)((char *)(uintptr_t)V->example[r] - offsetof(VModel, t));
 }
 
@@ -124,12 +108,7 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
 
 /* to write into 'r', the last one that was made.  (1: there was no room) */
 VIns *vnew (VC *V, VR r) {
-#if defined(TR_CHECK)
-  if (r != V->nir - 1 && !V->R->why) {
-    fprintf(stderr, "value compiler check: value %d is not new, pc %d\n", r, V->pc + 1);
-    abort();
-  }
-#endif
+  vmust(V, r == V->nir - 1 || V->R->why, r, "is not new");
   return &V->ir[r];
 }
 

@@ -107,6 +107,40 @@ static int vtagitem (TR *R, int st, int s, int tag) {
   return 1;
 }
 
+/* 'v', no number, to slot 'slot'.  (A boolean is all in its tag) */
+static int vothertoslot (VC *V, VR v, int slot) {
+  TR *R = V->R;
+  int d, ty = VI(v)->ty, k = VNOWHERE(v), tag = vtags[ty];
+  uint64_t c = k && ISK(v) ? V->consts[VI(v)->k] : 0;
+  if (ty == TY_NIL) return slotitem(R, JIT_ST_tr_nil, slot) >= 0;
+  if (k && ty == TY_STR) tag = ctb(((const GCObject *)(uintptr_t)c)->tt);
+  if (k && ty == TY_BOOL) tag = LUA_VFALSE | (int)c << 4;
+  if (!k && (d = vintreg(V, v, ISCR)) < 0) return 0;
+  if ((d = slotitem(R, k ? JIT_ST_tm_vputk : stencilnamed(ty == TY_STR ? "tm_vputs_%d" :
+                    ty == TY_BOOL ? "tm_vputb_%d" : "tm_vputp_%d", d), slot)) < 0) return 0;
+  R->items[d].baked = 1; R->items[d].bn[0].off = (uint32_t)tag;
+  R->items[d].pc0 = c;
+  return 1;
+}
+
+/* 'v', an integer that only exits need, to slot 'slot': it is made there ('VSUM',
+   'VREST') */
+static int vsumtoslot (VC *V, VR v, int slot) {
+  TR *R = V->R;
+  int d, sum = VSUM(VI(v)), rest;
+  VR w = sum ? VI(v)->a : v;
+  if ((rest = V->need[w] == 1) != 0) {
+    if ((d = vintreg(V, VI(w)->c, ISCR)) < 0 || !movereg(R, TY_INT, ISCR, d)) return 0;
+    w = VI(w)->d;
+  }
+  if ((d = slotitem(R, VHASREG(w) ?
+                       stencilnamed(rest ? "tm_vrest_5_%d" : "t2_sts_%d", V->loc[w]) :
+                       rest ? JIT_ST_tm_vrest_5_m : JIT_ST_t2_sts_m, slot)) < 0) return 0;
+  if (!VHASREG(w)) R->items[d].rb = SLOTS(-1 - V->loc[w]);
+  R->items[d].ko = (uint32_t)((sum ? KINT(VI(v)->b) : 0) + 127);
+  return 1;
+}
+
 /* value 'v' to slot 'slot' */
 int vtoslot (VC *V, VR v, int slot) {
   TR *R = V->R;
@@ -123,37 +157,13 @@ int vtoslot (VC *V, VR v, int slot) {
     return slotitem(R, stencilnamed(slot & VISOF ? "tm_vnil_%d" : "tm_vint_%d", d),
                     slot & (VTAGOF - 1)) >= 0;
   }
-  if (!ISNUM(v)) {  /* (a boolean is all in its tag) */
-    int k = VNOWHERE(v), tag = vtags[ty];
-    uint64_t c = k && ISK(v) ? V->consts[VI(v)->k] : 0;
-    if (ty == TY_NIL) return slotitem(R, JIT_ST_tr_nil, slot) >= 0;
-    if (k && ty == TY_STR) tag = ctb(((const GCObject *)(uintptr_t)c)->tt);
-    if (k && ty == TY_BOOL) tag = LUA_VFALSE | (int)c << 4;
-    if (!k && (d = vintreg(V, v, ISCR)) < 0) return 0;
-    if ((d = slotitem(R, k ? JIT_ST_tm_vputk : stencilnamed(ty == TY_STR ? "tm_vputs_%d" :
-                      ty == TY_BOOL ? "tm_vputb_%d" : "tm_vputp_%d", d), slot)) < 0) return 0;
-    R->items[d].baked = 1; R->items[d].bn[0].off = (uint32_t)tag;
-    R->items[d].pc0 = c;
-    return 1;
-  }
+  if (!ISNUM(v)) return vothertoslot(V, v, slot);
   if (VNOWHERE(v)) {
     if ((d = slotitem(R, VISFLT(v) ? JIT_ST_tr_setf : JIT_ST_tr_seti, slot)) < 0)
       return 0;
     R->items[d].pc0 = R->items[d].pc1 = ISK(v) ? V->consts[VI(v)->k] : 0;
   }
-  else if (V->need[v] == 1) {
-    int sum = VSUM(VI(v)), rest;
-    VR w = sum ? VI(v)->a : v;
-    if ((rest = V->need[w] == 1) != 0) {
-      if ((d = vintreg(V, VI(w)->c, ISCR)) < 0 || !movereg(R, TY_INT, ISCR, d)) return 0;
-      w = VI(w)->d;
-    }
-    if ((d = slotitem(R, VHASREG(w) ?
-                         stencilnamed(rest ? "tm_vrest_5_%d" : "t2_sts_%d", V->loc[w]) :
-                         rest ? JIT_ST_tm_vrest_5_m : JIT_ST_t2_sts_m, slot)) < 0) return 0;
-    if (!VHASREG(w)) R->items[d].rb = SLOTS(-1 - V->loc[w]);
-    R->items[d].ko = (uint32_t)((sum ? KINT(VI(v)->b) : 0) + 127);
-  }
+  else if (V->need[v] == 1) return vsumtoslot(V, v, slot);
   else if ((d = VISFLT(v) ? vfltreg(V, v, 7) : vintreg(V, v, ISCR)) < 0 ||
            !storeslot(R, ty, d, slot)) return 0;
   return 1;
