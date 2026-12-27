@@ -949,13 +949,16 @@ int luaJ_tplplaces (lua_State *L, Table *t, const JitTpl *tpl, const TString *no
 
 /*
 ** A SETFIELD of a constructor's key gets nil.  The stock functions put no key into the
-** table then, so that later ones get other places.
+** table then, so that later ones get other places.  (The first nil takes all keys without
+** a value away: for the later ones nothing is left to do)
 */
 uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl *tpl,
                            void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
-  if (!luaJ_tplplaces(L, hvalue(s2v(base + GETARG_A(i))), tpl,
-                      tsvalue(&clLvalue(s2v(ci->func.p))->p->k[GETARG_B(i)]))) {
+  Table *t = hvalue(s2v(base + GETARG_A(i)));
+  const TValue *key = &clLvalue(s2v(ci->func.p))->p->k[GETARG_B(i)];
+  int gone = isabstkey(luaH_Hgetshortstr(t, tsvalue(key))) && !hasdead(t, key);
+  if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
     /* (clang's musttail wants the signature of the caller) */
     __typeof__(&luaJ_h_nilfield) slow = (__typeof__(slow))(void *)luaJ_h_tabslow;
     __attribute__((musttail)) return slow(L, ci, base, (const JitTpl *)cont, NULL);
