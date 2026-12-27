@@ -264,7 +264,7 @@ static VR vextra (VC *V, lua_Integer n) {
 }
 
 /* the extra argument 'key', an integer from 1 on, or their number if it is a string that
-   begins with 'c'; 0: neither */
+   begins with 'c', '#', or that is "n"; 0: neither */
 static VR vgetextra (VC *V, VR key, int c) {
   const VFrame *F = VF;
   int k;
@@ -272,8 +272,8 @@ static VR vgetextra (VC *V, VR key, int c) {
   const TValue *o = s2v(V->R->base - 2);  /* (the last one, as an example) */
   if (V->R->why || (F->nextra == 0 && V->frame > 0)) return 0;
   if (VI(key)->ty == TY_STR) {
-    const char *s = ISK(key) ? getstr((const TString *)V->example[key]) : "";
-    if (s[0] != c || (c == 'n' && s[1] != '\0')) return 0;
+    const TString *s = (const TString *)V->example[key];
+    if (!ISK(key) || getstr(s)[0] != c || (c == 'n' && tsslen(s) != 1)) return 0;
     return F->nextra ? vconstint(V, VEXTRAS(F)) :
                    PURE(VO_NEXTRA, TY_INT, 0, 0, 0);
   }
