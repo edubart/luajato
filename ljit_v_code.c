@@ -8,6 +8,8 @@
 #define VT1PC(k)	((k) & 0x1ffffff)
 #define VT1FR(k)	((k) >> 25)
 
+#define VABOUT	4096.0		/* an index, a length or a byte, for 'vabout' */
+
 /* load what lives in memory, or store it there: pointers as integers, for the
    slots above the frame are no part of it */
 int vget (VC *V, VR v, int d) {
@@ -64,12 +66,12 @@ static Exit *newexit (VC *V, int sn, int kind) {
   return x;
 }
 
-/* the exit with 'sn' */
+/* the exit with 'sn'; K_NEXT: it fails */
 Ref vexitref (VC *V, int sn, int kind) {
   TR *R = V->R;
   Exit *x;
   if (kind == EX_GUARD && V->snaps[sn].x >= 0) return ref(K_EXIT, V->snaps[sn].x);
-  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_EXIT, -1);
+  if ((x = newexit(V, sn, kind)) == NULL) return ref(K_NEXT, 0);
   x->pushed = R->pop;
   if (kind == EX_GUARD) V->snaps[sn].x = R->nexits;
   return ref(K_EXIT, R->nexits++);
@@ -84,10 +86,15 @@ Ref vfailref (VC *V, int sn, TRCheck c) {
   for (k = R->nexits - 1; k >= 0 && k > R->nexits - 8; k--)
     if (R->exits[k].check >= 0 && R->exits[k].snap == sn &&
         samecheck(&v->checks[R->exits[k].check], &c)) return ref(K_EXIT, k);
-  GROW(R, v->checks, v->ncheck, v->maxcheck, TRCheck, ref(K_EXIT, -1))
+  if (v->ncheck == v->maxcheck) {  /* (they stay with the version) */
+    TRCheck *more = (TRCheck *)realloc(v->checks, 2u * (unsigned)v->ncheck * sizeof(*more) +
+                                                  16 * sizeof(*more));
+    if (more == NULL) { R->why = "out of memory"; return ref(K_NEXT, 0); }
+    v->checks = more; v->maxcheck = 2 * v->ncheck + 16;
+  }
   v->checks[v->ncheck] = c;
   x = newexit(V, sn, EX_GUARD);
-  if (x == NULL) return ref(K_EXIT, -1);
+  if (x == NULL) return ref(K_NEXT, 0);
   x->check = v->ncheck++;
   return ref(K_EXIT, R->nexits++);
 }
@@ -255,7 +262,7 @@ static int vexitcode (VC *V, Exit *x) {
   R->pc = R->head;
   if (x->check >= 0) {  /* it says which check it was; the rest is shared */
     Ref on = vexitref(V, x->snap, EX_GUARD);
-    if (on.v < 0 || !(t = item(R, JIT_ST_tr_why))) return 0;
+    if (!on.kind || !(t = item(R, JIT_ST_tr_why))) return 0;
     t->pc0 = (uint64_t)x->check; t->pc1 = ADDR(&R->ref->failed); t->target = on;
     return 1;
   }
@@ -345,6 +352,40 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   return vpop(V, F);
 }
 
+/* About how large the integer 'r' is, or infinite where nothing tells.  Only a guess, to
+   choose between templates that are right for all values: an index counts as small
+   wherever its loop starts, for (x + dx) % w with dx from -1 on is common */
+static double vabout (VC *V, VR r, int depth) {
+  const VIns *i = VI(r);
+  double a, b;
+  int l;
+  if (depth == 0) return HUGE_VAL;
+  switch (i->op) {
+    case VO_K: return KINT(r) < 0 ? HUGE_VAL : cast_num(KINT(r));
+    case VO_BYTE: case VO_LEN: return VABOUT;
+    case VO_MOD: return vabout(V, i->b, depth - 1);
+    case VO_PHI:
+      for (l = 1; l <= V->nloops; l++) if (V->loops[l].index == r) return VABOUT;
+      if (VI(i->a)->op == VO_SLOT) return vabout(V, i->b, depth - 1);  /* (mostly a loop that had begun) */
+      break;
+    case VO_ADD:
+      if (ISK(i->b) && KINT(i->b) < 0) return vabout(V, i->a, depth - 1);  /* (mostly as i - 1) */
+      break;
+    case VO_MUL: case VO_BAND: case VO_BOR: case VO_BXOR: break;
+    default: return HUGE_VAL;
+  }
+  a = vabout(V, i->a, depth - 1); b = vabout(V, i->b, depth - 1);
+  if (i->op == VO_MUL) return a * b;
+  if (i->op == VO_BAND) return a < b ? a : b;
+  if (i->op == VO_PHI) return a < b ? b : a;
+  return a + b;
+}
+
+/* the remainder by a constant 'i' in register 'd' */
+static int vmodk (VC *V, const VIns *i, int d) {
+  return idivk(V->R, vabout(V, i->a, 6) < 4294967296.0 ? 2 : 1, d, KINT(i->b));
+}
+
 /* the integer operation 'i' in register 'd' */
 static int vintbinop (VC *V, const VIns *i, int d) {
   static const char *const names[] = {"add", "sub", "mul", "", "mod", "idiv", "band",
@@ -366,7 +407,8 @@ static int vintbinop (VC *V, const VIns *i, int d) {
     if (i->op == VO_NEG) return newitem(R, stencilnamed("t2_ineg_%d", d)) >= 0;
     if (i->op == VO_SHL) return shiftk(R, "shl", d, i->k);
     if (i->op == VO_SHR) return shiftk(R, "shr", d, i->k);
-    if (i->op == VO_MOD || i->op == VO_IDIV) return idivk(R, i->op == VO_MOD, d, KINT(i->b));
+    if (i->op == VO_MOD) return vmodk(V, i, d);
+    if (i->op == VO_IDIV) return idivk(R, 0, d, KINT(i->b));
     return kitem(R, stencilnamed("t2_iop_%s_%d_k", op, d), pooli(R, KINT(i->b)));
   }
   b = VHASREG(i->b) ? V->loc[i->b] : -1;
@@ -605,7 +647,7 @@ static int vroomcode (VC *V, const VIns *i) {
   const VFrame *F = &V->frames[V->snaps[i->exit].frame];  /* the exit's */
   Ref x = vexitref(V, i->exit, EX_T1);
   Item *t;
-  if (x.v < 0 || !(t = item(V->R, stencilnamed("t2_room_%d", i->k + 1)))) return 0;
+  if (!x.kind || !(t = item(V->R, stencilnamed("t2_room_%d", i->k + 1)))) return 0;
   V->R->exits[x.v].room = NEEDROOM(V->calltop + LUA_MINSTACK - F->off, i->k - F->depth + 1);
   t->a = SLOTS(V->calltop + LUA_MINSTACK); t->x0 = x;
   return 1;
@@ -647,7 +689,7 @@ static int vlittercode (VC *V, const VIns *i) {
   if ((it = item(V->R, JIT_ST_tr_litter)) == NULL) return 0;
   it->a = (uint32_t)n * (i->moved ? 1 : (uint32_t)sizeof(Table));
   it->x0 = vexitref(V, i->exit, EX_INTERP);
-  if (it->x0.v >= 0) V->R->exits[it->x0.v].due = 1;
+  if (it->x0.kind) V->R->exits[it->x0.v].due = 1;
   return 1;
 }
 

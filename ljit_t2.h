@@ -61,6 +61,7 @@ typedef struct JitT2Probe {
 
 /* one candidate (C heap; the address is patched into its probe, so it
    never moves) */
+#define PROBES	1000	/* how often a region is entered through its probe */
 typedef struct JitT2Ref {
   void *entry;            /* region code entry, or NULL */
   int state;              /* T2S_* */
@@ -69,7 +70,8 @@ typedef struct JitT2Ref {
   int head, end;          /* first and last pc (loops: the back-edge) */
   int fun;                /* a function body, entered from its prologue
                              (with '...': after OP_VARARGPREP) */
-  uint32_t nhot;          /* the probe counts it down to 0, then compiles */
+  uint32_t nhot;          /* the probe counts it down to 0, then compiles; and
+                             again from PROBES, then only calls from C come there */
   uint32_t nentry;        /* entries (counted by the region code) */
   uint32_t ndeopt;        /* type checks that failed */
   uint32_t nlack;         /* exits for a lack of room, up to T2_LACKS ... */

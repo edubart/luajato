@@ -62,7 +62,10 @@
 ** are taken until it is empty; then it gets all free blocks of one of the
 ** class's spans.  Freed blocks go to the list of their span.  Lua's sweep
 ** frees a list from the newest object to the oldest, so the blocks
-** of a span are used again in the order of their addresses.
+** of a span are used again in the order of their addresses.  Objects that
+** live longer disturb that order, and the next turns keep the disorder; so
+** an empty span of small blocks whose first two are no neighbours is linked
+** anew (the next free block then is in the cache more often).
 **
 ** Blocks are aligned to 8 bytes, and to 16 if their size is a multiple of
 ** 16, as that of every C type that needs it is.
@@ -608,6 +611,12 @@ static void *newofclass (unsigned int c) {
       H.empty[c] = s->s.next;
       H.nempty--;
       unkeep(SLOTSIZE);
+      b = s->s.free;
+      if (s->s.size <= MAXSMALL &&
+          *(Link *)b != (char *)b + s->s.size) {  /* out of order? */
+        s->s.free = NULL;  /* 'linkblocks' starts again */
+        s->s.ninit = 0;
+      }
     }
     else {
       s = newslots(1, 0);

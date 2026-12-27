@@ -168,36 +168,36 @@ static int waitforloop (JitT2Proto *tp) {
   while (r > tp->r && !(r->state == T2S_ON && r->nentry)) r--;
   if (r == tp->r || luaJ_mutated("t2.later")) return 0;
   tp->later = r; tp->laterentry = r->entry;
+  if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, r->probe.at);
   r->entry = NULL; r->nhot = 1;
   tp->r[0].nhot = LATERCALLS;
-  luaJ_t2_relink(r, r->probe.at);
   return 1;
 }
 
 /* the loop has its region again */
 static void endwait (JitT2Proto *tp) {
   JitT2Ref *r = tp->later;
-  if (r->state == T2S_ON && r->entry == NULL) {
-    r->entry = tp->laterentry;
-    luaJ_t2_relink(r, r->entry);
-  }
+  if (r->state == T2S_ON && r->entry == NULL) r->entry = tp->laterentry;
+  r->nhot = PROBES;
   tp->later = NULL;
 }
 
 /* were there at least 32 turns of loop 'r' for each turn of the one around it, or call? */
 static int hasmanyturns (lua_State *L, const JitT2Ref *r) {
   const JitT2Proto *tp = r->owner;
-  uint32_t n = luaJ_threshold(L, 0);
+  uint32_t n = luaJ_threshold(L, 0), k;
   int i;
   for (i = 0; i < tp->n; i++) {
     const JitT2Ref *a = &tp->r[i];
-    if (a != r && a->head <= r->head && r->end <= a->end && (n - a->nhot) * 32 > n) return 0;
+    if (a == r || a->head > r->head || r->end > a->end) continue;
+    k = a->state == T2S_NEW ? n - a->nhot : n;
+    if (k * 32 > n) return 0;
   }
   return 1;
 }
 
 static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
-  r->state = T2S_OFF;
+  r->state = T2S_OFF; r->nhot = PROBES;
   r->manyturns = hasmanyturns(L, r);
   if (luaJ_t2_stats(G(L)->jit)->off ||
       !costof(2, luaJ_tr_compile(L, ci, r, NULL))) {
@@ -210,15 +210,18 @@ static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
 }
 
 /*
-** The probe of a candidate without code: compile its region from the live
-** frame.  Never throws, allocates no Lua memory, runs no Lua code.
+** The count of a probe ended: compile the region from the live frame, or go there
+** directly from now on.  Never throws, allocates no Lua memory, runs no Lua code.
 */
 void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   JitT2Proto *tp = r->owner;
   if (r == tp->later) {
-    tp->r[0].nhot = 0;
     (void)enter(L, ci, &tp->r[0]);
     endwait(tp);
+    return r->entry;
+  }
+  if (r->state != T2S_NEW) {
+    if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
     return r->entry;
   }
   if (r->fun) {

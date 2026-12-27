@@ -344,7 +344,6 @@ int force (TR *R) {
     if ((k = newitem(R, t->st)) < 0) break;
     R->items[k] = *t;
   }
-  free(old);
   if (it < n) return fail(R, "out of memory");
   map[n] = R->nitems;
   for (it = 0; it < R->nitems; it++) {
@@ -352,7 +351,7 @@ int force (TR *R) {
       JIT_HOLE_X0, JIT_HOLE_X1, JIT_HOLE_X2, JIT_HOLE_XT, JIT_HOLE_POST};
     for (k = 0; k < 8; k++) {
       Ref *r = holeref(&R->items[it], holes[k]);
-      if (r->kind == K_ITEM) r->v = map[r->v];
+      if (r->kind == K_ITEM) *r = ref(K_ITEM, map[r->v]);
     }
   }
 #define MAPPED(x)	((x) = (x) < 0 ? (x) : map[x])
@@ -364,8 +363,33 @@ int force (TR *R) {
 #endif
 
 
+/* A build with -DVDUMP and VDUMP in the environment: what the region knows, its values, and its
+   items */
 #if defined(VDUMP)
-void vdump (VC *V) {
+static void vdumpfacts (const TR *R) {
+  int k;
+  for (k = 0; k < R->ver->nfact; k++) {
+    const TRFact *f = &R->ver->fact[k];
+    fprintf(stderr, "fact: op %d part %d tag %d failed %x\n", GET_OPCODE(*f->at.pc),
+            f->at.part, f->tag, f->failed);
+  }
+}
+
+static void vdumpitems (const VC *V) {
+  const TR *R = V->R;
+  int k, b;
+  for (k = 0; k < R->nitems && R->items[k].role < 2; k++) {
+    const Item *t = &R->items[k];
+    for (b = 0; b < V->nblocks + V->nloops; b++)
+      if (R->stubs[b] == k) fprintf(stderr, " B%d:", b);
+    fprintf(stderr, " %d %s a=%d", k, luaJ_stencilname(t->st), (int)t->a);
+    if (t->target.kind) fprintf(stderr, " -> %c%d", "NBXIA"[t->target.kind], t->target.v);
+    if (t->x0.kind) fprintf(stderr, " x%d", t->x0.v);
+    fprintf(stderr, "\n");
+  }
+}
+
+static void vdump (VC *V) {
   static const char *const N[] = {
 #define OP(name,...)	#name,
 #include "ljit_v_ops.h"

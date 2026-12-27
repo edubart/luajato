@@ -123,7 +123,7 @@ LTO= 1
 # SFLAGS: flags of the stencils (GCC would align short loops, which the copies are not)
 JIT_PROBE_x86_64= __x86_64__ __attribute__((preserve_none))
 JIT_SFLAGS_x86_64= -mcmodel=small -fcf-protection=none -march=$(MARCH) \
-	$(if $(CLANG),,-mtune-ctrl=^align_tight_loops)
+	$(if $(CLANG),,-mtune-ctrl=^align_tight_loops,sse_packed_single_insn_optimal)
 JIT_SFLAGS_clang_x86_64= $(JIT_SFLAGS_x86_64)
 JIT_SFLAGS_windows_x86_64= $(JIT_SFLAGS_x86_64) -mno-red-zone -fno-ident
 JIT_PROBE_aarch64= __aarch64__ __attribute__((preserve_none))

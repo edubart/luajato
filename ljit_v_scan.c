@@ -56,6 +56,11 @@ VSet vsets (Instruction i) {
   }
 }
 
+/* does 'i', of 'p', read or change register 'r'?  (Yes, if 'p' has too many of them) */
+int luaJ_touches (const Proto *p, Instruction i, int r) {
+  return p->maxstacksize > VSLOTS || ((vuses(i) | vsets(i)) >> r & 1);
+}
+
 /* the ways on from 'pc' */
 static int vsuccs (const Instruction *code, int pc, int *t) {
   OpCode op = GET_OPCODE(code[pc]);

@@ -573,28 +573,45 @@ static int newitem (lua_State *L, Table *t, const TValue *key, const TValue *v,
 }
 
 
+/* where the integer 'i' is looked for first ('hashint', ltable.c) */
+static Node *hashint (const Table *t, lua_Integer i) {
+  const uint64_t *k = luaJ_modk[t->lsizenode];  /* (as 'jit_hashmod') */
+  lua_Unsigned u = l_castS2U(i);
+  return gnode(t, u <= INT_MAX || luaJ_mutated("t2.set.hash") ?
+               (unsigned)(((unsigned __int128)(k[0] * u) * k[1]) >> 64) : (unsigned)(u % k[1]));
+}
+
 /*
 ** t[key] = v for a region that goes on after it; or 0, with nothing done: tier 1
 ** does it.  As 'newitem', but the key may have a value
 */
 int luaJ_setitem (lua_State *L, Table *t, lua_Integer key, const TValue *v) {
-  TValue o;
   lua_Unsigned u = l_castS2U(key) - 1u;
-  int in = u < t->asize, tag = luaH_getint(t, key, &o);
-  if (tagisempty(tag)) {
+  int in = u < t->asize;
+  Node *mp = NULL, *n = NULL;
+  if (!in)
+    for (n = mp = hashint(t, key); !(keyisinteger(n) && keyival(n) == key); n += gnext(n))
+      if (gnext(n) == 0) { n = NULL; break; }
+  if (in ? tagisempty(*getArrTag(t, u)) : n == NULL || isempty(gval(n))) {
     if (!(t->metatable == NULL || (t->metatable->flags & (1u << TM_NEWINDEX)) ||
           luaJ_mutated("t2.val.setmt"))) return 0;
     if (ttisnil(v)) return 1;
     if (!in) {
-      TValue k;
+      TValue o, k;
       val_(&o).gc = obj2gco(t); settt_(&o, ctb(LUA_VTABLE));
       if (u == t->asize && luaJ_append(L, &o, key, v, 1)) return 1;
       setivalue(&k, key);
-      return newitem(L, t, &k, v, tag == LUA_VABSTKEY ? HNOTFOUND : HOK);
+      if (n == NULL) {
+        if ((!isempty(gval(mp)) && !luaJ_mutated("t2.set.free")) ||
+            (!keyisnil(mp) && !keyisinteger(mp) && !luaJ_mutated("t2.set.move")))
+          return newitem(L, t, &k, v, HNOTFOUND);  /* (also for 'dummynode': a dead key) */
+        n = mp;  /* it is free: as 'insertkey' (ltable.c), but the layout stays */
+        setnodekey(n, &k);
+      }
     }
   }
   if (in) obj2arr(t, u, v);
-  else luaH_setint(L, t, key, (TValue *)(uintptr_t)v);
+  else setobj2t(L, gval(n), v);
   luaC_barrierback(L, obj2gco(t), v);
   return 1;
 }
@@ -1017,44 +1034,18 @@ uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl 
 ** May instruction 'i' run between a NEWTABLE for register 'r' and the
 ** SETFIELD of one of its keys?  Only if it surely goes on after it or to
 ** a later instruction, and neither changes 'r' nor lets the table out.
-** Knows what the values of a constructor usually need.
 */
-static int tplskips (const Proto *p, Instruction i, int r) {
-  int a = GETARG_A(i), k;
-  switch (GET_OPCODE(i)) {
-    case OP_JMP: return GETARG_sJ(i) >= 0;
-    case OP_LOADI: case OP_LOADF: case OP_LOADK: case OP_LOADFALSE:
-    case OP_LFALSESKIP: case OP_LOADTRUE: case OP_GETUPVAL: case OP_GETTABUP:
-    case OP_NEWTABLE: case OP_EXTRAARG: case OP_TEST:
-    case OP_MMBINI: case OP_MMBINK:  /* (B is no register) */
-      return a != r || GET_OPCODE(i) == OP_EXTRAARG;
-    case OP_LOADNIL: return a > r || a + GETARG_B(i) < r;
-    case OP_GETTABLE: case OP_ADD: case OP_SUB: case OP_MUL: case OP_MOD:
-    case OP_POW: case OP_DIV: case OP_IDIV: case OP_BAND: case OP_BOR:
-    case OP_BXOR: case OP_SHL: case OP_SHR: case OP_SETTABLE:
-      if (GETARG_C(i) == r) return 0;  /* else: */  /* FALLTHROUGH */
-    case OP_MOVE: case OP_GETI: case OP_GETFIELD: case OP_ADDI: case OP_ADDK:
-    case OP_SUBK: case OP_MULK: case OP_MODK: case OP_POWK: case OP_DIVK:
-    case OP_IDIVK: case OP_BANDK: case OP_BORK: case OP_BXORK: case OP_SHLI:
-    case OP_SHRI: case OP_UNM: case OP_BNOT:
-    case OP_NOT: case OP_LEN: case OP_EQ: case OP_LT: case OP_LE: case OP_EQK:
-    case OP_EQI: case OP_LTI: case OP_LEI: case OP_GTI: case OP_GEI:
-    case OP_TESTSET: case OP_MMBIN:  /* (C is no register) */
-      return a != r && GETARG_B(i) != r;
-    case OP_SETFIELD: case OP_SETI:
-      return a != r && GETARG_C(i) != r;
-    case OP_SELF:
-      return a != r && a + 1 != r && GETARG_B(i) != r;
-    case OP_CALL: case OP_CONCAT: case OP_VARARG: return a > r;
-    case OP_CLOSURE:
-      p = p->p[GETARG_Bx(i)];
-      for (k = 0; k < p->sizeupvalues; k++)
-        if (p->upvalues[k].instack && p->upvalues[k].idx == r) return 0;
-      return a != r;
-    case OP_SETLIST:  /* (B == 0: may resize) */
-      return a > r || (a == r && GETARG_vB(i) != 0);
-    default: return 0;
-  }
+static int tplskips (const Proto *q, Instruction i, int r) {
+  const Proto *p;
+  OpCode op = GET_OPCODE(i);
+  int k;
+  if (op == OP_JMP) return GETARG_sJ(i) >= 0;
+  if (op == OP_SETLIST && GETARG_A(i) == r) return GETARG_vB(i) != 0;  /* (else: may resize) */
+  if (op == OP_CLOSURE)
+    for (p = q->p[GETARG_Bx(i)], k = 0; k < p->sizeupvalues; k++)
+      if (p->upvalues[k].instack && p->upvalues[k].idx == r) return 0;
+  if (op == OP_CLOSE || op == OP_TBC || (op >= OP_TAILCALL && op <= OP_TFORLOOP)) return 0;
+  return !luaJ_touches(q, i, r);
 }
 
 

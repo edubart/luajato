@@ -37,7 +37,7 @@ int stencilnamed (const char *fmt, ...) {
 }
 
 Ref ref (int kind, int v) {
-  Ref r; r.kind = kind; r.v = v; return r;
+  Ref r; r.kind = (unsigned)kind & 7; r.v = (unsigned)v & 0x1fffffff; return r;
 }
 
 /* a new item with the stencil 'st': its index, or -1 */
@@ -134,7 +134,9 @@ int shiftk (TR *R, const char *op, int d, lua_Integer n) {
 ** when it is a power of 2, else a product (t2_imodk).  With 2^s < c < 2^(s+1)
 ** and m = floor(2^(64+s) / c) + 1, floor(n / c) is floor(n * m / 2^(64+s)) for
 ** all n < 2^63: m*c exceeds 2^(64+s) by c at most, so the product is too large
-** by less than 1/c.  (And m < 2^64.)
+** by less than 1/c.  (And m < 2^64.)  'mod' 2: the value is probably below 2^32.
+** For such n and c, n % c is floor((n * w mod 2^64) * c / 2^64) with w = ceil(2^64 / c):
+** w*c exceeds 2^64 by e < c, which adds n*e / 2^64 < 1 to the remainder (t2_imods).
 */
 int idivk (TR *R, int mod, int d, lua_Integer c) {
   int s = 63 - __builtin_clzll((unsigned long long)c);
@@ -142,11 +144,14 @@ int idivk (TR *R, int mod, int d, lua_Integer c) {
     return mod ? kitem(R, stencilnamed("t2_iop_band_%d_k", d), pooli(R, c - 1))
                : shiftk(R, "sar", d, s);
   else {
-    uint64_t k[3];
+    int small = (mod == 2 && (c >> 32 == 0 || luaJ_mutated("t2.imods.divisor")));
+    uint64_t k[4];
     k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) +
            !luaJ_mutated("t2.idivk.round");
     k[1] = (uint64_t)s; k[2] = (uint64_t)c;
-    return kitem(R, stencilnamed(mod ? "t2_imodk_%d" : "t2_idivk_%d", d), poolk(R, k, 3));
+    if (small) k[3] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
+    return kitem(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d),
+                 poolk(R, k, 3 + small));
   }
 }
 
@@ -183,8 +188,8 @@ static int resolveitem (TR *R, int it, Ref r) {
   switch (r.kind) {
     case K_NEXT: return it + 1;
     case K_STUB: return R->stubs[r.v];
-    case K_EXIT: return r.v < 0 ? -1 : R->exits[r.v].item;
-    case K_ITEM: return r.v;
+    case K_EXIT: return R->exits[r.v].item;
+    case K_ITEM: return (int)r.v;
     default: return -1;
   }
 }

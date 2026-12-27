@@ -659,6 +659,7 @@ VR vevent (VC *V, VR x, TMS e) {
 int vlacks (VC *V, VR t, const TString *key, VR guard) {
   Table *h = vtable(V, t);
   int id = h ? luaJ_givelid(V->R->L, h) : 0;
+  if (h && isdummy(h)) return vlayout(V, t, &guard);  /* (no keys at all) */
   if (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id) return 0;
   WORLDG(VO_LID, 0, t, 0, id, guard);
   return 1;
@@ -723,26 +724,35 @@ static int vopcall (VC *V, int pc) {
                  GETARG_A(F->code[pc - 1]));
 }
 
-/* the '__index' function, or with 'v' the '__newindex' function, of table 't', which
-   has no 'key'; or 0 */
-static VR vindexer (VC *V, VR t, const TString *key, VR v) {
-  const Table *h = vtable(V, t);
+/* the '__index' function, or with 'v' the '__newindex' function, that table '*t' leads to for
+   'key', which it does not have; or 0.  '*t': the table that it is called with */
+static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
+  const Table *h = vtable(V, *t);
   TMS e = v ? TM_NEWINDEX : TM_INDEX;
   const TValue *o;
   uint32_t nc;
   VR m;
-  if (VISOBJ(t) && (m = vobmeta(V, t)) != 0) {
-    VR x = vobvalue(V, t, key, 0);
+  int n = 0;
+  if (VISOBJ(*t) && (m = vobmeta(V, *t)) != 0) {
+    VR x = vobvalue(V, *t, key, 0);
     if (x != 0 && !visnil(V, x)) return 0;
     return ((h = vtable(V, m)) != NULL &&
             (o = nodeof(h, G(V->R->L)->tmname[e], &nc)) != NULL && ttisLclosure(o)) ?
-           vevent(V, t, e) : 0;
+           vevent(V, *t, e) : 0;
   }
-  if (VI(t)->ty != TY_TAB || h == NULL || h->metatable == NULL ||
-      nodeof(h, key, &nc) != NULL ||
-      (o = nodeof(h->metatable, G(V->R->L)->tmname[e], &nc)) == NULL ||
-      !ttisLclosure(o) || !vlacks(V, t, key, 0)) return 0;
-  return vevent(V, t, e);
+  if (VI(*t)->ty != TY_TAB) return 0;
+  for (;; n++) {
+    if (h == NULL || h->metatable == NULL || nodeof(h, key, &nc) != NULL || n > VMAXINDEX ||
+        (o = nodeof(h->metatable, G(V->R->L)->tmname[e], &nc)) == NULL) return 0;
+    if (ttisLclosure(o)) break;
+    h = ttistable(o) ? hvalue(o) : NULL;
+  }
+  for (;; n--) {
+    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, 0)) return 0;
+    m = vevent(V, *t, e);
+    if (n == 0 || m == 0 || V->R->why) return m;
+    *t = m;
+  }
 }
 
 /* the metamethod of a comparison returns 'r': its way goes on where that leads */
@@ -838,7 +848,7 @@ static int vroom (VC *V, int depth, int sn) {
                     stencilnamed(V->mm ? "tr_roomc_%d" : "tr_room_%d", depth)))) return 0;
   t->a = SLOTS(size); t->pc1 = ADDR(&R->ref->entry);
   t->x1 = room = vexitref(V, sn, EX_INTERP);
-  if (room.v < 0) return 0;
+  if (!room.kind) return 0;
   R->exits[room.v].room = NEEDROOM(size + 1, depth);
   if (V->nspill ||  /* (tier 1 never makes it) */
       V->level) R->ref->nlack = T2_LACKS;  /* (the last call of a recursion lacks it) */

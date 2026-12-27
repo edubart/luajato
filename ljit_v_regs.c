@@ -409,7 +409,7 @@ static int vgive (VC *V) {
     for (phase = 0; phase < 2; phase++)
       for (r = phase ? V->blocks[b].first : V->blocks[b].phi; r; r = VI(r)->next) {
         const VIns *i = VI(r);
-        int f = i->ty == TY_FLT, p = V->pos[r], c, nr = maxregs(f ? 7 : 7 - V->fewregs);
+        int f = i->ty == TY_FLT, p = V->pos[r], c, o, nr = maxregs(f ? 7 : 7 - V->fewregs);
         int *a = act[f];
         if (vnoreg(V, r)) continue;
         k = V->hint[r];
@@ -418,10 +418,13 @@ static int vgive (VC *V) {
           continue;
         }
         c = vliked(V, r, a);
-        for (k = 0; k < nr && c < 0; k++) {
+        for (k = 0, o = -1; k < nr && c < 0; k++) {
           int x = f ? k : ints[k];
-          if (ISFREE(a, x, p)) c = x;
+          if (!ISFREE(a, x, p)) continue;
+          if (f && o < 0 && VISFLT(i->b) && x == V->loc[i->b]) o = x;  /* ('d = a op d' moves twice) */
+          else c = x;
         }
+        if (c < 0) c = o;
         if (c < 0) {  /* the least useful one goes to memory */
           VR v = r;
           for (k = 0; k < nr; k++) {
