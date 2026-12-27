@@ -614,7 +614,7 @@ static int vnotnew (VC *V, int pc) {
 /* the table 'r' in register 'b'; without an example what the register holds now is one */
 static VR vliketable (VC *V, VR r, int b) {
   const TValue *o = frameval(V->R, VF->off + b);
-  if (V->R->why == NULL && VI(r)->ty == TY_TAB && V->example[r] == NULL && !vtooearly(V) &&
+  if (V->R->why == NULL && VI(r)->ty == TY_TAB && V->example[r] == NULL && !V->R->early &&
       o != NULL && ttistable(o)) vexof(V, r, o);
   return r;
 }

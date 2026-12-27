@@ -721,17 +721,6 @@ static int vnametypes (VC *V, const void *key, int types) {
   return V->names[i].types |= types;
 }
 
-/* Is this in or before a loop that has not begun, as the function of the region just begins?
-   Then what is in the slots was left there by earlier calls, or others, and may be no
-   example.  An instruction that would have to do without one ends its way, once: the version
-   for that failure is made when all slots have their values.  RECURSION: no value changes
-   that */
-static const char RECURSION[] = "v:recursion";
-static int vtooearly (const VC *V) {
-  return (V->loop || GET_OPCODE(VF->code[V->pc]) == OP_TFORPREP) && V->R->early &&
-         luaJ_threshold(V->R->L, 0) > 1;
-}
-
 /* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
@@ -773,9 +762,6 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
   VR r;
   if (!ISTAB(t)) return 1;
   seen = vfieldtypes(V, t, key, f, &o, &has) | vt1others(V);
-  if ((seen & ~(1 << TY_NIL)) == 0 && f == NULL && vtooearly(V)) {
-    V->R->why = "v:unseen"; return 1;
-  }
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0)
     seen = ty;
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&

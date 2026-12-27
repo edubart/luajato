@@ -270,9 +270,9 @@ typedef struct TR {
   JitT2Ref *ref; TRVer *ver;
   int head, end;
   const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
+  int early;           /* the function has just begun: earlier calls, or others, have left what
+                          is in the slots after its arguments */
   int call;            /* from this slot on they are those of a call that runs (TRGuard) */
-  int early;           /* its function has not come to its loops: what is in the slots was
-                          left there by earlier calls, but for the arguments */
   int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
   int nofns;           /* no closure is a value */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */

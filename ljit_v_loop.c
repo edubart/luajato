@@ -1118,8 +1118,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
-  if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc])) &&
-                                          V->R->why != RECURSION))) out = EX_GUARD;
+  if (V->refused && vunseen(V, pc)) out = EX_GUARD;
   else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
   if (out >= 0) {

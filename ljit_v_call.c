@@ -437,7 +437,7 @@ static int vshortcall (VC *V, const VCall *C, const Proto *p, VFrame *N) {
   size_t size = (size_t)C->b * sizeof(VR);
   if (C->want < 0 || C->tail || C->known || C->mm || C->cm || C->pcall || isvararg(p) ||
       (N->way = vshortway(V, p)) == NULL || (N->in = (VR *)tmem(V->R, size)) == NULL)
-    return fail(V->R, RECURSION);
+    return fail(V->R, "v:recursion");
   N->nargs = C->b;
   memcpy(N->in, &V->st.s[VF->off + C->a], size);
   return 1;

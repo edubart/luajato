@@ -154,14 +154,6 @@ static unsigned char *vregion (TR *R) {
   return finish(R);
 }
 
-/* is 'pc' in the function of region 'r' before all of its loops, and what begins them? */
-static int beforeloops (const JitT2Ref *r, const Instruction *pc) {
-  const JitT2Proto *tp = r->owner;
-  int i, n = tp->p->sizecode;
-  for (i = 1; i < tp->n; i++) if (tp->r[i].head < n) n = tp->r[i].head;
-  return n < tp->p->sizecode && pc >= tp->p->code && pc + 1 < tp->p->code + n;
-}
-
 /* compile region 'r' for the live frame 'ci', whose registers are in their slots: the
    first version, or one for the guard 'g'.  0: there is none */
 int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) {
@@ -174,8 +166,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   if (g == NULL) luaJ_keepfn(L, NULL);
   if ((R->ver = newver(L, r, g)) == NULL) return 0;
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
-  R->early = r->fun && (g ? beforeloops(r, g->v->checks[r->failed].at.pc) :
-                            r->owner->later == NULL);
+  R->early = r->fun && g == NULL && r->owner->later == NULL;
   R->call = g ? g->call : VFLD;  /* (none, in a first version) */
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
