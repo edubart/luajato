@@ -865,6 +865,15 @@ static int plainstrings (lua_State *L) {
 }
 
 
+/* string.format by itself ('luaJ_f_call'), if no '%s' asks the metatable of a basic type */
+int luaJ_f_formats (lua_State *L, StkId a, int n) {
+  int t;
+  for (t = LUA_TNIL; t <= LUA_TNUMBER; t++)
+    if (!ok("formats.basic", G(L)->mt[t] == NULL)) return REFUSE;
+  return ok("formats.str", plainstrings(L)) ? luaJ_f_call(L, a, n) : REFUSE;
+}
+
+
 /* what 'tostring' makes of nil or a boolean, or NULL: a metatable may say it */
 static const char *constname (lua_State *L, const TValue *o, size_t *l) {
   const char *s = ttisnil(o) ? "nil" : ttistrue(o) ? "true" : "false";

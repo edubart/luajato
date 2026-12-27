@@ -402,6 +402,7 @@ LUAJ_FUNC int luaJ_f_hidden (lua_State *L, Table *mt, Table *b);
 #define JIT_CALLROOM	64	/* stack slots that it needs after its arguments */
 LUAJ_FUNC int luaJ_f_call (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_calls (lua_State *L, StkId a, int n);
+LUAJ_FUNC int luaJ_f_formats (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_find (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_tonumber (lua_State *L, StkId a, int n);
 LUAJ_FUNC int luaJ_f_next (lua_State *L, StkId a, int n);

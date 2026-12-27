@@ -124,6 +124,7 @@ static const VLib vlib[] = {
   /* how 'vresults' calls the function itself */
   [VL_CALL] =   {0, "", "",   .f = (FltFn)luaJ_f_call},
   [VL_CALLS] =  {0, "", "",   .f = (FltFn)luaJ_f_calls},
+  [VL_FORMATS] = {0, "", "",  .f = (FltFn)luaJ_f_formats},
   [VL_FINDS] =  {0, "", "",   .f = (FltFn)luaJ_f_find},
   [VL_SURE] =   {0, "", "",   .f = (FltFn)luaJ_f_sure},
 
@@ -655,11 +656,13 @@ static int vonecap (const VC *V, VR p) {
 }
 
 /* how the function itself is called: with only strings, numbers and the like no argument is
-   looked at.  string.find has a way without a call for plain text (not for other patterns),
-   and one without a protected call for patterns that cannot fail */
+   looked at, but by string.format, which asks for their metatables.  string.find has a way
+   without a call for plain text (not for other patterns), and one without a protected call
+   for patterns that cannot fail */
 static int vcallrow (const VC *V, VLibCall *c) {
   const VR *a = c->arg;
   int j, isfind = strcmp(vlib[c->k].name, "find") == 0;
+  if (strcmp(vlib[c->k].name, "format") == 0) return VL_FORMATS;
   for (j = 0; j < c->n; j++) {
     int ty = VI(a[j])->ty;
     if (ty != TY_STR && (ISPTR(ty) || ty > TY_NIL)) return VL_CALL;
