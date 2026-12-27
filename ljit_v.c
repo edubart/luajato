@@ -68,7 +68,7 @@ static int valiases (const Proto *p) {
   return 0;
 }
 
-/* has it no other form here? */
+/* has it no other form here?  (OP_CLOSURE: where it makes its closure, ljit_v_fn.c) */
 #define VNEEDST1(op)  \
 	((op) == OP_LOADKX || (op) == OP_TBC || (op) == OP_CLOSURE)
 
@@ -126,7 +126,7 @@ static int vfirstframe (VC *V) {
   for (pc = R->head; pc <= F->scan->end; pc++) {
     Instruction i = F->code[pc];
     if (GET_OPCODE(i) == OP_CLOSURE) V->alias = 2;
-    if (VNEEDST1(GET_OPCODE(i))) vsettier1(V, pc, 1);
+    if (GET_OPCODE(i) == OP_CLOSURE ? vfnist1(V, pc) : VNEEDST1(GET_OPCODE(i))) vsettier1(V, pc, 1);
     V->written |= GET_OPCODE(i) == OP_CALL ? VSFROM(GETARG_A(i)) : vsets(i);
   }
   return 1;
@@ -141,7 +141,7 @@ static unsigned char *vregion (TR *R) {
   if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
   V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values;
   if (!vfirstframe(V) || !vtables(V)) return NULL;
-  if (!vbuild(V) || vworse(V) || !vneeds(V) || !vlint(V) || !vregs(V)) return NULL;
+  if (!vbuild(V) || !vneeds(V) || !vfnsmade(V) || vworse(V) || !vlint(V) || !vregs(V)) return NULL;
   VDUMPS(vdump(V));
   if (!vcode(V) || !force(R)) return NULL;
   R->pc = R->head;
@@ -174,16 +174,17 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   R->early = r->fun && (g ? beforeloops(r, g->v->checks[r->failed].at.pc) :
                             r->owner->later == NULL);
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
-  if ((R->mem = (TRChunk *)*kept) != NULL) {
-    R->mem->next = NULL; *kept = NULL;
-    R->top = (char *)(R->mem + 1); R->left = R->mem->size;
-  }
+  if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
   if (p->maxstacksize > 250) R->why = "too large";
   else if (r->owner->work >= LUAJ_MAXWORK && !luaJ_mutated("t2.work"))
     R->why = "too many regions";
   else {
     r->owner->work += (uint32_t)p->sizecode;
-    code = vregion(R);
+    do {
+      if (R->mem) { R->top = (char *)(R->mem + 1); R->left = R->mem->size; }
+      R->nofns |= (R->rounds++ == VMAXROUNDS); R->again = 0; R->why = NULL;
+      code = vregion(R);
+    } while (R->again);  /* (before it had any code) */
     for (k = 0; code != NULL && k < R->nfn; k++)
       if (!luaJ_t2_adddep(L, r, (Proto *)(uintptr_t)R->fn[k])) code = NULL;
   }
@@ -222,6 +223,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
 #include "ljit_v_ir.c"
 #include "ljit_v_table.c"
 #include "ljit_v_obj.c"
+#include "ljit_v_fn.c"
 #include "ljit_v_lib.c"
 #include "ljit_v_call.c"
 #include "ljit_v_loop.c"

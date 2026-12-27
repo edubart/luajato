@@ -127,7 +127,7 @@ static void vremember (VC *V, VLoop *L) {
   L->nir = V->nir; L->nblocks = V->nblocks; L->nsnaps = V->nsnaps;
   L->nsnapslots = V->nsnapslots; L->nconsts = V->nconsts;
   L->npend = V->npend; L->nframes = V->nframes; L->neras = V->neras;
-  L->room = V->room; L->nobjs = V->nobjs; L->nobnames = V->nobnames; L->tmp = V->tmp;
+  L->room = V->room; L->nobjs = V->nobjs; L->nobnames = V->nobnames; L->tmp = V->tmp; L->nfns = V->nfns;
   if (L == V->loops || L >= V->loops + LUAJ_MAXLOOPS) L->nloops = V->nloops;
 }
 
@@ -259,7 +259,10 @@ static int vopen (VC *V, int head, int a, int run) {
   memset(L->phiof, 0, sizeof(L->phiof));
   L->run = 0; L->index = 0;
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
-  if (a >= 0 && !run) set &= ~VSBIT(a + 1);  /* (its step) */
+  if (a >= 0 && !run) {  /* (its step; 'up' may be of a copy of the function in other slots) */
+    set &= ~VSBIT(a + 1);
+    if (!luaJ_mutated("t2.val.upstep")) L->up &= ~VSBIT(off + a + 1);
+  }
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);
   if (L->mem) vstoreall(V, &V->st, head, 0);
@@ -312,7 +315,7 @@ static void vcut (VC *V, int l) {
   V->nblocks = L->nblocks; V->nsnaps = L->nsnaps; V->nsnapslots = L->nsnapslots;
   V->nconsts = L->nconsts; V->npend = L->npend;
   V->nframes = L->nframes; V->neras = L->neras; V->room = L->room;
-  V->nobjs = L->nobjs; V->nobnames = L->nobnames;
+  V->nobjs = L->nobjs; V->nobnames = L->nobnames; V->nfns = L->nfns;
   V->tmp = L->tmp;
   V->st = L->in; V->loop = L->outer; V->nloops = L->nloops; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
@@ -571,9 +574,11 @@ static int vclose (VC *V, int pc) {
   if (L->a >= 0) {  /* values that go on after it */
     VHeld h;
     vheld(V, &V->st, to, &h);
-    for (s = 0; s < V->nobnames; s++)
+    for (s = 0; s < V->nobnames; s++) {
       if (V->st.s[s] != VDEAD && (V->st.s[s] & 0x80ff) == (VLAZY | V->loop))
         V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDSLOT(s) : VDEAD;
+      if (h.on[s]) vfnafter(V, L, V->st.s[s]);
+    }
   }
   if (L->a >= 0 && L->index == 0) {  /* its step is no constant */
     s = L->a + 2;

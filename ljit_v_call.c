@@ -212,7 +212,7 @@ static int vneverread (const VC *V, int pc) {
    one of the same Proto; or 'guard' if that is known */
 static VR visproto (VC *V, VR fn, const LClosure *cl, VR guard) {
   if (cl == V->R->cl) return PUREG(VO_SELF, 0, fn, 0, 0, guard);
-  if (VI(fn)->op == VO_FUN) return guard;
+  if (VI(fn)->op == VO_FUN || VISFNEW(fn)) return guard;
   return PUREG(VO_IS, TY_INT, PUREG(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p), guard),
                vconstint(V, (lua_Integer)(uintptr_t)cl->p), 0, guard);
 }
@@ -567,7 +567,7 @@ static int vcallees (VC *V, int pc, VR fn, LClosure **c, int *isnew) {
   const LClosure *cl = (const LClosure *)V->example[fn];
   int n = 0;
   *isnew = 1;
-  for (; f < e && VI(fn)->op != VO_FUN; f++)
+  for (; f < e && VI(fn)->op != VO_FUN && !VISFNEW(fn); f++)
     if (f->callee && f->at.pc == VF->code + pc &&
         (c[n] = luaJ_keptfn(V->R->L, f->callee)) != NULL) {
       *isnew &= (cl != NULL && cl->p != f->callee);

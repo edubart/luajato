@@ -1012,28 +1012,45 @@ static int vupslot (const VC *V, int n, const TValue *o) {
          (int)((const StackValue *)o - V->R->base) : -1;
 }
 
+/* the variable in slot 's' of a frame around this one is read, or 'v' is stored */
+static VR vslotvar (VC *V, int s, VR v) {
+  if (v == 0) return RDSLOT(s);
+  vchanges(V, 1, VSBIT(s));
+  V->written |= VSBIT(s);
+  V->st.s[s] = v; V->st.snap = 0;
+  return 0;
+}
+
 /* upvalue 'n': its value, or 'v' is stored.  (Two may be the same variable.)  That
    may be a slot of the region's function (of an inlined function, or by
    'debug.upvaluejoin'), which then is read and written itself */
 static VR vupval (VC *V, int n, VR v) {
   const TValue *o = VF->cl->upvals[n]->v.p;
   int ty = vtypeof(o);
-  VR a, r = 0;
+  VR a, r = 0, fn = V->frame == 0 || VF->self ? 0 : RDSLOT(VFUNC(VF));
+  VR guard = 0;  /* (that of this frame) */
+  int at = n;
   VPlace P;
-  if (V->frame == 0 || VF->self) a = UPAT(VO_UPV, TY_TAB, 0, n);
+  if (fn != 0 && VISFNEW(fn)) {
+    const VFn *f = &V->fns[VI(fn)->k];
+    if (f->up[n].frame >= 0) {
+      if (vthere(V, f->up[n].frame)) return vslotvar(V, f->up[n].at, v);
+      if (f->up[n].v == 0) vfnreal(V, fn);  /* (else it is never set) */
+      return f->up[n].v;
+    }
+    fn = f->up[n].v; at = f->up[n].at;
+    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;
+  }
+  if (fn == 0) a = UPAT(VO_UPV, TY_TAB, 0, at);
   else {
-    a = UPAT(VO_PTR, TY_TAB, RDSLOT(VFUNC(VF)), (int)UPVOFF(n));
+    a = vemit(V, VO_PTR, TY_TAB, fn, 0, 0, (int)UPVOFF(at), VK_UPAT, guard);
     a = UPAT(VO_PTR, TY_TAB, a, (int)offsetof(UpVal, v.p));
   }
   if (V->alias) {
     int s = vupslot(V, n, o);
     if (s >= 0) {
       UPAT(VO_UPS, 0, a, s);
-      if (v == 0) return RDSLOT(s);
-      vchanges(V, 1, VSBIT(s));
-      V->written |= VSBIT(s);
-      V->st.s[s] = v; V->st.snap = 0;
-      return 0;
+      return vslotvar(V, s, v);
     }
     UPAT(VO_NUPS, 0, a, 0);
   }

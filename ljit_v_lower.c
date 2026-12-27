@@ -109,7 +109,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     VR r = q->s[s], before = B->last;
     int any = r != VDEAD && !(r & VLAZY) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
-    if (!on[s] && !(all && !(r & VLAZY) && (any || ISPTR(VI(r)->ty)))) continue;
+    if (!on[s] && !(all && !(r & VLAZY) && (any || (ISPTR(VI(r)->ty) && !VISFNEW(r))))) continue;
     if (any && VI(r)->k < VSETBITS && !(set >> VI(r)->k & 1) &&
         V->blocks[VI(r)->block].era == q->era) {
       if (VI(r)->k == s) continue;
@@ -118,6 +118,11 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
       goto stored;
     }
     r = vread(V, q, s);
+    if (VISFNEW(r)) {  /* and all that come after */
+      for (vfnreal(V, r); s < V->top; s++)
+        if (on[s] && !(q->s[s] & VLAZY) && VISFNEW(q->s[s])) vfnreal(V, q->s[s]);
+      return;
+    }
     if (vinslot(V, r, s)) continue;
     if (VPAIR(r)) {
       append(V, VO_PUT, 0, VI(r)->a, 0, 0, s, q->block);
@@ -660,7 +665,9 @@ static int vlower (VC *V, int pc) {
     case OP_GETTABUP: r = vgetfield(V, vupval(V, b, 0), tsvalue(&k[c])); break;
     case OP_SETTABUP:
       vsetfield(V, vupval(V, a, 0), tsvalue(&k[b]), voperandc(V, i)); return R->why == NULL;
+    case OP_CLOSURE: r = vnewfn(V, pc); break;
     case OP_CLOSE:
+      vfnsclosed(V, pc, VF->off + a);
       WORLD(VO_CLOSED, 0, 0, 0, VF->off + a); return R->why == NULL;
     case OP_LEN:
       r = RD(b);
