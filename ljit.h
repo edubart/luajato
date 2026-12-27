@@ -338,7 +338,7 @@ LUAI_FUNC void luaJ_stores (lua_State *L, Table *t, const TString *key,
 #define luaJ_storing(L,t,k,v)  \
 	(l_unlikely((t)->flags & WATCHED) ? luaJ_stores(L, t, k, v) : (void)0)
 #define luaJ_storingk(L,t,k,v)  \
-	(l_unlikely((t)->flags & WATCHED) && ttisshrstring(k)  \
+	(l_unlikely((t)->flags & WATCHED) && ttisstring(k)  \
 	 ? luaJ_stores(L, t, tsvalue(k), v) : (void)0)
 /* these do not know the state, but who calls them does */
 #if !defined(ltable_c)

@@ -436,12 +436,12 @@ JitTpl *luaJ_tplkey (lua_State *L, const JitTpl *tpl, TString *key) {
 }
 
 
-/* a WATCHED table gets 'v' by the key 'key': is that another value than it has? */
+/* a WATCHED table gets 'v' by the key 'key': is that another value than it has?  (The
+   name may come as a string of 'lua_pushexternalstring') */
 void luaJ_stores (lua_State *L, Table *t, const TString *key, const TValue *v) {
-  const TValue *o;
-  if (!strisshr(key)) return;
-  o = luaH_Hgetshortstr(t, (TString *)(uintptr_t)key);
-  if (!ttisnil(o) && !luaV_rawequalobj(o, v)) luaJ_ifwatched(G(L), t)
+  TValue o;
+  if (!tagisempty(luaH_getstr(t, (TString *)(uintptr_t)key, &o)) &&
+      !luaV_rawequalobj(&o, v)) luaJ_ifwatched(G(L), t)
 }
 
 
