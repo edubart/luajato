@@ -137,32 +137,6 @@ Table *t_cold (Table *h) {
 #define T_CACHE3	(&JIT_DATA(NCACHE)[3])
 
 /*
-** The same for a key that class 'c', which has a metatable, lacks: further
-** tables by '__index' (parent classes).
-*/
-static inline __attribute__((always_inline))
-int t_parents (lua_State *L, const Table *c, const TString *key,
-               const TString *ename, TValue *res) {
-  int n;
-  for (n = 0; n < 100; n++) {  /* (more, or a cycle: the generic path) */
-    const TValue *v = t_hgetstr(c->metatable, ename);
-    if (v != NULL && !isempty(v)) {
-      if (!ttistable(v)) return 0;
-      c = hvalue(v);
-      v = t_hgetstr(c, key);
-      if (v != NULL && !isempty(v)) {
-        setobj(L, res, v);
-        return 1;
-      }
-      if (c->metatable != NULL) continue;
-    }
-    setnilvalue(res);
-    return 1;
-  }
-  return 0;
-}
-
-/*
 ** Get 't[key]' (key a short string with hash 'hash') into 'res', where
 ** 't' is a table: the instance itself, or, when the key is absent there
 ** and its metatable's __index is a plain table, that table (the class
@@ -188,6 +162,7 @@ int t_getstr (lua_State *L, Table *h, const TString *key, int hk,
     {
       TString *ename = G(L)->tmname[TM_INDEX];
       Table *c;
+      int found;
       uint32_t c1 = *T_CACHE1;
       Node *n1 = T_CNODE(mt, c1);
       if (jit_likely(T_CVALID(mt, c1)) &&
@@ -224,11 +199,11 @@ int t_getstr (lua_State *L, Table *h, const TString *key, int hk,
           setobj(L, res, slot);
           return 1;
         }
-        if (c->metatable == NULL) {  /* end of the chain? */
-          setnilvalue(res);
-          return 1;
-        }
-        return t_parents(L, c, key, ename, res);
+        found = t_inherited(L, c, obj2gco(key), 1, &slot);  /* parent classes */
+        if (found < 0) return 0;
+        if (found) { setobj(L, res, slot); }
+        else { setnilvalue(res); }
+        return 1;
       }
     }
     return 0;

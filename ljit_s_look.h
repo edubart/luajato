@@ -118,6 +118,39 @@ TValue *t_hgetint (const Table *h, lua_Integer key) {
   }
 }
 
+/* the value that 'h' has for an object that is no string, or NULL */
+static inline __attribute__((always_inline))
+TValue *t_hgetgco (const Table *h, const GCObject *key) {
+  const Node *n = gnode(h, jit_hashmod(h, point2uint(key)));
+  for (;;) {
+    int nx = gnext(n);
+    if (keyval(n).gc == key && keytt(n) == ctb(key->tt)) return gval((Node *)(uintptr_t)n);
+    if (nx == 0) return NULL;
+    n += nx;
+  }
+}
+
+/*
+** What the metatables of 'h' lead to for 'key', a short string or not ('isstr'), which
+** 'h' itself lacks: 1: '*v'; 0: nothing; -1: a function, or more than 100 tables (they may
+** lead in a circle)
+*/
+static inline __attribute__((always_inline))
+int t_inherited (lua_State *L, const Table *h, const GCObject *key, int isstr,
+                 const TValue **v) {
+  int left = 100;
+  do {
+    const TValue *tm;
+    if (h->metatable == NULL ||
+        (tm = t_hgetstr(h->metatable, G(L)->tmname[TM_INDEX])) == NULL || isempty(tm))
+      return 0;
+    if (jit_unlikely(!ttistable(tm) || --left == 0)) return -1;
+    h = hvalue(tm);
+    *v = isstr ? t_hgetstr(h, (const TString *)(const void *)key) : t_hgetgco(h, key);
+  } while (*v == NULL || isempty(*v));
+  return 1;
+}
+
 /*
 ** OP_LEN.  Strings inline; a table without __len (no metatable, or the
 ** absence cached in its flags) inline when luaH_getn would answer from

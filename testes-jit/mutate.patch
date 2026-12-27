@@ -1209,12 +1209,18 @@
 +    if ((keyisinteger(n) || JIT_MUTATED("t1.hashint.keytag")) &&
 +        keyival(n) == key)
        return gval(n);
-@@ -131,3 +132,3 @@
+@@ -146,3 +147,4 @@
+       return 0;
+-    if (jit_unlikely(!ttistable(tm) || --left == 0)) return -1;
++    if (jit_unlikely((!ttistable(tm) && !JIT_MUTATED("t1.class.parenttab")) || --left == 0))
++      return -1;
+     h = hvalue(tm);
+@@ -164,3 +166,3 @@
    (jit_likely((h)->metatable == NULL ||  \
 -              ((h)->metatable->flags & (1u << TM_LEN))))
 +              ((h)->metatable->flags & (1u << TM_LEN)) || JIT_MUTATED("t1.len.mt")))
  
-@@ -142,6 +143,6 @@
+@@ -175,6 +177,6 @@
        k = *(const unsigned *)tag;  \
 -      if (jit_likely(!tagisempty(tag[k + TAG0]))) {  \
 +      if (jit_likely(!tagisempty(tag[k + TAG0])) || JIT_MUTATED("t1.len.present")) {  \
@@ -1223,19 +1229,19 @@
 -        if (jit_likely(tagisempty(tag[k + TAG0 + 1])))  \
 +        if (jit_likely(tagisempty(tag[k + TAG0 + 1])) || JIT_MUTATED("t1.len.next"))  \
            use  \
-@@ -149,4 +150,4 @@
+@@ -182,4 +184,4 @@
            if (jit_unlikely(m_ == (h)->asize)) {  \
 -            if (!isdummy(h)) goto slow_; }  \
 -          else if (!tagisempty(tag[m_ + TAG0 + 1]))  \
 +            if (!isdummy(h) && !JIT_MUTATED("t1.len.hash")) goto slow_; }  \
 +          else if (!tagisempty(tag[m_ + TAG0 + 1]) && !JIT_MUTATED("t1.len.next2"))  \
              goto slow_;  \
-@@ -157,3 +158,3 @@
+@@ -190,3 +192,3 @@
        { size_t m_ = k - 1; T_OWN(m_)  \
 -        if (m_ > 0 && tagisempty(tag[m_ + TAG0]))  \
 +        if (m_ > 0 && tagisempty(tag[m_ + TAG0]) && !JIT_MUTATED("t1.len.prev"))  \
            goto slow_;  \
-@@ -163,3 +164,3 @@
+@@ -196,3 +198,3 @@
     full_:  /* no array part, or no empty item there */  \
 -    if (jit_likely(isdummy(h))) use  \
 +    if (jit_likely(isdummy(h)) || JIT_MUTATED("t1.len.hash")) use  \
@@ -1524,39 +1530,35 @@
 +	  (!(t_cold(h)->flags & WATCHED) || (none) ||  \
 +	   JIT_MUTATED("t1.class.watch") || T_CHANGED(h))))
  
-@@ -149,3 +152,3 @@
-     if (v != NULL && !isempty(v)) {
--      if (!ttistable(v)) return 0;
-+      if (!ttistable(v) && !JIT_MUTATED("t1.class.parenttab")) return 0;
-       c = hvalue(v);
-@@ -177,3 +180,4 @@
+@@ -151,3 +154,4 @@
    if (isself ? jit_unlikely(slot != NULL && !isempty(slot))
 -             : jit_likely(slot != NULL && !isempty(slot))) {
 +             : jit_likely(slot != NULL && (!isempty(slot) ||
 +                                           JIT_MUTATED("t1.getstr.nonempty")))) {
      setobj(L, res, slot);
-@@ -183,3 +187,3 @@
+@@ -157,3 +161,3 @@
      Table *mt = h->metatable;
 -    if (jit_unlikely(mt == NULL)) {  /* no metamethod? */
 +    if (jit_unlikely(mt == NULL || JIT_MUTATED("t1.getstr.nomt"))) {  /* no metamethod? */
        setnilvalue(res);  /* result is nil */
-@@ -193,3 +197,4 @@
+@@ -168,3 +172,4 @@
        if (jit_likely(T_CVALID(mt, c1)) &&
 -          jit_likely(jit_kvtags(n1) == T_KV(LUA_VTABLE)) &&
 +          jit_likely(jit_kvtags(n1) == T_KV(LUA_VTABLE) ||
 +                     JIT_MUTATED("t1.class.idxtag")) &&
            jit_likely(keyval(n1).gc == obj2gco(ename)))
-@@ -226,3 +231,3 @@
+@@ -201,3 +206,4 @@
          }
--        if (c->metatable == NULL) {  /* end of the chain? */
-+        if (c->metatable == NULL || JIT_MUTATED("t1.class.absent")) {  /* end of the chain? */
-           setnilvalue(res);
-@@ -255,3 +260,3 @@
+-        found = t_inherited(L, c, obj2gco(key), 1, &slot);  /* parent classes */
++        found = JIT_MUTATED("t1.class.absent") ? 0 :
++                t_inherited(L, c, obj2gco(key), 1, &slot);  /* parent classes */
+         if (found < 0) return 0;
+@@ -230,3 +236,3 @@
    Node *n1;
 -  if (jit_unlikely(mt == NULL))
 +  if (jit_unlikely(mt == NULL) && !JIT_MUTATED("t1.strself.nomt"))
      return 0;  /* no metatable: an error */
-@@ -259,4 +264,7 @@
+@@ -234,4 +240,7 @@
    n1 = T_CNODE(mt, c1);
 -  if (jit_likely(T_CVALID(mt, c1)) && jit_likely(jit_kvtags(n1) == T_KV(LUA_VTABLE)) &&
 -      jit_likely(keyval(n1).gc == obj2gco(ename)))
@@ -1566,100 +1568,100 @@
 +      jit_likely(keyval(n1).gc == obj2gco(ename) ||
 +                 JIT_MUTATED("t1.strself.idxkey")))
      c = hvalue(gval(n1));  /* cached '__index' node holding a table */
-@@ -264,3 +272,4 @@
+@@ -239,3 +248,4 @@
      const TValue *tm = t_hgetshortstr(mt, ename, T_HK_STR, T_CACHE1);
 -    if (tm == NULL || !ttistable(tm))
 +    if ((tm == NULL && !JIT_MUTATED("t1.strself.idxnone")) ||
 +        (!ttistable(tm) && !JIT_MUTATED("t1.strself.idxtab")))
        return 0;  /* absent, or not a table? */
-@@ -269,3 +278,4 @@
+@@ -244,3 +254,4 @@
    slot = t_hgetshortstr(c, key, hk, T_CACHE2);
 -  if (jit_likely(slot != NULL && !isempty(slot))) {
 +  if (jit_likely(slot != NULL && (!isempty(slot) ||
 +                                  JIT_MUTATED("t1.strself.nonempty")))) {
      setobj(L, res, slot);
-@@ -273,3 +283,3 @@
+@@ -248,3 +259,3 @@
    }
 -  if (c->metatable == NULL) {
 +  if (c->metatable == NULL || JIT_MUTATED("t1.strself.absent")) {
      setnilvalue(res);  /* absent in a table without metatable: nil */
-@@ -305,3 +315,4 @@
+@@ -280,3 +291,4 @@
    }  \
 -  else if (t_selfmt(L, jit_likely(novariant(tt) == LUA_TSTRING)  \
 +  else if (t_selfmt(L, jit_likely(novariant(tt) == LUA_TSTRING ||  \
 +                                  JIT_MUTATED("t1.strself.isstr"))  \
                           ? G(L)->mt[LUA_TSTRING] :  \
-@@ -317,3 +328,4 @@
+@@ -292,3 +304,4 @@
  */
 -#define T_ISOBJKEY(k)	(iscollectable(k) && !ttisstring(k))
 +#define T_ISOBJKEY(k)	(iscollectable(k) &&  \
 +	(!ttisstring(k) || JIT_MUTATED("t1.objkey.long")))
  #define T_OBJPOS(h,key)  \
-@@ -323,3 +335,4 @@
+@@ -298,3 +311,4 @@
    Node *n = T_OBJPOS(h, key);
 -  while (keyval(n).gc != gcvalue(key) || keytt(n) != rawtt(key)) {
 +  while (keyval(n).gc != gcvalue(key) ||
 +         (keytt(n) != rawtt(key) && !JIT_MUTATED("t1.objkey.tag"))) {
      int nx = gnext(n);
-@@ -370,3 +383,3 @@
+@@ -345,3 +359,3 @@
      T_ARRIDX(u_, key)  \
 -    if (jit_likely(u_ < h_->asize)) {  \
 +    if (jit_likely(u_ < h_->asize || JIT_MUTATED("t1.arrget.bound"))) {  \
        Value *arr_ = h_->array;  \
-@@ -375,3 +388,3 @@
+@@ -350,3 +364,3 @@
        TValue *res_ = (res);  \
 -      if (jit_likely(!tagisempty(tag_))) {  \
 +      if (jit_likely(!tagisempty(tag_) || JIT_MUTATED("t1.arrget.empty"))) {  \
          res_->value_ = v_; settt_(res_, tag_);  \
-@@ -379,3 +392,3 @@
+@@ -354,3 +368,3 @@
        }  \
 -      if (h_->metatable == NULL) {  \
 +      if (h_->metatable == NULL || JIT_MUTATED("t1.arrget.nomt")) {  \
          setnilvalue(res_);  \
-@@ -385,3 +398,3 @@
+@@ -360,3 +374,3 @@
      else if (isdummy(h_)) {  \
 -      if (h_->metatable == NULL) {  \
 +      if (h_->metatable == NULL || JIT_MUTATED("t1.arrget.dummynomt")) {  \
          /* outside the array, no hash part (e.g. an empty '{}'): absent,  \
-@@ -396,3 +409,4 @@
+@@ -371,3 +385,4 @@
        TValue *res_ = (res);  \
 -      if (jit_likely(hs_ != NULL) && jit_likely(!isempty(hs_))) {  \
 +      if (jit_likely(hs_ != NULL) && (jit_likely(!isempty(hs_)) ||  \
 +                                      JIT_MUTATED("t1.hashint.nonempty"))) {  \
          setobj(L, res_, hs_);  \
-@@ -400,3 +414,3 @@
+@@ -375,3 +390,3 @@
        }  \
 -      if (g_->metatable == NULL) {  \
 +      if (g_->metatable == NULL || JIT_MUTATED("t1.hashint.nomt")) {  \
          setnilvalue(res_);  /* absent, no metatable: nil */  \
-@@ -411,3 +425,3 @@
+@@ -386,3 +401,3 @@
      T_ARRIDX(u_, key)  \
 -    if (jit_likely(u_ < h_->asize)) {  \
 +    if (jit_likely(u_ < h_->asize || JIT_MUTATED("t1.arrset.bound"))) {  \
        Value *arr_ = h_->array;  \
-@@ -419,2 +433,3 @@
+@@ -394,2 +409,3 @@
        if (jit_likely(!JIT_ISNZ(h_->metatable)) ||  \
 +          JIT_MUTATED("t1.arrset.newindex") ||  \
            T_ARRSETOK(h_, arr_, u_)) {  \
-@@ -431,3 +446,4 @@
+@@ -406,3 +422,4 @@
        TValue *hs_ = t_hgetint(g_, T_ARRKEY(u_));  \
 -      if (hs_ != NULL && jit_likely(!isempty(hs_))) {  \
 +      if (hs_ != NULL && (jit_likely(!isempty(hs_)) ||  \
 +                          JIT_MUTATED("t1.hashint.setnonempty"))) {  \
          const TValue *val_ = (val);  \
-@@ -569,3 +585,4 @@
+@@ -544,3 +561,4 @@
                   (tg_ == ctb(LUA_VTABLE) &&  \
 -                  !TABLENAME(G(L), tsvalue(JIT_KB))))) {  \
 +                  !TABLENAME(G(L), tsvalue(JIT_KB))),  \
 +                 "t1.setstr.nonnil")) {  \
          slot_->value_ = vv_; jit_setkvtags(slot_, vt_);  \
-@@ -581,3 +598,4 @@
+@@ -556,3 +574,4 @@
             (cases/table_deadslot_anchor.lua) */  \
 -        if (jit_unlikely(novariant(vt_) == LUA_TNIL))  \
 +        if (jit_unlikely(novariant(vt_) == LUA_TNIL) &&  \
 +            !JIT_MUTATED("t1.setstr.nilval"))  \
            JIT_NEXT();  \
-@@ -619,10 +637,11 @@
+@@ -594,10 +613,11 @@
      if (T_NEWKEYON &&  \
 -        jit_likely(isempty(gval(mp_))) &&  \
 -        jit_likely(!isdummy(h)) &&  \
@@ -1677,24 +1679,24 @@
 -      (h)->node->u.lid = 0;  \
 +      if (!JIT_MUTATED("t1.newkey.lid")) (h)->node->u.lid = 0;  \
        gval(mp_)->value_ = nv_; settt_(gval(mp_), nt_);  \
-@@ -631,3 +650,4 @@
+@@ -606,3 +626,4 @@
      }  \
 -    if (ttisnil(v_) && (mt_ == NULL || (mt_->flags & (1u << TM_NEWINDEX))))  \
 +    if (ttisnil(v_) && (mt_ == NULL || (mt_->flags & (1u << TM_NEWINDEX)) ||  \
 +                        JIT_MUTATED("t1.newkey.nilindex")))  \
        JIT_NEXT();  /* (no new key) */  \
-@@ -652,3 +672,3 @@
+@@ -627,3 +648,3 @@
      if (jit_likely(slot_ != NULL) &&  \
 -        T_OVER(h_, rawtt(slot_), 0)) {  \
 +        T_OVER(h_, rawtt(slot_), 0, "t1.settable.nonnil")) {  \
        lu_byte vt_ = rawtt(rc);  \
-@@ -686,3 +706,4 @@
+@@ -661,3 +682,4 @@
    TValue *rc = T_RKC(isk);  \
 -  if (istpl && !isk && jit_unlikely(ttisnil(rc)) && jit_likely(ttistable(s2v(ra))))  \
 +  if (istpl && !isk && jit_unlikely(ttisnil(rc)) && !JIT_MUTATED("t1.setstr.niltpl") &&  \
 +      (jit_likely(ttistable(s2v(ra))) || JIT_MUTATED("t1.setstr.niltab")))  \
      T_NILFIELD()  \
-@@ -737,3 +758,3 @@
+@@ -712,3 +734,3 @@
      JIT_RELOADBASE();  \
 -    if (jit_unlikely(gc_))  \
 +    if (jit_unlikely(gc_) || JIT_MUTATED("t1.newtable.gconly"))  \
@@ -1799,24 +1801,23 @@
 -  T2_X0IF(h->metatable != NULL)  \
 +  T2_X0IF(h->metatable != NULL, "t2.val.getmt")  \
    setnilvalue(r);  \
-@@ -355,3 +357,3 @@
-       }  \
--      T2_X0IF(!ttistable(v) || --left == 0)  \
-+      T2_X0IF(!ttistable(v) || --left == 0, "t2.val.getfmt")  \
-       h1 = hvalue(v);  \
-@@ -375,7 +377,8 @@
-   VGETF_(vgetf, t, TString, JIT_U64(PC0), , t_hgetstr, 0)  \
--  VGETF_(vgetfr, t, TString, JIT_U64(PC0), , t_hgetstr, 1)  \
-+  VGETF_(vgetfr, t, TString, JIT_U64(PC0), , t_hgetstr, !JIT_MUTATED("t2.val.getraw"))  \
-   VGETF_(vgets, t, TString, (uintptr_t)I(5),  \
--         T2_X0IF(key->tt == LUA_VLNGSTR), t_hgetstr, 0)  \
-+         T2_X0IF(key->tt == LUA_VLNGSTR, "t2.val.getlong"), t_hgetstr, 0)  \
-   VGETF_(vgetsr, t, TString, (uintptr_t)I(5),  \
--         T2_X0IF(key->tt == LUA_VLNGSTR), t_hgetstr, 1)  \
-+         T2_X0IF(key->tt == LUA_VLNGSTR, "t2.val.getlong"), t_hgetstr,  \
-+         !JIT_MUTATED("t2.val.getraws"))  \
-   VGETF_(vgetv, t, GCObject, (uintptr_t)I(5), , t_hgetgco, 0)
-@@ -393,7 +396,7 @@
+@@ -348,3 +350,3 @@
+     int found = (RAW) ? 0 : t_inherited(L, h, key, isstr, &v);  \
+-    T2_X0IF(found < 0)  \
++    T2_X0IF(found < 0, "t2.val.getfmt")  \
+     if (!found) { setnilvalue(JIT_vRA); JIT_NEXT(); }  \
+@@ -354,7 +356,7 @@
+ #define VGETS_(nm,t,k,CK,RAW)	VGETF_(nm, t, k, CK, 1, t_hgetstr(h, gco2ts(key)), RAW)
+-#define VSHORT	T2_X0IF(key->tt == LUA_VLNGSTR)
++#define VSHORT	T2_X0IF(key->tt == LUA_VLNGSTR, "t2.val.getlong")
+ #define VGETF(t)  \
+-  VGETS_(vgetf, t, JIT_U64(PC0), , 0)  VGETS_(vgetfr, t, JIT_U64(PC0), , 1)  \
++  VGETS_(vgetf, t, JIT_U64(PC0), , 0)  VGETS_(vgetfr, t, JIT_U64(PC0), , !JIT_MUTATED("t2.val.getraw"))  \
+   VGETS_(vgets, t, (uintptr_t)I(5), VSHORT, 0)  \
+-  VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, 1)  \
++  VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, !JIT_MUTATED("t2.val.getraws"))  \
+   VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetgco(h, key), 0)
+@@ -372,7 +374,7 @@
      if (v != NULL &&  \
 -        NOBARRIER(h, JIT_vRA) &&  \
 -        !(h->flags & WATCHED) &&  \
@@ -1828,7 +1829,7 @@
 +         h->metatable->flags & (1u << TM_NEWINDEX) || JIT_MUTATED("t2.val.setvnew"))) {  \
 +      if (isempty(v) && !JIT_MUTATED("t2.val.setvflags")) invalidateTMcache(h);  \
        v->value_ = JIT_vRA->value_; settt_(v, rawtt(JIT_vRA)); JIT_NEXT();  \
-@@ -430,5 +433,6 @@
+@@ -409,5 +411,6 @@
    int done;  \
 -  if (jit_likely(NOBARRIER(h, JIT_vRA))) {  \
 +  if (jit_likely(NOBARRIER(h, JIT_vRA) || JIT_MUTATED("t2.val.setblack"))) {  \
@@ -1837,22 +1838,22 @@
 +      if (!tagisempty(*getArrTag(h, u)) || h->metatable == NULL ||  \
 +          JIT_MUTATED("t2.val.setnew")) {  \
          *t_arrval(h, u) = JIT_vRA->value_; *getArrTag(h, u) = rawtt(JIT_vRA); JIT_NEXT();  \
-@@ -463,3 +467,3 @@
+@@ -442,3 +445,3 @@
    I(5) = *g;  \
 -  if (I(5) == LUA_VNUMINT) {  \
 +  if (I(5) == LUA_VNUMINT && !JIT_MUTATED("t2.val.numint")) {  \
      lua_Integer m1 = m, i;  \
-@@ -467,3 +471,3 @@
+@@ -446,3 +449,3 @@
      i = VNUMV(m1)->i;  \
 -    T2_X0IF(l_castS2U((i >> 50) + 1) > 1)  \
 +    T2_X0IF(l_castS2U((i >> 50) + 1) > 1, "t2.val.numfit")  \
      F(d) = cast_num(i);  \
-@@ -501,3 +505,3 @@
+@@ -480,3 +483,3 @@
    if (tt == is) JIT_GOTO(TARGET);  \
 -  T2_X0IF(tt != not)  \
 +  T2_X0IF(tt != not, "t2.val.tstb")  \
    JIT_NEXT(); }
-@@ -516,4 +520,5 @@
+@@ -495,4 +498,5 @@
    const Node *n = (const Node *)(const void *)((const char *)h->node + JIT_DISP(SC));  \
 -  T2_X0IF(!JIT_EQ8(h->lsizenode, B))  \
 -  T2_X0IF(!keyisshrstr(n) || (uint64_t)(uintptr_t)keyval(n).gc != JIT_U64(PC0))  \
@@ -1860,100 +1861,101 @@
 +  T2_X0IF(!keyisshrstr(n) || (uint64_t)(uintptr_t)keyval(n).gc != JIT_U64(PC0),  \
 +          "t2.val.key")  \
    JIT_NEXT(); }
-@@ -564,6 +569,6 @@
-     }  \
--    if (jit_likely(m == NULL)) { I(5) = 0; JIT_NEXT(); }  \
-+    if (jit_likely(m == NULL) || JIT_MUTATED("t2.val.atmeta")) { I(5) = 0; JIT_NEXT(); }  \
-   }  \
+@@ -533,3 +537,3 @@
+     const TValue *x;  \
+-    if (jit_likely(t_inherited(L, PH(t), (const GCObject *)JIT_U64(PC0), 1, &x) == 0)) {  \
++    if (jit_likely(t_inherited(L, PH(t), (const GCObject *)JIT_U64(PC0), 1, &x) == 0 || JIT_MUTATED("t2.val.atmeta"))) {  \
+       I(5) = 0; JIT_NEXT();  \
+@@ -538,3 +542,3 @@
    r->value_ = v->value_; settt_(r, ttisnil(v) ? LUA_VABSTKEY : rawtt(v));  \
 -  T2_X0IF(1)  \
 +  T2_X0IF(1, "t2.val.atis")  \
    JIT_NEXT(); }
-@@ -578,3 +583,3 @@
+@@ -549,3 +553,3 @@
    r->value_ = v->value_; settt_(r, rawtt(v));  \
 -  T2_X0IF(1)  \
 +  T2_X0IF(1, "t2.val.attag")  \
    JIT_NEXT(); }
-@@ -590,3 +595,3 @@
+@@ -561,3 +565,3 @@
    T2_X0IF(l_castS2U(__builtin_constant_p(I(x)) ? (lua_Integer)JIT_DISP(SC) : VIDX(x)) >=  \
 -          PH(t)->asize)  \
 +          PH(t)->asize, "t2.val.bound")  \
    JIT_NEXT(); }
-@@ -608,3 +613,3 @@
+@@ -579,3 +583,3 @@
  #define VSAME(w)	(JIT_CLZ(w) >> 3)
 -#define VALLIF(c)	if (jit_unlikely(c)) goto other;
 +#define VALLIF(c,m)	if (jit_unlikely((c) && !JIT_MUTATED(m))) goto other;
  /* a tag from p on differs: does the first that does say that there is no item yet? */
-@@ -622,3 +627,5 @@
+@@ -593,3 +597,5 @@
    const lu_byte *p, *e;  \
 -  if (jit_unlikely(l_castS2U(N) >= h->asize || u >= h->asize || v >= h->asize))  \
 +  if (jit_unlikely((l_castS2U(N) >= h->asize && !JIT_MUTATED("t2.val.count")) ||  \
 +                   (u >= h->asize && !JIT_MUTATED("t2.val.first")) ||  \
 +                   (v >= h->asize && !JIT_MUTATED("t2.val.last"))))  \
      JIT_GOTO(X1);  \
-@@ -630,3 +637,3 @@
+@@ -601,3 +607,3 @@
    if (jit_unlikely(VSAME(w) <= n)) {  \
 -    VALLIF(n < 8 || w != 0)  \
 +    VALLIF(n < 8 || w != 0, "t2.val.tail")  \
      e = p + n + 1;  \
-@@ -635,3 +642,3 @@
+@@ -606,3 +612,3 @@
        __builtin_memcpy(&w, p, 8);  \
 -      VALLIF((w | (M)) != x)  \
 +      VALLIF((w | (M)) != x, "t2.val.tags")  \
      }  \
-@@ -647,3 +654,5 @@
+@@ -618,3 +624,5 @@
    const lu_byte *p, *e;  \
 -  if (jit_unlikely((!__builtin_constant_p(U) && u >= h->asize) || n >= h->asize - u))  \
 +  if (jit_unlikely((!__builtin_constant_p(U) &&  \
 +                    u >= h->asize && !JIT_MUTATED("t2.val.first1")) ||  \
 +                   (n >= h->asize - u && !JIT_MUTATED("t2.val.last1"))))  \
      JIT_GOTO(X1);  \
-@@ -653,3 +662,3 @@
+@@ -624,3 +632,3 @@
    if (jit_unlikely(l_castS2U(VSAME(w)) <= n)) {  \
 -    VALLIF(n < 8 || w != 0)  \
 +    VALLIF(n < 8 || w != 0, "t2.val.tail1")  \
      e++;  \
-@@ -658,3 +667,3 @@
+@@ -629,3 +637,3 @@
        __builtin_memcpy(&w, p, 8);  \
 -      VALLIF((w | (M)) != x)  \
 +      VALLIF((w | (M)) != x, "t2.val.tags1")  \
      }  \
-@@ -697,3 +706,3 @@
+@@ -668,3 +676,3 @@
     end:  \
 -    T2_X0IF(p < e && !tagisempty(*p))  \
 +    T2_X0IF(p < e && !tagisempty(*p), "t2.val.run")  \
      c = p - b; u += l_castS2U(c);  \
-@@ -704,3 +713,3 @@
+@@ -675,3 +683,3 @@
      v = t_hgetint(h, l_castU2S(u + 1u));  \
 -    T2_X0IF(v != NULL && !isempty(v))  \
 +    T2_X0IF(v != NULL && !isempty(v), "t2.val.runhash")  \
    }  \
-@@ -710,3 +719,3 @@
+@@ -681,3 +689,3 @@
      INHERITS  \
 -    T2_X0IF(r)  \
 +    T2_X0IF(r, "t2.val.runmeta")  \
    }  \
-@@ -728,3 +737,3 @@
+@@ -699,3 +707,3 @@
    if (n != NULL) n++;  \
 -  else { T2_X0IF(h->asize != 0) n = gnode(h, 0); }  \
 +  else { T2_X0IF(h->asize != 0, "t2.val.nextarr") n = gnode(h, 0); }  \
    while (jit_likely(n < e) && jit_unlikely(isempty(gval(n)))) n++;  \
-@@ -736,3 +745,3 @@
+@@ -707,3 +715,3 @@
    while (u < n && tagisempty(*getArrTag(h, u))) u++;  \
 -  if (jit_unlikely(u >= n)) { T2_X0IF(!isdummy(h)) u = ~(lua_Unsigned)0; }  \
 +  if (jit_unlikely(u >= n)) { T2_X0IF(!isdummy(h), "t2.val.nexthash") u = ~(lua_Unsigned)0; }  \
    I(5) = l_castU2S(u + 1u); JIT_NEXT(); }  \
-@@ -740,3 +749,3 @@
+@@ -711,3 +719,3 @@
    const Table *mt = PH(t)->metatable;  \
 -  T2_X0IF(mt != NULL && !t_lacks(mt, luaJ_name(L, NM_PAIRS)))  \
 +  T2_X0IF(mt != NULL && !t_lacks(mt, luaJ_name(L, NM_PAIRS)), "t2.val.pairsmt")  \
    JIT_NEXT(); }  \
-@@ -752,3 +761,3 @@
+@@ -723,3 +731,3 @@
    T2_KEEP(n = luaJ_nodeof(h, JIT_vRA))  \
 -  T2_X0IF(n == NULL || h->asize != 0)  \
 +  T2_X0IF(n == NULL || h->asize != 0, "t2.val.node")  \
    I(5) = (lua_Integer)(uintptr_t)n; JIT_NEXT(); }
-@@ -762,5 +771,6 @@
+@@ -733,5 +741,6 @@
    lua_Unsigned u = l_castS2U(I(n)) - 1u;  \
 -  T2_X0IF(u >= h->asize)  \
 +  T2_X0IF(u >= h->asize, "t2.val.itembound")  \
@@ -1962,54 +1964,54 @@
 +          (h->array[(lua_Integer)~u].i != v->value_.i && !ttisboolean(v)),  \
 +          "t2.val.item")  \
    JIT_NEXT(); }
-@@ -773,3 +783,3 @@
+@@ -744,3 +753,3 @@
  JIT_STENCIL(vfiti_##n) {  \
 -  T2_X0IF(l_castS2U(I(n)) + (1ull << 53) > (1ull << 54))  \
 +  T2_X0IF(l_castS2U(I(n)) + (1ull << 53) > (1ull << 54), "t2.val.fiti")  \
    JIT_NEXT(); }  \
-@@ -785,3 +795,3 @@
+@@ -756,3 +765,3 @@
  JIT_STENCIL(vfitf_##d##_##t) {  \
 -  T2_X0IF(I(t) == LUA_VNUMINT && l_mathop(fabs)(F(d)) >= 0x1p50)  \
 +  T2_X0IF(I(t) == LUA_VNUMINT && l_mathop(fabs)(F(d)) >= 0x1p50, "t2.val.fitadd")  \
    JIT_NEXT(); }  \
-@@ -789,4 +799,4 @@
+@@ -760,4 +769,4 @@
    if (I(t) == LUA_VNUMINT) {  \
 -    T2_X0IF(!(l_mathop(fabs)(F(d)) < 0x1p53))  \
 -    F(d) += 0.0;  \
 +    T2_X0IF(!(l_mathop(fabs)(F(d)) < 0x1p53), "t2.val.fitf")  \
 +    F(d) += JIT_MUTATED("t2.val.fixzero") ? -0.0 : 0.0;  \
    }  \
-@@ -817,3 +827,3 @@
+@@ -788,3 +797,3 @@
    v.gc = (GCObject *)(uintptr_t)I(d);  \
 -  JIT_BARRIERNEXT(h, ctb(LUA_VTABLE), v) }
 +  JIT_BARRIERNEXT(h, ctb(LUA_VTABLE), v, "t2.val.barrier") }
  #define VBARR_T(t)  \
-@@ -822,3 +832,3 @@
+@@ -793,3 +802,3 @@
    Table *h = PH(t);  \
 -  if (jit_unlikely(h->flags & WATCHED))  \
 +  if (jit_unlikely(h->flags & WATCHED) && !JIT_MUTATED("t2.val.watch"))  \
      (void)T_CHANGED(h);  \
-@@ -828,3 +838,3 @@
+@@ -799,3 +808,3 @@
    GCObject *o = (GCObject *)(uintptr_t)I(t);  \
 -  if (jit_likely(!isblack(uv) || !iswhite(o)))  \
 +  if (jit_likely(!isblack(uv) || !iswhite(o)) || JIT_MUTATED("t2.val.baru"))  \
      JIT_NEXT();  \
-@@ -850,3 +860,3 @@
+@@ -821,3 +830,3 @@
  JIT_STENCIL(vbelow_##i##_##n) {  \
 -  T2_X0IF((lua_Unsigned)JIT_PLUSS32(I(i), SC) >= l_castS2U(I(n)))  \
 +  T2_X0IF((lua_Unsigned)JIT_PLUSS32(I(i), SC) >= l_castS2U(I(n)), "t2.val.below")  \
    JIT_NEXT(); }
-@@ -881,3 +891,3 @@
+@@ -852,3 +861,3 @@
    lua_Integer r = (a == b);  \
 -  if (!r && jit_unlikely(!strisshr(a) || !strisshr(b)))  \
 +  if (!r && jit_unlikely(!strisshr(a) || !strisshr(b)) && !JIT_MUTATED("t2.val.long"))  \
      T2_KEEP(r = luaS_eqstr(a, b))  \
-@@ -906,3 +916,3 @@
+@@ -877,3 +886,3 @@
    __builtin_memcpy(&j, &F(7), sizeof(j));  \
 -  if (I(5) != j ||  \
 +  if ((I(5) != j && !JIT_MUTATED("t2.val.sub")) ||  \
        jit_unlikely((r = jit_charstr(G(L), s, j)) == NULL)) {  \
-@@ -938,9 +948,10 @@
+@@ -909,9 +918,10 @@
  JIT_STENCIL(vups_##t) {  \
 -  T2_X0IF((char *)(uintptr_t)I(t) != (char *)JIT_vRB)  \
 +  T2_X0IF((char *)(uintptr_t)I(t) != (char *)JIT_vRB, "t2.val.ups")  \
@@ -2023,7 +2025,7 @@
 -  T2_X0IF((GCObject *)(uintptr_t)I(t) != gcvalue(s2v(base - 1)))  \
 +  T2_X0IF((GCObject *)(uintptr_t)I(t) != gcvalue(s2v(base - 1)), "t2.val.self")  \
    JIT_NEXT(); }
-@@ -983,4 +994,4 @@
+@@ -954,4 +964,4 @@
   poll: __attribute__((cold));  \
 -  if (jit_likely(!T2_HOOKED)) JIT_GOTO(TARGET);  \
 -  I(c)++; BACK;  \

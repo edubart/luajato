@@ -1,7 +1,7 @@
 -- tier 2: tables that a loop makes, each inheriting from the one of the turn before, are read
 -- after it: the field comes from as many tables away as the loop has turns, not one.  Chains
 -- of other lengths, fields on the way, and objects of other kinds between them come later
--- decide: compiled 33, rejected 0; entries 311; deopts 24;
+-- decide: compiled 30, rejected 0; entries 181; deopts 21;
 local function deep (n, reads, at, base)
   local p = base
   for i = 1, n do

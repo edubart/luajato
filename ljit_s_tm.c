@@ -337,48 +337,27 @@ JIT_STENCIL(vget_##x##_##t) {  \
 /* slot RA becomes the field 'key' of a table, or what its metatables lead to; or X0:
    that is a function, or far away.  The key is PC0, or I5: a string (vgets), but no
    long one (X0), or another object (vgetv).  RAW: without metatables */
-#define VGETF_(nm,t,T,k,CK,FIND,RAW)  \
+#define VGETF_(nm,t,k,CK,isstr,FIND,RAW)  \
 JIT_STENCIL(nm##_5_##t) {  \
   const Table *h = PH(t);  \
-  const T *key = (const T *)k;  \
-  TValue *r = JIT_vRA;  \
+  const GCObject *key = (const GCObject *)k;  \
   const TValue *v;  \
   CK  \
-  v = FIND(h, key);  \
+  v = FIND;  \
   if (jit_unlikely(v == NULL || isempty(v))) {  \
-    const Table *h1 = h;  \
-    int left = 16;  /* (they may lead in a circle) */  \
-    do {  \
-      if (RAW || h1->metatable == NULL ||  \
-          (v = t_hgetstr(h1->metatable, G(L)->tmname[TM_INDEX])) == NULL || isempty(v)) {  \
-        setnilvalue(r); JIT_NEXT();  \
-      }  \
-      T2_X0IF(!ttistable(v) || --left == 0)  \
-      h1 = hvalue(v);  \
-      v = FIND(h1, key);  \
-    } while (v == NULL || isempty(v));  \
+    int found = (RAW) ? 0 : t_inherited(L, h, key, isstr, &v);  \
+    T2_X0IF(found < 0)  \
+    if (!found) { setnilvalue(JIT_vRA); JIT_NEXT(); }  \
   }  \
-  r->value_ = v->value_; settt_(r, rawtt(v)); JIT_NEXT();  \
+  setobj(L, JIT_vRA, v); JIT_NEXT();  \
 }
-/* the value that 'h' has for an object that is no string, or NULL */
-static inline __attribute__((always_inline))
-TValue *t_hgetgco (const Table *h, const GCObject *key) {
-  const Node *n = gnode(h, jit_hashmod(h, point2uint(key)));
-  for (;;) {
-    int nx = gnext(n);
-    if (keyval(n).gc == key && keytt(n) == ctb(key->tt)) return gval((Node *)(uintptr_t)n);
-    if (nx == 0) return NULL;
-    n += nx;
-  }
-}
+#define VGETS_(nm,t,k,CK,RAW)	VGETF_(nm, t, k, CK, 1, t_hgetstr(h, gco2ts(key)), RAW)
+#define VSHORT	T2_X0IF(key->tt == LUA_VLNGSTR)
 #define VGETF(t)  \
-  VGETF_(vgetf, t, TString, JIT_U64(PC0), , t_hgetstr, 0)  \
-  VGETF_(vgetfr, t, TString, JIT_U64(PC0), , t_hgetstr, 1)  \
-  VGETF_(vgets, t, TString, (uintptr_t)I(5),  \
-         T2_X0IF(key->tt == LUA_VLNGSTR), t_hgetstr, 0)  \
-  VGETF_(vgetsr, t, TString, (uintptr_t)I(5),  \
-         T2_X0IF(key->tt == LUA_VLNGSTR), t_hgetstr, 1)  \
-  VGETF_(vgetv, t, GCObject, (uintptr_t)I(5), , t_hgetgco, 0)
+  VGETS_(vgetf, t, JIT_U64(PC0), , 0)  VGETS_(vgetfr, t, JIT_U64(PC0), , 1)  \
+  VGETS_(vgets, t, (uintptr_t)I(5), VSHORT, 0)  \
+  VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, 1)  \
+  VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetgco(h, key), 0)
 /* needs a store of 'r' to 'h' no barrier? */
 #define NOBARRIER(h,r)	(!isblack(obj2gco(h)) || !iscollectable(r) || !iswhite(gcvalue(r)))
 /* the field I5, as in 'vgets' and 'vgetv', becomes slot RA; or X1: tier 1 does it */
@@ -551,18 +530,10 @@ JIT_STENCIL(vatis_5_##t) {  \
   TValue *r = JIT_vRA;  \
   if (jit_likely(JIT_EQ8(rawtt(v), B))) { I(5) = 1; JIT_NEXT(); }  \
   if (jit_likely(ttisnil(v))) {  \
-    const Table *m = PH(t)->metatable;  \
-    int left = 16;  /* (they may lead in a circle) */  \
-    while (m != NULL) {  \
-      const TValue *x = t_hgetstr(m, G(L)->tmname[TM_INDEX]);  \
-      if (x == NULL || isempty(x)) { m = NULL; break; }  \
-      if (!ttistable(x) || --left == 0) break;  \
-      m = hvalue(x);  \
-      x = t_hgetstr(m, (const TString *)JIT_U64(PC0));  \
-      if (x != NULL && !isempty(x)) break;  \
-      m = m->metatable;  \
+    const TValue *x;  \
+    if (jit_likely(t_inherited(L, PH(t), (const GCObject *)JIT_U64(PC0), 1, &x) == 0)) {  \
+      I(5) = 0; JIT_NEXT();  \
     }  \
-    if (jit_likely(m == NULL)) { I(5) = 0; JIT_NEXT(); }  \
   }  \
   r->value_ = v->value_; settt_(r, ttisnil(v) ? LUA_VABSTKEY : rawtt(v));  \
   T2_X0IF(1)  \
