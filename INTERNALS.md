@@ -56,6 +56,7 @@ One rule holds all this together: at every place where one part hands over to an
 | `ljit_limits.h` | all thresholds and limits, with reasons |
 | `ljit_emit.h` | the interface between the parts of the JIT |
 | `ljit_os.h` | what it needs from the system: memory, protection |
+| `ljit_macho.h` | macOS: second names of library functions |
 | `ljit_x86_64.h`, `ljit_arm64.h`, `ljit_riscv64.h` | one per machine; the first describes what such a file must have (the other two are experimental) |
 | `ljitgen.lua`, `ljitgen_<machine>.lua` | the generator of `ljit_stencils.h`, at build time |
 | `ljitgen_calls.lua`, `ljitgen_pe.lua` | which stencils call functions; object files of Windows |
@@ -139,6 +140,7 @@ A function with thousands of loops gets tier 2 only for the first ones that get 
 - One header, `ljit_<machine>.h` (the interface is described at the top of `ljit_x86_64.h`), one file of the generator and a few flags in the makefile for each machine. Both tiers run on each of the three; everything else gets the plain interpreter. What the JIT needs from the system is in `ljit_os.h`.
 - arm64 and riscv64 (rv64gc, lp64d) run under qemu only so far. What qemu cannot show (speed, caches of several cores, other page sizes) `testes-jit/hw.sh` looks for on real hardware. The arm64 templates avoid two errata of the Cortex-A53 and never use x18.
 - `make CC=clang` builds the JIT on Linux for amd64, arm64 and riscv64. On riscv64 clang's stencils save more registers than GCC's, also on fast paths of some that call helpers.
+- macOS on arm64, with Apple's clang: the templates are compiled as ELF objects for Linux, since Apple's object files (Mach-O) have no relocations for the parts of a 64-bit value; but after Apple's preprocessor, with Apple's headers, and with its rules for calls (`-mabi=darwinpcs`). So the generator is the same. `ljit_macho.h` makes the second names of library functions. Memory for code is made executable after it was written, as on Linux (no `MAP_JIT`): by Apple's documentation a program with the hardened runtime needs the entitlement `com.apple.security.cs.allow-unsigned-executable-memory` for that (not tried).
 - `make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc` builds `lua.exe` for 64-bit Windows, tested only under wine.
 - Cross build: `make CC=riscv64-linux-gnu-gcc HOSTCC=gcc AR="riscv64-linux-gnu-gcc-ar rc" RANLIB=riscv64-linux-gnu-gcc-ranlib` (arm64: `aarch64-linux-gnu-`). Tests: `testes-jit/port.sh`.
 

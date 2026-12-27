@@ -61,8 +61,8 @@
 **   test + JMP, arithmetic + MMBIN*: the consumed pc keeps its own
 **   standalone stencil out of line (its pcmap entry), selected as usual.
 **
-** Compilers: GCC (14 or newer) and clang on Linux, MinGW GCC on Windows (check.sh,
-** CC=clang check.sh, port.sh windows).  Tail calls of helpers that take more
+** Compilers: GCC (14 or newer) and clang on Linux, MinGW GCC on Windows, Apple's
+** clang on macOS (check.sh, CC=clang check.sh, port.sh windows, smoke.sh).  Tail calls of helpers that take more
 ** arguments than a stencil: JIT_TAILHELPER(luaJ_h_foo)(L, ci, base, ...),
 ** and in the helper JIT_CONTINUE (ljit_emit.h).
 **

@@ -151,7 +151,7 @@
 #include <stdint.h>
 
 /* symbols of the JIT that no other module may see (a DLL shows none) */
-#if defined(__ELF__)
+#if defined(__ELF__) || defined(__APPLE__)
 #define JIT_HIDDEN	__attribute__((visibility("hidden")))
 #else
 #define JIT_HIDDEN	/* empty */
@@ -242,6 +242,12 @@ LUAI_FUNC void luaJ_mmunwind (lua_State *L);
 #include "lauxlib.h"
 void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
                 __attribute__((weak));  /* NULL without lrpalloc.o */
+#if defined(__APPLE__)	/* (its linker wants one: that of lrpalloc.o goes before this) */
+void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
+  (void)ud; (void)ptr; (void)osize; (void)nsize;
+  return NULL;
+}
+#endif
 /* (a declaration, since others follow it) */
 #define luaJ_ownalloc(f)  \
 	__attribute__((unused)) lua_Alloc own_ =  \

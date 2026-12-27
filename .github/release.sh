@@ -4,12 +4,12 @@
 #     container of Debian forky, which has GCC 16.2 for all of them.  What this machine cannot
 #     run is tested with qemu or wine:
 #     docker run --rm -v "$PWD:/src" -w /src debian:forky .github/release.sh windows-amd64 test
-#   macos-arm64: on such a Mac, with Apple's compiler; the interpreter only
+#   macos-arm64: on such a Mac, with Apple's clang 21 or newer (Xcode 26.6 has it)
 # The programs for Linux are linked against glibc 2.31 (Debian 11): they run with that and newer.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 GLIBC=2.31
-TARGET=${1:-} VERSION=${2:-} CPU= PKG= NOJIT= RUN=()
+TARGET=${1:-} VERSION=${2:-} CPU= PKG= RUN=()
 case "$TARGET" in
   linux-amd64) CPU=x86_64 PKG=x86-64 ;;
   linux-arm64) CPU=aarch64 PKG=aarch64 ;;
@@ -78,11 +78,11 @@ windows-amd64)
   RUN=(wine)
   ;;
 macos-arm64)
-  export MACOSX_DEPLOYMENT_TARGET=11.0
-  CC=cc NOJIT=--no-jit
+  export MACOSX_DEPLOYMENT_TARGET=26.0
+  CC=cc
   $CC --version
   make clean
-  make -j"$(sysctl -n hw.ncpu)" CC=$CC JIT=0
+  make -j"$(sysctl -n hw.ncpu)" CC=$CC
   cp lua "$D/qlua"; cp liblua.a "$D/lib"
   $CC -dynamiclib -install_name @rpath/liblua.dylib -o "$D/lib/liblua.dylib" -Wl,-force_load,liblua.a
   strip -x "$D/qlua" "$D/lib/liblua.dylib"; codesign -f -s - "$D/qlua" "$D/lib/liblua.dylib"
@@ -97,7 +97,7 @@ grep -q 'WITHOUT WARRANTY' "$D/LICENSE"
 
 # ------------------------------------------------------------------ tests
 run() { ${RUN[@]+"${RUN[@]}"} "$@" | tr -d '\r'; }
-testes-jit/smoke.sh $NOJIT "$D/qlua$EXE" ${RUN[@]+"${RUN[@]}"}
+testes-jit/smoke.sh "$D/qlua$EXE" ${RUN[@]+"${RUN[@]}"}
 if [ "${RUN[0]:-}" = "" ] && [ -n "$CPU" ]; then  # (that was with this system's glibc)
   testes-jit/smoke.sh "$D/qlua" "$(echo $L/ld-linux-*.so.*)" --library-path $L
 fi
@@ -138,7 +138,7 @@ $CC -O2 -I"$D/include" "$T/mod.c" "${MODULE[@]}" -o "$T/mod$SO"
 for h in static shared; do
   LUA_JIT_STATS=1 run "$T/$h$EXE" > "$T/log" 2>&1
   grep '^Lua 5.* sum 500000500000$' "$T/log"
-  [ -n "$NOJIT" ] || grep -q '^\[jit\] tier2: compiled loop' "$T/log"
+  grep -q '^\[jit\] tier2: compiled loop' "$T/log"
   echo "PASS library: $h"
 done
 (cd "$T" && LUA_CPATH="./?$SO" run "$OLDPWD/$D/qlua$EXE" -e 'print(require"mod"(21))') | grep -x 42

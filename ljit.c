@@ -312,7 +312,10 @@ static int reachable (JitState *js, const void *p) {
 }
 
 
-#define JIT_HADDR(n)	extern char jit_hsym_##n[] __asm__(#n);
+#define JIT_STR(x)	#x
+#define JIT_SYM(prefix,n)	JIT_STR(prefix) n  /* (macOS: "_name") */
+#define JIT_HADDR(n)  \
+	extern char jit_hsym_##n[] __asm__(JIT_SYM(__USER_LABEL_PREFIX__, #n));
 JIT_HELPER_LIST(JIT_HADDR)
 #define JIT_HENTRY(n)	(void *)jit_hsym_##n,
 static void *const jit_helper_addr[JIT_NHELPERS + 1] = {

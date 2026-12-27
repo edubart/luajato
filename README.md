@@ -39,7 +39,7 @@ Each version has [ready-made archives](https://github.com/edubart/qlua/releases)
 | `linux-arm64` | the same | [experimental](#other-platforms) |
 | `linux-riscv64` | the same; with glibc 2.31, a program that binds its functions at start (`-z now`, `LD_BIND_NOW=1`) runs without the JIT | [experimental](#other-platforms) |
 | `windows-amd64` | keep `lua55.dll` beside `qlua.exe` | [experimental](#other-platforms) |
-| `macos-arm64` | macOS 11 or later; not notarized: `xattr -dr com.apple.quarantine FOLDER` after a download by a browser | **no, the interpreter only** |
+| `macos-arm64` | macOS 26 or later; not notarized: `xattr -dr com.apple.quarantine FOLDER` after a download by a browser | [experimental](#other-platforms) |
 
 `qlua` loads C modules built for Lua 5.5.
 
@@ -79,7 +79,8 @@ We run the whole test suite only on x86-64 Linux, with GCC 16.2 for each change 
 | Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; the whole test suite ran under emulation only (qemu); a short test of each release runs on real hardware for arm64, under qemu for riscv64 |
 | Linux arm64 and riscv64, clang 20 and 23 | experimental JIT; ran under qemu only |
 | Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | experimental JIT; ran under wine only |
-| macOS, 32-bit machines, other compilers | interpreter only |
+| macOS 26 on arm64, Apple's clang 21 or newer | experimental JIT; a short test of each release runs on a Mac |
+| macOS on Intel, 32-bit machines, other compilers | interpreter only |
 
 A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.
 

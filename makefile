@@ -88,7 +88,8 @@ RM= rm -f
 
 # Copy-and-patch JIT (ljit*.c).  With JIT=1 (default) it is built when
 # the toolchain probe below passes (Linux: GCC on x86_64, arm64 or riscv64,
-# clang on the same; Windows: MinGW GCC on x86_64); otherwise, and with
+# clang on the same; Windows: MinGW GCC on x86_64;
+# macOS: Apple's clang 21 or newer on arm64); otherwise, and with
 # 'make JIT=0', the build is the plain interpreter.  A single-file build
 # (onelua.c) with the JIT is not supported.
 JIT= 1
@@ -148,7 +149,8 @@ JIT_SFLAGS_clang_riscv64= $(filter-out -fno-cse% -mno-explicit%,$(JIT_SFLAGS_ris
 # when it optimizes (ljitgen looks at those of the stencils)
 JIT_PROBE_SRC= \#if !defined(__GNUC__) || defined(__INTEL_LLVM_COMPILER) || \
 	!defined($(word 1,$(JIT_PROBE))) || \
-	!(defined(__linux__) || defined(_WIN64)) || \
+	!(defined(__linux__) || defined(_WIN64) || (defined(__aarch64__) && \
+	  defined(__apple_build_version__) && __clang_major__ + 0 >= 21)) || \
 	__SIZEOF_POINTER__ != 8 || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__\n\#error\n\#endif\n \
 	\#if __has_attribute(preserve_none)\n\#define PN preserve_none\n\#else\n \
 	\#define PN no_callee_saved_registers\n\#endif\n \
@@ -171,7 +173,7 @@ LUA_T= lua.exe
 else
 JIT_CC= $(CLANG)
 LUA_T= lua
-ifneq ($(findstring apple,$(MACHINE)),)  # (macOS: the interpreter)
+ifneq ($(findstring apple,$(MACHINE)),)
 MYCFLAGS= $(LOCAL) -std=gnu99 -DLUA_USE_POSIX -DLUA_USE_DLOPEN
 MYLDFLAGS=
 MYLIBS=
@@ -185,7 +187,7 @@ ARCH_CFLAGS= -march=x86-64 -ffp-contract=off
 endif
 
 ifeq ($(JIT),1)
-JIT_ARCH:= $(firstword $(subst -, ,$(MACHINE)))
+JIT_ARCH:= $(patsubst arm64,aarch64,$(firstword $(subst -, ,$(MACHINE))))
 JIT_PROBE= $(JIT_PROBE_$(JIT_ARCH))
 ifeq ($(CLANG)$(JIT_ARCH),x86_64)
 GCC14:= $(filter 14 14.%,$(shell $(CC) -dumpversion))
@@ -210,6 +212,19 @@ ifneq ($(findstring mingw,$(MACHINE)),)
 JIT_CFLAGS+= -D__USE_MINGW_SETJMP_NON_SEH -mno-red-zone
 STENCIL_ELF= $(shell $(CC) -print-prog-name=objcopy) -O elf64-x86-64 \
 	--rename-section .rdata=.rodata $@ && ./lua_boot ljitgen_pe.lua $@
+endif
+ifneq ($(findstring apple,$(MACHINE)),)
+# (_DARWIN_C_SOURCE: MAP_ANON).  The stencils become ELF files, as for Linux: Apple's
+# object files have no relocations for the parts of a 64-bit value.  But they see
+# Apple's headers, and call functions as Apple's compiler does (who extends small
+# arguments, and is 'char' signed?).  So they are compiled after the preprocessor
+# has run, and see macros expanded, where these warnings mean nothing.
+JIT_CFLAGS+= -D_DARWIN_C_SOURCE
+STENCIL_TARGET= -target aarch64-linux-gnu -mabi=darwinpcs -fsigned-char \
+	-Xclang -fno-split-cold-code -Wno-parentheses-equality \
+	-Wno-tautological-compare -Wno-self-assign
+lbaselib.o lcorolib.o lmathlib.o: \
+	override CFLAGS+= -include ljit_macho.h -DALIAS_$(*F)
 endif
 JIT_O:= ljit.o ljit_v.o $(patsubst %.c,%.o,$(wildcard ljit_r_*.c))
 ifneq ($(GCC14),)  # (their tail calls, whatever TESTS or MYCFLAGS say)
@@ -355,8 +370,10 @@ lua_boot: onelua.c
 	$(HOSTCC) -std=gnu99 -O1 $(HOSTFLAGS) -w -o $@ onelua.c -lm
 
 $(JIT_S_O): %.o: %.c makefile
-	$(CC) $(STENCIL_CFLAGS) $(filter -D% -U% -I%,$(CFLAGS)) -MMD -MP \
-	  -c $< -o $@
+	$(if $(STENCIL_TARGET),$(CC) $(STENCIL_CFLAGS) -fno-blocks -Qunused-arguments \
+	  $(filter -D% -U% -I%,$(CFLAGS)) -MMD -MP -MT $@ -E $< -o $*.i)
+	$(CC) $(STENCIL_CFLAGS) $(if $(STENCIL_TARGET),$(STENCIL_TARGET) -c $*.i, \
+	  $(filter -D% -U% -I%,$(CFLAGS)) -MMD -MP -c $<) -o $@
 	$(STENCIL_ELF)
 
 ifneq ($(STENCIL_ELF),)
@@ -383,7 +400,7 @@ stats:
 clean:
 	$(RM) -r stats
 	$(RM) $(ALL_T) lua.exe $(ALL_O) lrpalloc.o lua_boot ljit_stencils.h compiler.stamp \
-	  ljit*.o *.d
+	  ljit*.o *.d ljit_s_*.i
 
 depend:
 	@$(CC) $(CFLAGS) -MM *.c

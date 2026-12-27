@@ -57,6 +57,10 @@ static int jit_os_protect (void *p, size_t n, int prot) {
 #define jit_os_protect(p,n,prot)	(mprotect(p, n, prot) == 0)
 #define JIT_OS_COMMITS	0
 
+#if !defined(MAP_FIXED_NOREPLACE)
+#define MAP_FIXED_NOREPLACE	0
+#endif
+
 static void *jit_os_map (void *at, size_t n) {
   int flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE;
   void *p = mmap(at, n, JIT_OS_RW,
@@ -66,7 +70,9 @@ static void *jit_os_map (void *at, size_t n) {
     munmap(p, n);
     return NULL;
   }
+#if defined(MADV_NOHUGEPAGE)
   (void)madvise(p, n, MADV_NOHUGEPAGE);  /* (2 MB in every process) */
+#endif
   return p;
 }
 

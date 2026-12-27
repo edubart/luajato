@@ -20,7 +20,7 @@ jobs:
           # (cross-compiled, and tested with qemu and wine)
           - { target: linux-riscv64, runner: ubuntu-24.04, container: "debian:forky" }
           - { target: windows-amd64, runner: ubuntu-24.04, container: "debian:forky" }
-          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-arm64, runner: macos-26 }
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     timeout-minutes: 30
@@ -56,5 +56,5 @@ jobs:
           # (it is there when the workflow runs again)
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "QLua $GITHUB_REF_NAME" ${pre:-} \
-              --notes 'Unpack one and run `./qlua program.lua`. Linux needs glibc 2.31 or newer. The program for macOS is the interpreter, without the JIT.'
+              --notes 'Unpack one and run `./qlua program.lua`. Linux needs glibc 2.31 or newer. macOS needs version 26 on Apple silicon; a file downloaded with a browser needs `xattr -dr com.apple.quarantine FOLDER` first, as it is not notarized.'
           gh release upload "$GITHUB_REF_NAME" qlua-* SHA256SUMS --clobber
