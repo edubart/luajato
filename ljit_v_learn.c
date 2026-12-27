@@ -307,8 +307,6 @@ static int vslottype (const VC *V, int e, int s, const void **ex, const TRFact *
   if ((*f = vfactat(V, vslotsite(V, V->eras[e].snap, s))) != NULL) return vtaught(*f, o, ex, opt);
   for (; (r = V->eras[e].old[s]) == 0 && e != 0; e = V->eras[e].up) ;
   if (r == 0 || r == VDEAD || VI(r)->ty == TY_WAYS) {
-    if (s >= R->p->maxstacksize && (o == NULL || ttisnil(o)))
-      o = (V->frame > 0 && VF->scan->p == R->p && s >= VF->off) ? frameval(R, s - VF->off) : NULL;
     *ex = NULL;
     if ((ty = vtypebefore(V, vslotsite(V, V->eras[e].snap, s), s)) != 0) return ty;
     ty = vtypeof(o);
