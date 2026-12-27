@@ -330,7 +330,7 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   if (!vdom(V, VI(in)->block, VI(P->guard)->block)) P->guard = in;  /* (the later one) */
 }
 
-static VR vanyfield (VC *V, VR t, VR i, const TRFact *f);
+static VR vanyfield (VC *V, VR t, VR i);
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v);
 
 /* (that of an example, 'vreal', has the tag of its type, but maybe no object) */
@@ -387,7 +387,7 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
   ty = vtypeof(&o);
   if (f || h == NULL || obj == NULL || ttislngstring(&key) || ty == 0 ||
       (v ? VI(v)->ty != ty || ty > TY_FLT : ty == TY_NIL)) {
-    if (v == 0) return vanyfield(V, t, i, f);
+    if (v == 0) return vanyfield(V, t, i);
     vsetany(V, t, 0, i, 0, v);
     return 0;
   }
@@ -585,7 +585,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
       ty = is - TY_OPT;  /* (it was the nil that failed) */
-    seen = f->types | vt1others(V);
+    seen = vtypesat(V);
     if (ty) seen |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
     vgoesby(V, seen);
     is = vonetype(seen);
@@ -712,10 +712,10 @@ static int vnametypes (VC *V, const void *key, int types) {
 /* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
-static int vfieldtypes (VC *V, VR t, VR key, const TRFact *f, TValue *o, int *has) {
+static int vfieldtypes (VC *V, VR t, VR key, TValue *o, int *has) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
-  int seen = f ? f->types : 0, i;
+  int seen = vtypesat(V), i;
   TValue k;
   setnilvalue(o);
   *has = 0;
@@ -732,7 +732,7 @@ static int vfieldtypes (VC *V, VR t, VR key, const TRFact *f, TValue *o, int *ha
       seen |= 1 << vtypeof(o) | 1 << TY_NIL;
     }
   }
-  return f && f->tag ? seen | 1 << vtagtype((int)f->tag) : seen;
+  return seen;
 }
 
 /* 'r', which may have several types, is probably one like '*o' */
@@ -743,13 +743,14 @@ static VR vanylike (VC *V, VR r, const TValue *o) {
 }
 
 /* field 'key', a string or an object, of tables of more than one layout, or what their
-   metatables lead to.  'f->types': the types that were seen */
-static VR vanyfield (VC *V, VR t, VR key, const TRFact *f) {
+   metatables lead to */
+static VR vanyfield (VC *V, VR t, VR key) {
+  const TRFact *f = VFACT;
   TValue o;
   int seen, ty, has;
   VR r;
   if (!ISTAB(t)) return 1;
-  seen = vfieldtypes(V, t, key, f, &o, &has) | vt1others(V);
+  seen = vfieldtypes(V, t, key, &o, &has);
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0)
     seen = ty;
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&
@@ -771,16 +772,15 @@ static VR vanyfield (VC *V, VR t, VR key, const TRFact *f) {
 /* the same for the field of this instruction, once its layout did not tell */
 static VR vanynamed (VC *V, VR t, const TString *key) {
   V->R->why = NULL;
-  return vanyfield(V, t, vkname(V, key), VFACT);
+  return vanyfield(V, t, vkname(V, key));
 }
 
 /* rawget(t, key) of tables of more than one layout, or where 'key' is no string */
 static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
-  const TRFact *f = VFACT;
   TValue o, k;
-  int seen = f ? f->types : 0, ty;
+  int seen = VFACT ? VFACT->types : 0, ty;  /* (and by tier 1 only if there is no example) */
   VR r;
   setnilvalue(&o);
   if (h && ob) {
@@ -789,7 +789,6 @@ static VR vrawany (VC *V, VR t, VR key) {
     seen |= 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
   else seen |= vtier1saw(VF->scan->p, V->pc);
-  if (f && f->tag) seen |= 1 << vtagtype((int)f->tag);
   if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
   vgoesby(V, seen);
   r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);

@@ -239,10 +239,12 @@ static int vtier1saw (const Proto *p, int pc) {
   return types;
 }
 
-/* those that it saw the current instruction give, but for numbers: one that gave integers
-   and floats most often gives one of them here */
-static int vt1others (const VC *V) {
-  return vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT);
+/* the types that the current instruction gave, as far as checks and tier 1 tell.  (Not that
+   tier 1 saw numbers: what gave integers and floats most often gives one of them here) */
+static int vtypesat (const VC *V) {
+  const TRFact *f = VFACT;
+  return (f ? f->types : 0) |
+         (vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT));
 }
 
 /* the types that slot 's' had in tier 1 at the exit 'sn', if an instruction just before
