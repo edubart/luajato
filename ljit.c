@@ -1058,9 +1058,9 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 }
 
 
-/* Has each turn of the innermost loop around 'pc', or each call of 'p' if there is none, more
-   than LUAJ_MAXBODY instructions to run?  Counted are those that no jump within it passes
-   over, up to the first way out */
+/* Is the innermost loop around 'pc', or 'p' if there is none, longer than LUAJ_MAXBODY, and
+   has each turn or call to run more than a third of that?  Counted are the instructions that
+   no jump within it passes over, up to the first way out */
 static int longbody (const Proto *p, int pc) {
   int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0;
   if (n < LUAJ_MAXBODY) return 0;
@@ -1073,7 +1073,7 @@ static int longbody (const Proto *p, int pc) {
     run += (pc >= far);
     if (t > far) far = t;
   }
-  return run > LUAJ_MAXBODY;
+  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 3;
 }
 
 

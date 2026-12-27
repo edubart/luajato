@@ -1,12 +1,16 @@
 -- threshold: 64
 -- decide: candidates 7,
--- A loop or function that runs more than 8,000 instructions each time (LUAJ_MAXBODY) stays
--- in the interpreter, but not a small loop in it, nor one that passes over most
--- of its body or leaves early.
+-- A loop or function of more than 8,000 instructions (LUAJ_MAXBODY) that runs more than a
+-- third of so many each time stays in the interpreter, but not a small loop in it, nor one
+-- that passes over most of its body or leaves early.
 local body = ("a = (a ~ i) + 1 "):rep(3500)
 
 local loop = load("local n = ... local a = 0 for i = 1, n do " .. body .. " end return a")
 print(loop(100))
+
+local tests = load("local n = ... local a, o = 0, {k = 1} for i = 1, n do " ..
+  ("if (o.k or 2) == i then a = a + 1 end "):rep(1500) .. " end return a")
+print(tests(100))
 
 local func = load("local i = ... local a = 0 " .. body .. " return a")
 local s = 0
