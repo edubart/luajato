@@ -267,6 +267,18 @@ static int vslotsaw (const VC *V, int sn, int s) {
   return 0;
 }
 
+/* slot 's' of the region's function, of which 'at' asks, holds the function or an argument of
+   a call that runs: the type that the version before expected of it.  Or 0 */
+static int vtypebefore (const VC *V, TRSite at, int s) {
+  const TR *R = V->R;
+  const TRVer *v = R->ref->ver;
+  int k;
+  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
+  for (k = 0; k < v->ncheck; k++)
+    if (v->checks[k].slot == s && samesite(v->checks[k].at, at)) return v->checks[k].ty;
+  return 0;
+}
+
 /* the type that is expected of slot 's' at the start of era 'e', and the object: as a
    failed check has taught ('*f'), as before it, or else as seen; 0: none.  TY_OPT: '*opt'
    or nil */
@@ -293,8 +305,10 @@ static int vslottype (const VC *V, int e, int s, const void **ex, TRFact **f, in
   if (r == 0 || r == VDEAD || VI(r)->ty == TY_WAYS) {
     if (s >= R->p->maxstacksize && (o == NULL || ttisnil(o)))
       o = (V->frame > 0 && VF->scan->p == R->p && s >= VF->off) ? frameval(R, s - VF->off) : NULL;
+    *ex = NULL;
+    if ((ty = vtypebefore(V, vslotsite(V, V->eras[e].snap, s), s)) != 0) return ty;
     ty = vtypeof(o);
-    *ex = ty != 0 && (iscollectable(o) || ttislcf(o)) ? val_(o).p : NULL;
+    if (ty != 0 && (iscollectable(o) || ttislcf(o))) *ex = val_(o).p;
   }
   else {
     ty = VI(r)->ty;

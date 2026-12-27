@@ -173,6 +173,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
   R->early = r->fun && (g ? beforeloops(r, g->v->checks[r->failed].at.pc) :
                             r->owner->later == NULL);
+  R->call = g ? g->call : VFLD;  /* (none, in a first version) */
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
   if (p->maxstacksize > 250) R->why = "too large";

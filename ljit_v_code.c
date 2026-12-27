@@ -212,11 +212,14 @@ static int vexitvalues (VC *V, const VSnap *s, int first) {
 static int vdeoptcode (VC *V, const Exit *x, const VSnap *s, const Instruction *u) {
   TR *R = V->R;
   Item *t;
+  const VFrame *F;
   TRGuard *g = (TRGuard *)calloc(1, sizeof(TRGuard));
   if (g == NULL) return fail(R, "out of memory");
   g->r = R->ref; g->v = R->ver; g->next = R->ver->guards; R->ver->guards = g;
   g->pc = u;
   g->fslot = x->pushed ? V->frames[s->frame].off : 0;  /* (where the slots of 'ci' begin) */
+  for (F = &V->frames[s->frame]; F->parent > 0; F = &V->frames[F->parent]) ;
+  g->call = F->parent < 0 ? VFLD : VFUNC(F) - (F->pcall == 1);
   g->slot = V->frames[s->frame].off - g->fslot;  /* (R[0] of the function of 'pc' from there) */
   if (!(t = item(R, JIT_ST_tr_deopt))) return 0;
   t->pc1 = ADDR(g);

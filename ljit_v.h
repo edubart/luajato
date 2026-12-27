@@ -217,6 +217,7 @@ typedef struct TRGuard {
   const Instruction *pc;  /* where tier 1 goes on */
   int fslot, slot;     /* its frame in the region's: where the slots of the running
                           function begin, and R[0] of that of 'pc' from there */
+  int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
 } TRGuard;
@@ -270,6 +271,7 @@ typedef struct TR {
   JitT2Ref *ref; TRVer *ver;
   int head, end;
   const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
+  int call;            /* from this slot on they are those of a call that runs (TRGuard) */
   int early;           /* its function has not come to its loops: what is in the slots was
                           left there by earlier calls, but for the arguments */
   int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
