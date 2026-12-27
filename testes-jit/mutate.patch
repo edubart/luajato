@@ -2500,7 +2500,7 @@
 --- a/ljit_v_loop.c
 +++ b/ljit_v_loop.c
 @@ -112,3 +112,3 @@
-       if (!V->dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
+       if (!V->st.dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
 -          V->st.open != VOPENMEM && p->st.open != VOPENMEM))) continue;
 +          V->st.open != VOPENMEM && p->st.open != VOPENMEM && !luaJ_mutated("t2.val.openways")))) continue;
        p->pc = -1;
@@ -2644,7 +2644,7 @@
      if ((pc = s) < 0) return 0;
 -    if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
 +    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {
-       if (!V->dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
+       if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
 --- a/ljit_v_obj.c
 +++ b/ljit_v_obj.c
 @@ -128,3 +128,3 @@

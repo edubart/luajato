@@ -159,6 +159,8 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
   i->op = (unsigned char)op; i->ty = (unsigned char)ty;
   i->a = (VR)a; i->b = (VR)b; i->c = (VR)c; i->k = k; i->block = (VR)block;
   i->from = V->frame << 24 | V->pc;
+  vmust(V, !V->st.dead || block != V->st.block || op == VO_K || V->mark.nir == 0 || V->R->why,
+        (VR)V->nir, "goes where the way has ended");
   if (op > VO_SLOT && op != VO_PUT) {
     VDECIDED(i->a); VDECIDED(i->b);
     if (vopinfo[op].uses & 4) VDECIDED(i->c);  /* (else it may be a slot or a type) */

@@ -391,7 +391,6 @@ static void vnoway (VC *V) {
   if (GETARG_B(P->code[F->callpc]) == 0)
     p->st.open = (VR)VOPENTO(func + F->nargs);
   p->st.alt = VREAL;
-  V->dead = 1;
 }
 
 /* what is known of the function: nothing; which it is, from a comparison; or that it has to
@@ -526,7 +525,7 @@ static int vselfturn (VC *V, const VCall *C) {
   memcpy(V->st.s, args, (size_t)k * sizeof(VR));
   for (k += (isvararg(p) != 0); k < p->maxstacksize; k++) V->st.s[k] = VDEAD;
   V->st.snap = V->st.open = 0;
-  vgoto(V, F->scan->end + 1, 0); V->dead = 1;
+  vgoto(V, F->scan->end + 1, 0);
   return V->R->why == NULL;
 }
 
@@ -590,7 +589,7 @@ static int vchoose (VC *V, int pc, VR *to) {
   if (V->example[fn] == NULL) {  /* the region leaves there and learns which it is */
     V->st.snap = vsnap(V, pc, &V->st);
     PUREG(VO_IS, TY_CFN, vwhich(V, fn), vconstint(V, 0), 0, vhere(V, V->st.block));
-    vexit(V, pc, EX_T1); V->dead = 1;
+    vexit(V, pc, EX_T1);
     return CALLEE_LAST;
   }
   if (isc) {
@@ -670,7 +669,7 @@ static int vcall (VC *V, int pc) {
   if (V->R->why) return 0;
   if (!C.mm && (VI(C.fn)->ty == TY_FN || VI(C.fn)->ty == TY_CFN)) {
     C.known = vchoose(V, pc, &C.fn);
-    if (V->R->why || V->dead) return V->dead;
+    if (V->R->why || V->st.dead) return V->st.dead;
   }
   if (C.b == 0) C.b = vtakeopen(V, C.a);
   if (C.tail && !isvararg(F->scan->p) && vselfturn(V, &C)) return 1;
@@ -841,7 +840,7 @@ static int vreturn (VC *V, int pc) {
   if (V->R->why) return 0;
   V->frame = F->parent;
   vgoto(V, F->callpc + 1, 0);
-  V->frame = f; V->dead = 1;
+  V->frame = f;
   return V->R->why == NULL;
 }
 

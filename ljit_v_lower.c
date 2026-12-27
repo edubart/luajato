@@ -9,6 +9,7 @@ void vexit (VC *V, int pc, int kind) {
   VBlock *b = vblock(V, V->st.block);
   VR x = vsnap(V, pc, &V->st);
   b->term = VT_EXIT; b->kind = (unsigned char)kind; b->snap = x;
+  V->st.dead = 1;
 }
 
 /* what a test of 'r' gives: 0, 1, or -1: not known */
@@ -37,13 +38,10 @@ static int vahead (const VC *V, int to, int pc) {
 void vgoto (VC *V, int pc, int cold) {
   const VScan *S = VF->scan;
   VHeld h;
-  int s, dead = V->dead, self = VAT(S, pc) != pc;
+  int s, self = VAT(S, pc) != pc;
   if (!self) pc = vthread(V, pc);
   if (pc < S->head || pc > S->end + self) { vexit(V, pc, EX_T1); return; }
-  if (V->frame > 0 && !self && vknown(V, pc) && vreturn(V, pc)) {
-    V->dead = dead;  /* (the caller may go on with another way) */
-    return;
-  }
+  if (V->frame > 0 && !self && vknown(V, pc) && vreturn(V, pc)) return;
   vheld(V, &V->st, VAT(S, pc), &h);
   /* values of loops that it leaves */
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
@@ -102,7 +100,7 @@ void vbranchnil (VC *V, VR r, VWays *w) {
    since then is that of the way before.  Its block; 0: it is never taken */
 int vtakeway (VC *V, const VWays *w, int is) {
   if (w->to[is] == 0) return 0;
-  V->st = w->st; V->st.block = (VR)w->to[is]; V->dead = 0;
+  V->st = w->st; V->st.block = (VR)w->to[is];
   return w->to[is];
 }
 
@@ -297,7 +295,7 @@ int vtier1 (VC *V, int pc) {
     return vtier1(V, n) && vtier1(V, n + 1);
   }
   if (loop || op == OP_FORPREP) return R->why == NULL;
-  if (two || n != pc + 1) { vgoto(V, n, 0); V->dead = 1; }
+  if (two || n != pc + 1) vgoto(V, n, 0);
   return R->why == NULL;
 }
 
@@ -329,8 +327,7 @@ VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
 static int vlast (VC *V, int pc) {
   VBlock *B = vblock(V, V->st.block);
   vputt1(V, pc, 0);
-  B->term = VT_LAST; B->snap = vempty(V, pc);
-  V->dead = 1;
+  B->term = VT_LAST; B->snap = vempty(V, pc); V->st.dead = 1;
   return V->R->why == NULL;
 }
 
@@ -363,7 +360,6 @@ int vtest (VC *V, int pc, VR x, VR y, int cond) {
     if (t == pc + 2) V->blocks[V->blocks[b].pred[0]].likely = (unsigned char)w;
     vgoto(V, vahead(V, t, pc), 0);
   }
-  V->dead = 1;
   return V->R->why == NULL;
 }
 
@@ -516,7 +512,7 @@ static int vcmptab (VC *V, int pc, VR x, VR y) {
 static int vcmpevent (VC *V, int pc, VR x, VR y, int cond) {
   Instruction i = VF->code[pc];
   if (GET_OPCODE(i) < OP_LTI && (VI(x)->ty == TY_NIL || VI(y)->ty == TY_NIL)) {
-    vexit(V, pc, EX_T1); V->dead = 1;
+    vexit(V, pc, EX_T1);
     return 1;
   }
   if (GET_OPCODE(i) >= OP_LTI && GETARG_C(i)) y = vtoflt(V, y);
@@ -694,7 +690,7 @@ static int vlower (VC *V, int pc) {
     case OP_LOADTRUE: r = vkbool(V, 1); break;
     case OP_LFALSESKIP:
       ra[a] = vkbool(V, 0);
-      vgoto(V, pc + 2, 0); V->dead = 1;
+      vgoto(V, pc + 2, 0);
       return R->why == NULL;
     case OP_LOADNIL:
       r = vconstbits(V, TY_NIL, 0);
@@ -842,7 +838,7 @@ static int vnextloop (VC *V, int pc, int *isnew) {
   }
   if (turn) p = vturn(V, pc);
   *isnew = (p < pc);  /* (again from its start) */
-  if (p > VF->scan->end && !V->dead) { vexit(V, p, EX_T1); V->dead = 1; }
+  if (p > VF->scan->end && !V->st.dead) vexit(V, p, EX_T1);
   return p;
 }
 
@@ -856,7 +852,7 @@ static int vwhile (VC *V, int pc, int *isnew) {
     VWays w;
     vbranchnil(V, r, &w);
     if (vtakeway(V, &w, 0)) vgoto(V, pc + 1, 0);
-    if (!vtakeway(V, &w, 1)) { V->dead = 1; return V->R->why ? -1 : pc + 1; }
+    if (!vtakeway(V, &w, 1)) return V->R->why ? -1 : pc + 1;
     if (VI(r)->ty == TY_OPT) V->st.s[VF->off + s] = vsettle(V, r, 1);
   }
   return vloopend(V, pc, luaJ_target(VF->code, pc), isnew);
@@ -963,7 +959,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   vremember(V, &V->loops[VTHISINSTR]);
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
   if ((p = viserror(V, pc) || vnilop(V, pc)) || vneverread(V, pc)) {  /* (the last learns) */
-    vexit(V, pc, p ? EX_T1 : EX_GUARD); V->dead = 1;
+    vexit(V, pc, p ? EX_T1 : EX_GUARD);
     return pc + 1;
   }
   if (V->frame == 0 && vist1(V, pc)) return vast1(V, pc, isnew);
@@ -977,7 +973,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
     case OP_JMP:
       p = vahead(V, luaJ_target(F->code, pc), pc);
       if (p <= pc) return vloopend(V, pc, p, isnew);
-      vgoto(V, p, 0); V->dead = 1;
+      vgoto(V, p, 0);
       return pc + 1;
     case OP_LT: case OP_LE: case OP_EQ: case OP_EQK: case OP_EQI: case OP_LTI:
     case OP_LEI: case OP_GTI: case OP_GEI: case OP_TEST: case OP_TESTSET:
@@ -986,7 +982,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
       return V->frame == p ? pc + 1 : 0;
     case OP_FORPREP:
       if (!vforprep(V, pc)) return vrefuse(V, NULL);
-      if (V->dead) return pc + 1;
+      if (V->st.dead) return pc + 1;
       *isnew = 1;
       return vopen(V, pc + 1, GETARG_A(i), 0) ? pc + 1 : -1;
     case OP_TFORPREP: return vforin(V, pc);
@@ -1092,7 +1088,7 @@ int vbuild (VC *V) {
   for (;;) {
     at = VAT(VF->scan, pc);
     if (pc > VF->scan->end && at == pc) {
-      if (!V->dead) return fail(R, "v:end");
+      if (!V->st.dead) return fail(R, "v:end");
       if (V->frame == 0) break;
       pc = VF->backpc; V->frame = VF->back;  /* (all its returns were seen) */
       pc += (vway(V, pc) == NULL);  /* (else on with the next way to the call) */
@@ -1103,7 +1099,7 @@ int vbuild (VC *V) {
     V->pc = at;
     if (V->frame == 0) R->pc = at;
     if (!varrive(V, pc)) return 0;
-    if (V->dead) { vunreached(V, pc++); continue; }
+    if (V->st.dead) { vunreached(V, pc++); continue; }
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */
     f = V->frame;
     if (at == pc) s = vinstr(V, pc, &isnew);
@@ -1120,8 +1116,8 @@ int vbuild (VC *V) {
     if (s < 0 || R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }
     if ((pc = s) < 0) return 0;
     if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
-      if (!V->dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
-      V->dead = 1; pc--;
+      if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
+      pc--;
     }
   }
   V->mark.nir = V->mark.nblocks = 0;  /* (nothing is undone from here on) */

@@ -414,6 +414,8 @@ typedef struct VState {
   VR alt;              /* the way leads to a CALL: 1 + the function that it has there, of those
                           that 'vchoose' knows; VREAL: that is called, not inlined; else 0 */
   VR era;
+  int dead;            /* this way has ended: what ends a block sets it, and nothing is put there
+                          any more; a state from before that, or of another way, goes on */
 } VState;
 
 /* From one VO_T1 to the next, or two ways that met: only here do values stay in
@@ -612,7 +614,7 @@ typedef struct VC {
 
   /* where 'vbuild' is, and what it knows there */
   int frame, pc;
-  VState st; int dead;
+  VState st;
   VPend *pend;         /* ways to later instructions */
   uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
   VSet written;        /* slots */

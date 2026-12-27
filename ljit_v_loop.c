@@ -69,6 +69,7 @@ VPend *vpend (VC *V, int frame, int pc, int cold) {
   if (V->npend >= VMAXPEND) { vfull(V, "v:ways"); return NULL; }
   V->npend++; V->ways |= VBIT(pc & 63);
   p->frame = frame; p->pc = pc; p->cold = cold; p->st = V->st;
+  V->st.dead = 1;
   return p;
 }
 
@@ -102,18 +103,18 @@ static int vwayon (VC *V, int pc, int other) {
 static int varrive (VC *V, int pc) {
   int i, pass, at = VAT(VF->scan, pc);
   VPend *last = vway(V, pc);
-  if (!V->dead && !vwayon(V, pc, 0)) return 0;
+  if (!V->st.dead && !vwayon(V, pc, 0)) return 0;
   if (last == NULL) return 1;
   if (last->st.alt) last->cold = -1;
   for (pass = -1; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
       VPend *p = &V->pend[i];
       if (p->pc != pc || p->frame != V->frame || p->cold > pass) continue;
-      if (!V->dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
+      if (!V->st.dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
           V->st.open != VOPENMEM && p->st.open != VOPENMEM))) continue;
       p->pc = -1;
-      if (V->dead) {
-        V->st = p->st; V->dead = 0;
+      if (V->st.dead) {
+        V->st = p->st;
         if (!vwayon(V, pc, V->st.block != V->nblocks - 1)) return 0;
       }
       else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, at) &&
@@ -313,7 +314,7 @@ static void vcut (VC *V, int l) {
   vmust(V, !V->full, 0, "is maybe not in the log");
   vundo(V, L->was.nlog);
   V->heads = L->heads;
-  V->size = V->mark = L->was; V->st = L->in; V->dead = 0;
+  V->size = V->mark = L->was; V->st = L->in;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
   VCHECKSUM(vmust(V, L->sum == 0 || L->sum == vlintsum(V), 0, "changed in a part that was cut off"));
 }
@@ -593,7 +594,7 @@ static int vclose (VC *V, int pc) {
   }
   else {
     vblock(V, b)->term = VT_FALL;
-    V->dead = 1;
+    V->st.dead = 1;
   }
   if (L->run) vlistend(V, pc, L->a - VF->off, PURE(VO_LAST, TY_INT, L->index, vconstint(V, -1), 0),
                       &VF->seen[L->head - VF->scan->head]);
@@ -631,7 +632,7 @@ static int vforprep (VC *V, int pc) {
     V->st.s[s] = V->st.s[s + 1] = V->st.s[s + 2] = VDEAD;
     vgoto(V, luaJ_target(VF->code, pc), 1);
   }
-  if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return V->R->why == NULL; }
+  if ((yes = vtakeway(V, &w, 1)) == 0) return V->R->why == NULL;
   vblock(V, yes)->snap = V->st.snap;  /* (again from here) */
   c = vintarith(V, VO_SUB, down ? init : lim, down ? lim : init);
   if (!ISK(by) || KINT(by) != 1) {
@@ -677,7 +678,7 @@ static int vipairs (VC *V, int pc) {
     vlistend(V, end, a, 0, seen);
     vgoto(V, end + 2, 1);
   }
-  if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return R->why == NULL; }
+  if ((yes = vtakeway(V, &w, 1)) == 0) return R->why == NULL;
   vblock(V, yes)->snap = V->st.snap;  /* (again from here) */
   vitems(V, seen, vaddk(V, n, -1), ty);
   ra[a + 3] = vconstint(V, 1);
@@ -783,7 +784,6 @@ static int vturn (VC *V, int pc) {
     }
     if ((no = vtakeway(V, &w, 0)) == 0) {
       if (!mem) seen->peel = PEEL_DONE;
-      V->dead = 1;
       return last + 1;
     }
     V->st.snap = 0;
@@ -1087,7 +1087,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
   if (out >= 0) {
     vforgive(V);
     vcut(V, VTHISINSTR);
-    vexit(V, pc, out); V->dead = 1;
+    vexit(V, pc, out);
     return pc + 1;
   }
   if (luaJ_statson(V->R->L))

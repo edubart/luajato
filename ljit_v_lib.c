@@ -748,7 +748,7 @@ static VR vresults (VC *V, VLibCall *c) {
     if (V->R->why) return 0;
     if (t[1]) t++;
   }
-  if (test) { vmoved(V, c->pc + 1, test); vgoto(V, test, 0); V->dead = 1; }
+  if (test) { vmoved(V, c->pc + 1, test); vgoto(V, test, 0); }
   return 0;
 }
 
@@ -1015,7 +1015,7 @@ static VR vassert (VC *V, VLibCall *c) {
   if (vtruth(V, x) == 0) {
     /* (a way that was not taken: a check that always fails may go before a loop) */
     if (GETARG_B(VF->code[c->pc]) == 0) return (VR)fail(V->R, "v:assert");
-    vexit(V, c->pc, EX_T1); V->dead = 1;
+    vexit(V, c->pc, EX_T1);
     return 1;
   }
   if (VI(x)->ty == TY_BOOL)
