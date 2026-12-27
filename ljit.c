@@ -66,7 +66,8 @@ JIT_FINGERPRINT(JIT_FPCHK)
 #define ARENA_CODE	(js->maxcode)	/* code part */
 #define ARENA_SIZE	((ARENA_CODE + ARENA_CODE / 3 + 0xffffff) & ~(size_t)0xffffff)
 				/* and data part (RW); of 16 MB each, see 'mapnear' */
-#define ARENA_OWN	(ARENA_CODE / 16)	/* pages with one piece of code each */
+#define ARENA_OWN	(2 * ARENA_PAGE + ARENA_CODE / 16)	/* before it: pages with one piece
+				   of code each, but for the first two */
 #define ARENA_MANY	((size_t)12 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
 /* the largest LUAJ_MAXCODE: calls and jumps reach all of twice ARENA_SIZE */
