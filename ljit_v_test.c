@@ -314,14 +314,14 @@ static VAt vplacein (const VC *V, VR r) {
         if (!val) k -= k % (int)sizeof(Node) == (int)offsetof(Node, u.key_tt) && P.in != IN_UPVAL ?
                        (int)(offsetof(Node, u.key_tt) - offsetof(Node, u.key_val)) :
                        (int)offsetof(TValue, tt_);
-        P.at = l_castS2U((lua_Integer)k);
+        P.at = (uint64_t)k;
         return P;
       }
       break;
     }
     default: vmust(V, 0, r, "says something of memory that this check does not know");
   }
-  P.k = l_castS2U((lua_Integer)k); P.at = vsum(V, P.index, 0, 0) + P.k;
+  P.k = (uint64_t)k; P.at = vsum(V, P.index, 0, 0) + P.k;
   return P;
 }
 
