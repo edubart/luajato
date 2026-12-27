@@ -23,6 +23,7 @@ local forms = {
   "return {x = o.x, b = 6, c = nil}",
   "return {b = 6, c = o.n}",
   "return {b = 6, c = o.n, new_CHUNK = v}",
+  "return {x = o.x, b = 6, d = 1, e = 2, f = 3, c = u}",  -- (eight nodes)
 }
 local N <const> = 12
 for nf, form in ipairs(forms) do
