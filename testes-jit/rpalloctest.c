@@ -141,6 +141,10 @@ static void audit (const char *when) {
       void **b;
       if (s->s.cls != c || !s->s.listed || s->s.prev != prev)
         FAIL("%s: bad list of class %u", when, c);
+      if (s->s.size != classsize(c) || s->s.count != (SLOTSIZE -
+          (s == regionof(s)->span ? REGIONHEAD : 0)) / s->s.size)
+        FAIL("%s: %u blocks of %u bytes in a span of class %u", when,
+             (unsigned)s->s.count, (unsigned)s->s.size, c);
       for (b = (void **)s->s.free; b != NULL; b = (void **)*b) {
         if (spanof(b) != s || ((size_t)((char *)b - blocksof(s)) % s->s.size))
           FAIL("%s: bad free block of class %u", when, c);

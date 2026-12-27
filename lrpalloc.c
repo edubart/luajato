@@ -602,14 +602,19 @@ static void enlist (Span *s) {
 }
 
 
+/* Empty spans of blocks above MAXSMALL are in one list, that of the last class: strings that
+   grow pass through all these classes, and the span used last is in the cache */
+#define emptylist(size,c)	((size) > MAXSMALL ? NCLASSES - 1u : (c))
+
 /* a block of class 'c', whose list is empty */
 static void *newofclass (unsigned int c) {
   void *b;
   Span *s = H.partial[c];
   if (s == NULL) {
-    s = H.empty[c];
+    unsigned int e = emptylist(classsize(c), c);
+    s = H.empty[e];
     if (s != NULL) {
-      H.empty[c] = s->s.next;
+      H.empty[e] = s->s.next;
       H.nempty--;
       unkeep(SLOTSIZE);
       b = s->s.free;
@@ -620,8 +625,10 @@ static void *newofclass (unsigned int c) {
       }
     }
     else {
-      s = newslots(1, 0);
-      if (s == NULL) return NULL;
+      if ((s = newslots(1, 0)) == NULL) return NULL;
+      s->s.size = 0;
+    }
+    if (s->s.size != classsize(c)) {  /* new, or it had blocks of another size */
       s->s.free = NULL;
       s->s.cls = (lu_byte)c;
       s->s.size = classsize(c);
@@ -737,14 +744,16 @@ static void *newslow (size_t size) {
 /* 'left' of 's' became 0 */
 static void freeslow (Span *s) {
   if (s->s.size > 0) {
+    unsigned int e;
     if (!s->s.listed) {  /* first free block? */
       enlist(s);
       s->s.left = s->s.count - 1u;  /* (a span has room for two or more) */
       return;
     }
     unlist(s);
-    s->s.next = H.empty[s->s.cls];
-    H.empty[s->s.cls] = s;
+    e = emptylist(s->s.size, s->s.cls);
+    s->s.next = H.empty[e];
+    H.empty[e] = s;
     H.nempty++;
     H.kept += SLOTSIZE;
   }
