@@ -1,6 +1,6 @@
 -- tier 2: a function that was called often, then from C (its probe), then with other types:
 -- tier 1 goes to the new version, too, and not on through the old one, whose check fails
--- decide: deopts 50;
+-- decide: deopts 51;
 local function f (a, n)
   if n == 0 then return a[1] end
   return f(a, n - 1) + a[1]

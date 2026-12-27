@@ -40,23 +40,26 @@ static int samecheck (const TRCheck *a, const TRCheck *b) {
          a->ty == b->ty;
 }
 
-/* a check failed for the CALL '*i': was it of a function that is new there? */
-static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const Instruction *i) {
+/* the check 'c' failed for a CALL: was it of a function that is new there? */
+static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c) {
+  const Instruction *i = c->at.pc;
   const TValue *o;
+  const void *q;
   TRFact *f, *e = v->fact + v->nfact;
   int n = 0;
   if (i != g->pc) return 0;
   o = s2v(L->ci->func.p + 1 + g->slot + GETARG_A(*i));
-  if (!ttisLclosure(o)) return 0;
-  luaJ_keepfn(L, clLvalue(o));
+  if (ttislcf(o) && (c->ty == TY_CFN || c->at.part == AT_OPERAND)) q = val_(o).p;
+  else if (!ttisLclosure(o)) return 0;
+  else { q = clLvalue(o)->p; luaJ_keepfn(L, clLvalue(o)); }
   for (f = v->fact; f < e; f++)
     if (f->callee != NULL && f->at.pc == i) {
-      if (f->callee == clLvalue(o)->p) return f->ncallee++ < 4;  /* (it was collected) */
+      if (f->callee == q) return f->ncallee++ < 4;  /* (it was collected) */
       n++;
     }
   if (n == MAXCALLEE) return 0;
   v->nfact++;
-  f->callee = clLvalue(o)->p; f->at = siteof(i, AT_VALUE);
+  f->callee = q; f->isc = ttislcf(o); f->at = siteof(i, AT_VALUE);
   return 1;
 }
 
@@ -68,8 +71,10 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   TRFact *f;
   if (op == OP_CALL || op == OP_TAILCALL) {
     if (!now) return 0;  /* (which function was that?) */
-    if (newcallee(L, v, g, c->at.pc)) return 1;
+    if (newcallee(L, v, g, c)) return 1;
   }
+  else if (now && c->at.part == AT_OPERAND && (GET_OPCODE(*c->at.pc) == OP_CALL ||
+           GET_OPCODE(*c->at.pc) == OP_TAILCALL)) (void)newcallee(L, v, g, c);
   for (f = v->fact; f < v->fact + v->nfact; f++)
     if (f->callee == NULL && samesite(f->at, c->at)) break;
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }
@@ -139,7 +144,7 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
    guard 'g' is in and what failed there (all of it: that saves versions).  NULL:
    nothing new */
 TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
-  int i, news = 0, n = g ? g->v->nfact + g->v->nfailed : MAXINHERIT;
+  int i, news = 0, n = g ? g->v->nfact + g->v->nfailed + 1 : MAXINHERIT;
   TRVer *v = (TRVer *)calloc(1, sizeof(TRVer) + (size_t)(n + VMAXFNS) * sizeof(TRFact));
   if (v == NULL) return NULL;
   v->maxfact = n + VMAXFNS;
@@ -160,7 +165,7 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
 /* what failed checks have taught there, or NULL */
 static TRFact *vfactat (const VC *V, TRSite at) {
   TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
-  for (; f < e; f++) if (samesite(f->at, at)) return f;
+  for (; f < e; f++) if (f->callee == NULL && samesite(f->at, at)) return f;
   return NULL;
 }
 
@@ -196,11 +201,10 @@ static TRSite vslotsite (const VC *V, int sn, int s) {
   return siteof(F->code + pc, s - F->off);
 }
 
-/* did the check fail again although it was changed (or it is a 'callee')?  Then the
-   instruction runs as in tier 1, or nothing is taken for granted */
+/* did the check fail again although it was changed?  Then the instruction runs as in
+   tier 1, or nothing is taken for granted */
 static int vnolearn (const TRFact *f) {
   int isval = f->at.part == AT_VALUE;
-  if (f->callee) return 1;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
   if (isval && !(f->failed & FAILED_STUCK)) switch (GET_OPCODE(*f->at.pc)) {
     case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and new float keys) */
@@ -342,6 +346,7 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
     case VO_ATIS: case VO_ATTAG: c.slot = (short)V->top; c.expected = FAILED_NUM; break;
     case VO_ITEMN: c.expected = FAILED_NUM; break;
     case VO_TAG: case VO_ALL: c.expected = (unsigned char)ty; break;
+    case VO_IS: if (i->ty == TY_CFN) c.ty = TY_CFN; break;  /* (is it that function?) */
     case VO_LEADS: c.expected = FAILED_NUM; break;  /* (the class changed: as it is now) */
     case VO_GROW: case VO_GETA: case VO_KEY: case VO_NEXT: case VO_MTOF: case VO_RUN:
       c.expected = FAILED_PLACE; break;

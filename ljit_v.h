@@ -175,8 +175,10 @@ typedef struct TRCheck {
 /* what checks at one site have taught */
 typedef struct TRFact {
   TRSite at;
-  const Proto *callee; /* the CALL there was once of this one (a fact of its own
-                          for each; only compared); else NULL */
+  const void *callee;  /* the CALL there was once of a Lua function of this Proto, or, with
+                          'isc', of this C function (a fact of its own for each; only
+                          compared); else NULL */
+  int isc;
   int ncallee;         /* how often that was new */
   int failed;          /* the bits above */
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
@@ -826,6 +828,7 @@ V_FUNC VR vfloatof (VC *V, VR r, VState *q, int pc, VR *tag);
 /* ljit_v_table.c */
 V_FUNC int vistab (VC *V, VR r);
 V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn);
+V_FUNC VR vtyped (VC *V, VR any, int ty);
 V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
 
 

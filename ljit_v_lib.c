@@ -1015,8 +1015,14 @@ static VR vchange (VC *V, VLibCall *c) {
 /* assert: all of its arguments, of which the first one must be true */
 static VR vassert (VC *V, VLibCall *c) {
   VR x = c->arg[0];
-  if (VI(x)->ty == TY_NIL) return (VR)fail(V->R, "v:assert");
-  if (VI(x)->ty == TY_BOOL) PURE(VO_IS, 0, x, vkbool(V, 1), 0);
+  if (vtruth(V, x) == 0 && !luaJ_mutated("t2.call.never")) {
+    /* (a way that was not taken: a check that always fails may go before a loop) */
+    if (GETARG_B(VF->code[c->pc]) == 0) return (VR)fail(V->R, "v:assert");
+    vexit(V, c->pc, EX_T1); V->dead = 1;
+    return 1;
+  }
+  if (VI(x)->ty == TY_BOOL && !luaJ_mutated("t2.call.assert"))
+    PURE(VO_IS, 0, x, vkbool(V, 1), 0);
   return vresult(V, c, c->arg, c->n);
 }
 
@@ -1074,6 +1080,8 @@ static int vlibcall (VC *V, int pc, int n) {
   for (j = 0; j < n; j++) {
     char t = vletter(k, j);
     if (t == '*' || t == 'w') c.arg[j] = RDANY(a + 1 + j);
+    if (t == 'w' && VI(c.arg[j])->ty == TY_OPT && vfact(V, VF->code + pc))  /* (it was nil) */
+      c.arg[j] = vways(V, c.arg[j]);
     if (t != '*' && (t != 'w' || VI(c.arg[j])->ty != TY_WAYS)) c.arg[j] = RD(a + 1 + j);
     VDECIDED(c.arg[j]);
     if (VISOBJ(c.arg[j]) && t != 'w' && t != 'o') c.arg[j] = vreal(V, c.arg[j]);

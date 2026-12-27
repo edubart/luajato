@@ -396,24 +396,29 @@ VR vread (VC *V, VState *q, int s) {
   return VI(r)->op == VO_NONE ? vconstbits(V, TY_NIL, 0) : vseenlive(V, r, s);
 }
 
-/* the same in the state now, but for one of any type: that has the type that it had when a
-   check failed here, or that a test of 'type' asked for */
-VR vnotany (VC *V, int s) {
-  VR r = RDSLOT(s), any = r, sn;
-  const TRFact *f;
-  int ty = V->itemty[r], j;
-  if (VI(r)->ty != TY_WAYS || V->R->why) return r;
-  if ((f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND))) != NULL)
-    ty = (f->failed & FAILED_AGAIN) ? 0 : vexpect(f, vtagtype((int)f->tag));
-  else if (ty == 0) ty = TY_FLT;  /* (it will tell) */
-  if (ty == 0) { V->R->why = "v:any"; return 1; }
-  sn = vsnapnow(V);
-  j = V->nir;
+/* 'any', of any type, is a 'ty' from here on (a check) */
+VR vtyped (VC *V, VR any, int ty) {
+  VR sn = vsnapnow(V), r;
+  int j = V->nir;
   r = vtmp(V, any, 0, ty, sn);
   if (V->R->why) return 1;
   if (ty == V->itemty[any] && ISPTR(ty)) vexis(V, r, V->example[any]);
   for (j = 0; j < V->top; j++) if (V->st.s[j] == any) V->st.s[j] = r;
   return r;
+}
+
+/* the same in the state now, but for one of any type: that has the type that it had when a
+   check failed here, or that a test of 'type' asked for */
+VR vnotany (VC *V, int s) {
+  VR r = RDSLOT(s);
+  const TRFact *f;
+  int ty = V->itemty[r];
+  if (VI(r)->ty != TY_WAYS || V->R->why) return r;
+  if ((f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND))) != NULL)
+    ty = (f->failed & FAILED_AGAIN) ? 0 : vexpect(f, vtagtype((int)f->tag));
+  else if (ty == 0) ty = TY_FLT;  /* (it will tell) */
+  if (ty == 0) { V->R->why = "v:any"; return 1; }
+  return vtyped(V, r, ty);
 }
 
 /* the slots from 'lo' on whose bits are in 'l' have in 'q' what they must have
