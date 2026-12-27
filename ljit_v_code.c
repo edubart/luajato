@@ -274,8 +274,8 @@ static int vexitcode (VC *V, Exit *x) {
   if (!vexitvalues(V, s, first)) return 0;
   if (R->usesci && newitem(R, JIT_ST_tr_ci) < 0) return 0;
   if (x->kind == EX_GUARD && !vdeoptcode(V, x, s, u)) return 0;
-  if (!x->pushed && !vpush(V, s->frame, s->open)) return 0;
-  if (s->open && slotitem(R, JIT_ST_tr_settop, s->open - F->off) < 0) return 0;
+  if (!x->pushed && !vpush(V, s->frame, VOPENEND(s->open))) return 0;
+  if (s->open && slotitem(R, JIT_ST_tr_settop, VOPENEND(s->open) - F->off) < 0) return 0;
   if (F->pcall) {  /* the rest of it, in C and with a handler */
     if (!(t = item(R, JIT_ST_tr_pcrest))) return 0;
     t->pc0 = ADDR(u);
@@ -321,7 +321,7 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   n = VISCMP(op) ? pc + 2 : to >= 0 ? pc + 1 : VISLAST(op) ? pc :
       luaJ_t1target(p, pc, op == OP_TFORPREP ? JIT_HOLE_TARGET : JIT_HOLE_CONT);
   R->pc = pc;
-  if (open && slotitem(R, JIT_ST_tr_settop, open) < 0) return 0;
+  if (open && slotitem(R, JIT_ST_tr_settop, VOPENEND(open)) < 0) return 0;
   if (R->usesci && newitem(R, JIT_ST_tr_ci) < 0) return 0;
   V->frame = VT1FR(k);
   if (!vpush(V, V->frame, 0) || (it = newitem(R, st)) < 0) return 0;

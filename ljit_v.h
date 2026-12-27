@@ -325,6 +325,8 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
 #define VKNOWN(r)	((r) != 0 && !((r) & VLAZY))	/* has the slot a value by now? */
 #define VSWAP(x,y)	do { VR t_ = (x); (x) = (y); (y) = t_; } while (0)
+#define VOPENTO(s)	((s) + 1)	/* open values end before slot s (which can be 0) */
+#define VOPENEND(o)	((o) - 1)
 #define VOPENMEM	0xffff	/* the end of open values is only in L->top */
 
 enum {
@@ -389,8 +391,8 @@ typedef struct VBlock {
 typedef struct VState {
   VR s[VNAMES], v[64]; /* values of names; versions of kinds of memory */
   VR block, snap;      /* snap: an exit that is good from here on, or 0 */
-  VR open;             /* what an open call or '...' left ends before this slot, or 0:
-                          the next instruction takes it */
+  VR open;             /* VOPENTO(s): what an open call or '...' left ends before slot s, and
+                          the next instruction takes it; 0: nothing is open; or VOPENMEM */
   VR era;
 } VState;
 

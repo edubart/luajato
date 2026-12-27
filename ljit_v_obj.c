@@ -24,7 +24,7 @@
 VSet vlivemask (const VC *V, const VState *q, int pc) {
   const VFrame *F = VF;
   const Proto *p = F->scan->p;
-  VSet l = VSBIT(q->open && q->open != VOPENMEM ? q->open - F->off : p->maxstacksize) - 1;
+  VSet l = VSBIT(q->open && q->open != VOPENMEM ? VOPENEND(q->open) - F->off : p->maxstacksize) - 1;
   int s;
   if (pc >= F->scan->head && pc <= F->scan->end) return l & F->scan->live[pc - F->scan->head];
   l &= vlocals(F->scan, pc);
@@ -397,7 +397,7 @@ static int voblist (VC *V, Instruction i, VR o) {
   if (TESTARG_k(i) || !VISOBJ(o)) return fail(V->R, "v:list");
   if (n == 0) {
     const JitTpl *d = OB(o)->tpl;
-    n = V->st.open - (VF->off + a + 1);
+    n = VOPENEND(V->st.open) - (VF->off + a + 1);
     if (V->st.open == VOPENMEM || GETARG_vC(i) != 0 || OB(o)->n > 0 || !isdummy(&d->t) ||
         n > VMAXKEYS ||
         (d = luaJ_tplitems(d, luaJ_mutated("t2.val.openlist") ? 0 : (unsigned)n)) == NULL)

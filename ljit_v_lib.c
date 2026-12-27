@@ -286,18 +286,10 @@ static VR voperation (VC *V, VLibCall *c) {
   return x;
 }
 
-/* the results of the call go to 'n' slots, where all are wanted */
-static int vallopen (VC *V, VLibCall *c, int n) {
-  if (c->to + n == 0 && !luaJ_mutated("t2.val.noneopen"))
-    return fail(V->R, "v:list");  /* ('open' 0: none are open) */
-  V->st.open = (VR)(c->to + n);
-  return vtop(V, c->to + n);
-}
-
 /* the 'n' results of a call */
 static VR vresult (VC *V, VLibCall *c, const VR *r, int n) {
   int want = c->want < 0 ? n : c->want, j;
-  if (V->R->why || (c->want < 0 && !vallopen(V, c, want))) return 0;
+  if (V->R->why || (c->want < 0 && !vopened(V, VF->off, c->to, want))) return 0;
   for (j = 0; j < want; j++)
     V->st.s[c->to + j] = j < n ? r[j] : vconstbits(V, TY_NIL, 0);
   return 0;
@@ -485,7 +477,7 @@ static VR vbytes (VC *V, VLibCall *c) {
   VR u = vbase(V, c->arg[1], &x), v = vbase(V, c->arg[2], &y);
   lua_Unsigned n = l_castS2U(y) - l_castS2U(x) + 1;
   int want = c->want, j;
-  if (want < 0 && n - 1 < 8 && vallopen(V, c, (int)n)) want = (int)n;
+  if (want < 0 && n - 1 < 8 && vopened(V, VF->off, c->to, (int)n)) want = (int)n;
   if (u != v || (u == 0 && (x < 1 || y < 1)) || want < 1 || want > 8 || n < (unsigned)want ||
       n > 100)  /* (too many are an error) */
     return (VR)fail(V->R, "v:arguments");
@@ -727,7 +719,7 @@ static VR vresults (VC *V, VLibCall *c) {
     if (*t == '.' || (nr == 0 && (t[1] != '\0' || c->n < 2 || !vonecap(V, c->arg[1]))))
       return (VR)fail(V->R, "v:arguments");
     want = (int)strlen(t);
-    if (!vallopen(V, c, want)) return 0;
+    if (!vopened(V, VF->off, to, want)) return 0;
   }
   if (want > 8) return (VR)fail(V->R, "v:arguments");
   test = opt && want > 0 ? vtestof(V, c->pc, to) : 0;
@@ -1109,7 +1101,7 @@ static int vlibcall (VC *V, int pc, int n) {
     PURE(VO_FIT, TY_FLT, r, tag, 0);
     r = PURE(VO_NUM, TY_MIX, r, tag, 0);
   }
-  if (c.want < 0) { V->st.s[c.to] = r; V->st.open = (VR)(c.to + 1); }
+  if (c.want < 0) { V->st.s[c.to] = r; V->st.open = (VR)VOPENTO(c.to + 1); }
   for (j = 0; j < c.want && (j == 0 || !luaJ_mutated("t2.val.oneresult")); j++)
     V->st.s[c.to + j] = j == 0 ? r : vconstbits(V, TY_NIL, 0);
   return R->why == NULL;

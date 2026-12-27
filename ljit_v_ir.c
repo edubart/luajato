@@ -427,6 +427,21 @@ VR vsnapnow (VC *V) {
   return V->st.snap;
 }
 
+/* 'n' values from slot 'to' of the state on are open, in a frame from 'off' on.  (The sets of
+   a frame's slots have VSETBITS bits) */
+static int vopened (VC *V, int off, int to, int n) {
+  if (to + n - off >= VSETBITS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
+  V->st.open = (VR)VOPENTO(to + n);
+  return vtop(V, to + n);
+}
+
+/* how many are open from register 'a' on; they are taken */
+static int vtakeopen (VC *V, int a) {
+  int n = VOPENEND(V->st.open) - (VF->off + a);
+  V->st.open = 0;
+  return n;
+}
+
 /* an exit to 'pc' where all is in its slot */
 static VR vempty (VC *V, int pc) {
   VState q;

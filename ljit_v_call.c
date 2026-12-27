@@ -260,14 +260,6 @@ int vtop (VC *V, int to) {
   return 1;
 }
 
-/* 'n' values from slot 'to' on are open, in a frame from 'off' on.  (The sets of a
-   frame's slots have VSETBITS bits) */
-static int vopened (VC *V, int off, int to, int n) {
-  if (to + n - off >= VSETBITS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
-  V->st.open = (VR)(to + n);
-  return vtop(V, to + n);
-}
-
 /* the extra argument 'n' of an inlined function */
 static VR vextra (VC *V, lua_Integer n) {
   const VFrame *F = VF;
@@ -408,7 +400,7 @@ static void vnoway (VC *V) {
   for (k = func; k < V->top && !luaJ_mutated("t2.val.wayargs"); k++)
     p->st.s[k] = k - func < F->nargs ? F->in[k - func] : VDEAD;
   if (GETARG_B(P->code[F->callpc]) == 0 && !luaJ_mutated("t2.val.wayopen"))
-    p->st.open = (VR)(func + F->nargs);
+    p->st.open = (VR)VOPENTO(func + F->nargs);
   P->seen[F->callpc - P->scan->head].alt = VREAL;
   V->dead = 1;
 }
@@ -638,8 +630,7 @@ static int vcall (VC *V, int pc) {
   if (V->R->why) return 0;
   if (!C.mm && VI(C.fn)->ty == TY_FN) C.known = vchoose(V, pc, C.fn);
   if (V->R->why) return 0;
-  if (C.b == 0) C.b = V->st.open - (F->off + C.a);
-  V->st.open = 0;
+  if (C.b == 0) C.b = vtakeopen(V, C.a);
   if (C.tail && !isvararg(F->scan->p) && vselfturn(V, &C)) return 1;
   if (V->R->why) return 0;
   if (!vispcall(V, &C)) {
@@ -792,8 +783,7 @@ static int vreturn (VC *V, int pc) {
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i), n = (op == OP_RETURN0) ? 0 : (op == OP_RETURN1) ? 1 : GETARG_B(i) - 1;
   int k, f = V->frame, func = VFUNC(F), to = F->result, want = F->want;
-  if (n < 0) n = V->st.open - (F->off + a);
-  V->st.open = 0;
+  if (n < 0) n = vtakeopen(V, a);
   if (F->pcall == 1 && want > 0) { V->st.s[to++] = vkbool(V, 1); want--; }
   if (want < 0) {
     want = n;
