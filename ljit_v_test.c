@@ -867,8 +867,8 @@ static void vdumpfacts (const TR *R) {
   int k;
   for (k = 0; k < R->ver->nfact; k++) {
     const TRFact *f = &R->ver->fact[k];
-    fprintf(stderr, "fact: op %d pc %d part %d tag %x failed %x types %x\n", GET_OPCODE(*f->at.pc),
-            (int)(f->at.pc - R->p->code) + 1, f->at.part, f->tag, f->failed, f->types);
+    fprintf(stderr, "fact: op %d pc %d part %d tag %x failed %x level %d types %x\n", GET_OPCODE(*f->at.pc),
+            (int)(f->at.pc - R->p->code) + 1, f->at.part, f->tag, f->failed, f->level, f->types);
   }
 }
 

@@ -86,14 +86,14 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
       if (isnew) return 1;  /* (see 'vanyfield', 'vrawany') */
       bit = FAILED_PLACE;
     }
-    else if ((op == OP_GETTABLE || op == OP_GETI) && isnew && (f->failed & FAILED_AGAIN))
+    else if ((op == OP_GETTABLE || op == OP_GETI) && isnew && f->level > LEVEL_SEEN)
       return 1;  /* (see 'vitem') */
   }
-  if (bit == FAILED_STUCK) { f->failed |= FAILED_STUCK | FAILED_AGAIN; return 1; }
-  if (f->failed & bit) bit = (f->failed & FAILED_AGAIN) ? FAILED_STUCK : FAILED_AGAIN;
-  if (f->failed & bit) return 0;
+  if (bit == FAILED_ALL) { f->level = LEVEL_T1; return 1; }
+  isnew = !(f->failed & bit);
   f->failed |= bit;
-  return 1;
+  if (isnew) return 1;
+  return f->level < LEVEL_T1 && ++f->level;
 }
 
 /* the check that 'g' just met, for 'learn' */
@@ -131,7 +131,7 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
         if (v->nfact == n) return;
         *q = *f; q->types |= f->used; v->nfact++;
       }
-      else q->failed |= f->failed;
+      else { q->failed |= f->failed; if (q->level < f->level) q->level = f->level; }
     }
   }
 }
@@ -211,7 +211,7 @@ static TRSite vslotsite (const VC *V, int sn, int s) {
 static int vnolearn (const TRFact *f) {
   int isval = f->at.part == AT_VALUE;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
-  if (isval && !(f->failed & FAILED_STUCK)) switch (GET_OPCODE(*f->at.pc)) {
+  if (isval && f->level < LEVEL_T1) switch (GET_OPCODE(*f->at.pc)) {
     case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and new float keys) */
     case OP_GETFIELD: case OP_GETTABUP: case OP_SELF:  /* ('vanyfield') */
     case OP_GETTABLE: case OP_GETI:  /* ('vitem' gives a TY_WAYS) */
@@ -222,7 +222,7 @@ static int vnolearn (const TRFact *f) {
       break;
     default: break;
   }
-  if (f->failed & FAILED_AGAIN) return 1;
+  if (f->level > LEVEL_SEEN) return 1;
   return (f->failed & FAILED_NUM) &&
          !(isval && GET_OPCODE(*f->at.pc) == OP_CALL);  /* (table.remove) */
 }

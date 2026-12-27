@@ -348,7 +348,7 @@ static void vrawget (const Table *h, const TValue *k, TValue *o) {
 /* did a value of any type have several types at this instruction? */
 static int vseveral (VC *V) {
   const TRFact *f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND));
-  return f && (f->failed & FAILED_AGAIN);
+  return f && f->level > LEVEL_SEEN;
 }
 
 /* 'r' as a value of any type, in a spare slot */
@@ -475,7 +475,7 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
 static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
   int vt = VI(v)->ty;
   VPlace P;
-  if (VFAILED & (FAILED_PLACE | FAILED_AGAIN)) {
+  if ((VFAILED & FAILED_PLACE) || VLEVEL > LEVEL_SEEN) {
     vsetany(V, t, b, 0, (int)k, v);
     return;
   }
@@ -578,10 +578,10 @@ static VR vmanyitem (VC *V, VR t, VR b, lua_Integer k, int is, int ty, TValue *o
 /* the item b + k of 't', of which '*o' is one, as a 'ty' ('vitemtype') */
 static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
   const TRFact *f = VFACT;
-  int is, seen, failed = f ? f->failed : 0;
+  int is, seen, failed = f ? f->failed : 0, level = f ? f->level : LEVEL_SEEN;
   VPlace P;
   VR sn;
-  if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
+  if ((failed & FAILED_TYPE) || level > LEVEL_SEEN) {  /* 'types': those that were seen */
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
       ty = is - TY_OPT;  /* (it was the nil that failed) */
@@ -589,7 +589,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
     if (ty) seen |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
     vgoesby(V, seen);
     is = vonetype(seen);
-    if ((failed & FAILED_AGAIN) && is < TY_OPT) is = TY_WAYS;
+    if (level > LEVEL_SEEN && is < TY_OPT) is = TY_WAYS;
     if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, o);
     if (is) ty = is;
   }
@@ -848,8 +848,7 @@ static void vallturns (VC *V, VR t, const TString *key, int b) {
    tell (a dead key) */
 static VR vgetfield (VC *V, VR t, const TString *key) {
   if (V->R->why || !ISTAB(t)) return 1;
-  if (vfixed(V, t, key, VFACT,
-             FAILED_PLACE | FAILED_AGAIN | FAILED_OTHER)) {
+  if (vfixed(V, t, key, VFACT, FAILED_PLACE | FAILED_OTHER) && VLEVEL == LEVEL_SEEN) {
     VR r = vnamed(V, t, key, 0, 0);
     if (V->R->why == NULL) return r;
   }
@@ -933,7 +932,7 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
   seen = vnametypes(V, key, seen);  /* (integers at first, and then floats: most often in
                                        the fields of this name everywhere) */
   if (!ISFRESH(t)) {
-    if (v && f && (f->failed & (FAILED_OTHER | FAILED_AGAIN)))
+    if (v && f && ((f->failed & FAILED_OTHER) || f->level > LEVEL_SEEN))
       ty = 0;  /* (it was another each time) */
     else if (P.off < VFIELD / 2)
       ty = (v && VI(v)->ty == TY_MIX && ISNUMTY(ty)) ? TY_MIX :

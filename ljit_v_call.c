@@ -115,19 +115,19 @@ static int vfarfn (VC *V, VR t, const TString *key) {
    layout; and if that failed too, or tier 1 saw several classes, whatever it has there */
 static VR vmethod (VC *V, VR t, const TString *key) {
   const TRFact *f = vfact(V, VF->code + V->pc);
-  int failed = f ? f->failed : 0;
-  int onlyplace = f && f->types == 0 &&
-                  (failed & (FAILED_OTHER | FAILED_PLACE | FAILED_STUCK)) == FAILED_PLACE;
+  int failed = f ? f->failed : 0, level = f ? f->level : LEVEL_SEEN;
+  int onlyplace = f && f->types == 0 && level < LEVEL_T1 &&
+                  (failed & (FAILED_OTHER | FAILED_PLACE)) == FAILED_PLACE;
   VR r;
   if (VI(t)->ty == TY_STR) return vstrself(V, key);
   if (!ISTAB(t)) return 1;
-  if (failed == FAILED_NUM) luaJ_t1forget(VF->scan->p, V->pc);
+  if (failed == FAILED_NUM && level == LEVEL_SEEN) luaJ_t1forget(VF->scan->p, V->pc);
   if (luaJ_t1moved(VF->scan->p, V->pc)) return vanynamed(V, t, key);
-  if (!(failed & (FAILED_AGAIN | FAILED_OTHER)) || onlyplace) {
-    r = vclassfn(V, t, key, failed & (FAILED_AGAIN | FAILED_EARLY));
+  if ((level == LEVEL_SEEN && !(failed & FAILED_OTHER)) || onlyplace) {
+    r = vclassfn(V, t, key, level > LEVEL_SEEN || (failed & FAILED_EARLY));
     if (V->R->why == NULL) return r;
   }
-  if (failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key))) {
+  if (level == LEVEL_SEEN && (failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key)))) {
     V->R->why = NULL;
     r = vnamed(V, t, key, 0, 0);  /* (the class may have been made again) */
     if (V->R->why == NULL && VI(r)->ty == TY_FN) return r;
@@ -623,7 +623,7 @@ static VR vfnkind (VC *V, int pc) {
   VWays w;
   if (VI(fn)->ty != TY_WAYS || V->R->why) return RD(a);
   V->st.snap = vsnap(V, pc, &V->st);  /* (for 'newcallee') */
-  if (f == NULL || (f->failed & FAILED_AGAIN)) return RD(a);
+  if (f == NULL || f->level > LEVEL_SEEN) return RD(a);
   vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, fn, 0, 0), vconstint(V, LUA_VLCF), &w);
   if (!vbothways(V, &w)) return 1;
   vtakeway(V, &w, 0);

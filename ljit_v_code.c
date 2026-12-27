@@ -641,7 +641,7 @@ static int vanycode (VC *V, const VIns *i) {
   t->ra = SLOTS(V->top + (int)i->d);
   if (get && i->c) {  /* (a function gives the field: in the next version tier 1 does it) */
     TRCheck c = vcheckof(V, i);
-    c.expected = FAILED_STUCK;
+    c.expected = FAILED_ALL;
     t->x0 = vfailref(V, i->exit, c);
   }
   else *(get ? &t->x0 : &t->x1) = vexitref(V, i->exit, EX_T1);

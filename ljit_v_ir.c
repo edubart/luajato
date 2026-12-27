@@ -485,7 +485,7 @@ VR vnotany (VC *V, int s) {
   int ty = V->itemty[r];
   if (VI(r)->ty != TY_WAYS || V->R->why) return r;
   if ((f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND))) != NULL)
-    ty = (f->failed & FAILED_AGAIN) ? 0 : vexpect(f, vtagtype((int)f->tag));
+    ty = f->level > LEVEL_SEEN ? 0 : vexpect(f, vtagtype((int)f->tag));
   else if (ty == 0) ty = TY_FLT;  /* (it will tell) */
   if (ty == 0) { V->R->why = "v:any"; return 1; }
   return vtyped(V, r, ty);

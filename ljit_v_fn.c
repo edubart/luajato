@@ -48,7 +48,7 @@ static void vfnreal (VC *V, VR r) {
     if (v->nfact < v->maxfact) {
       TRFact *f = &v->fact[v->nfact++];
       f->at = siteof(FNOF(r)->pc, AT_VALUE);
-      f->failed = FAILED_AGAIN;
+      f->level = LEVEL_ANY;
     }
     else R->nofns = 1;
   }

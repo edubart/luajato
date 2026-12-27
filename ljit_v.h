@@ -153,7 +153,9 @@ static const unsigned char vtags[] = {0, LUA_VNUMINT, LUA_VNUMFLT, ctb(LUA_VTABL
 #define AT_WAY		(-4)	/* no check: a rare way to there */
 typedef struct TRSite { const Instruction *pc; int part; } TRSite;
 
-/* a check: 'failed' of a fact gets the bit of what it expected: */
+/* a check: 'failed' of a fact gets the bit of what it expected, or its 'level' is LEVEL_T1 if
+   that is FAILED_ALL */
+#define FAILED_ALL	0
 #define FAILED_OTHER	1	/* no number; or it has no type */
 #define FAILED_INT	(1 << TY_INT)
 #define FAILED_FLT	(1 << TY_FLT)
@@ -161,9 +163,9 @@ typedef struct TRSite { const Instruction *pc; int part; } TRSite;
 #define FAILED_TYPE	(FAILED_OTHER | FAILED_NUM)
 #define FAILED_PLACE	32	/* a field where it was seen; an item that exists */
 #define FAILED_EARLY	128	/* all items of a loop, before it; a layout */
-/* or, when that was known: */
-#define FAILED_AGAIN	16
-#define FAILED_STUCK	64	/* nothing that was tried helped */
+/* how often such a check taught nothing new.  From LEVEL_ANY on nothing is taken for granted;
+   what can't do without that is as LEVEL_T1: as in tier 1 ('vnolearn') */
+enum { LEVEL_SEEN, LEVEL_ANY, LEVEL_T1 };
 typedef struct TRCheck {
   TRSite at;
   short slot;          /* in the region's frame: what is there then had another type;
@@ -177,6 +179,7 @@ typedef struct TRCheck {
 typedef struct TRFact {
   TRSite at;
   int failed;          /* the bits above */
+  int level;
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
   int used;            /* those that the version went by: for the next one only */
@@ -852,6 +855,7 @@ V_FUNC const TRFact *vfact (const VC *V, const Instruction *pc);
 V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
 #define VFAILED	vfailed(V, VF->code + V->pc)
+#define VLEVEL	(VFACT ? VFACT->level : LEVEL_SEEN)
 V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
 
 
