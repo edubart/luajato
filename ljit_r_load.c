@@ -94,7 +94,7 @@ static inline int shortjoin (StkId ra, unsigned int n, char *b) {
   for (i = 0; i < n; i++) {
     const TValue *o = s2v(ra + i);
     size_t k, j;
-    if (ttisnumber(o))
+    if (cvt2str(o))
       k = luaJ_num2str(o, b + l);
     else if (ttisshrstring(o)) {
       const char *s = getshrstr(tsvalue(o));
@@ -144,11 +144,11 @@ int luaJ_h_join (lua_State *L, StkId ra, unsigned int n, StkId to) {
 static __attribute__((noinline)) int numbers (lua_State *L, StkId ra, unsigned int n) {
   unsigned int i, some = 0;
   for (i = 0; i < n; i++) {
-    if (!(ttisstring(s2v(ra + i)) || ttisnumber(s2v(ra + i)))) return 0;
-    some |= ttisnumber(s2v(ra + i));
+    if (!(ttisstring(s2v(ra + i)) || cvt2str(s2v(ra + i)))) return 0;
+    some |= cvt2str(s2v(ra + i));
   }
   for (i = n; some && i-- > 0; ) {
-    if (ttisnumber(s2v(ra + i))) {
+    if (cvt2str(s2v(ra + i))) {
       char b[LUA_N2SBUFFSZ];
       size_t l = luaJ_num2str(s2v(ra + i), b);
       setsvalue2s(L, ra + i, luaS_newlstr(L, b, l));
