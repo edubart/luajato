@@ -237,6 +237,9 @@ static void ospurge (void *p, size_t size) {
   VirtualAlloc(p, size, MEM_RESET, PAGE_READWRITE);
 }
 
+#define askhuge(p,size)	((void)0)
+#define nohuge(p,size)	((void)0)
+
 #else
 
 #define newmap(at,size)  \
@@ -247,6 +250,14 @@ static void askhuge (void *p, size_t size) {
   if (H.mapped + size >= HUGEPAGESFROM &&
       (size == REGIONSIZE || size >= 2 * REGIONSIZE))
     madvise(p, size, MADV_HUGEPAGE);
+#else
+  (void)p; (void)size;
+#endif
+}
+
+static void nohuge (void *p, size_t size) {
+#if defined(MADV_NOHUGEPAGE)
+  madvise(p, size, MADV_NOHUGEPAGE);
 #else
   (void)p; (void)size;
 #endif
@@ -418,6 +429,8 @@ static void trim (size_t most) {
   for (r = H.regions; r != NULL && H.kept > most; r = r->next) {
     Mask m = r->free & r->dirty;
     r->dirty &= ~m;
+    /* (or Linux makes whole pages of 2 MB again, with the slots given back) */
+    if (m != 0) nohuge(r, REGIONSIZE);
     while (m != 0) {
       unsigned int s = (unsigned int)__builtin_ctzll(m);
       unsigned int n = (unsigned int)__builtin_ctzll(~(m >> s));
@@ -468,6 +481,8 @@ static Region *newmem (size_t size) {
 }
 
 
+#define DIRTY	(~(Mask)0)
+
 /* 'n' free slots in a row, the first one not slot 0 if 'not0' */
 static Span *takeslots (Mask dirty, unsigned int n, int not0) {
   Region *r;
@@ -479,7 +494,10 @@ static Span *takeslots (Mask dirty, unsigned int n, int not0) {
       Mask taken = bits(n) << s;
       unkeep(slotbytes(taken & r->dirty));
       learn(slotbytes(taken & ~r->dirty & ~(Mask)1));
-      r->dirty |= taken & ~(Mask)1;
+      if ((taken & ~r->dirty & ~(Mask)1) != 0) {
+        r->dirty |= taken & ~(Mask)1;
+        if ((r->dirty | 1) == DIRTY) askhuge(r, REGIONSIZE);  /* see 'trim' */
+      }
       r->free &= ~taken;
       if (r->free == 0) unlink_region(r);
       return &r->span[s];
@@ -487,8 +505,6 @@ static Span *takeslots (Mask dirty, unsigned int n, int not0) {
   }
   return NULL;
 }
-
-#define DIRTY	(~(Mask)0)
 
 /*
 ** Slots for a new span or large block: used ones first, since each page of
