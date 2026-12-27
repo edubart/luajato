@@ -615,8 +615,9 @@ static int vclose (VC *V, int pc) {
 /* the start of a counted loop at 'pc': its count, and the way without a turn */
 static int vforprep (VC *V, int pc) {
   Instruction i = VF->code[pc];
-  int a = GETARG_A(i), s = VF->off + a, yes, no;
+  int a = GETARG_A(i), s = VF->off + a, yes;
   VR init = RD(a), lim = RD(a + 1), step = RD(a + 2), by = step, c;
+  VWays w;
   int down;
   if (V->R->why) return 0;
   vnumbers(V, init, lim);
@@ -637,16 +638,12 @@ static int vforprep (VC *V, int pc) {
         : PURE(VO_LIBX, TY_INT, vtoexact(V, lim), 0, down ? VL_CEIL : VL_FLOOR);
   }
   vsnapnow(V);
-  vbranch(V, VC_LE, down ? lim : init, down ? init : lim, &yes, &no);
-  if (no) {
-    VState st = V->st;
-    V->st.block = (VR)no;
+  vbranch(V, VC_LE, down ? lim : init, down ? init : lim, &w);
+  if (vtakeway(V, &w, 0)) {
     V->st.s[s] = V->st.s[s + 1] = V->st.s[s + 2] = VDEAD;
     vgoto(V, luaJ_target(VF->code, pc), 1);
-    V->st = st;
   }
-  if (yes == 0) { V->dead = 1; return V->R->why == NULL; }
-  V->st.block = (VR)yes;
+  if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return V->R->why == NULL; }
   V->blocks[yes].snap = V->st.snap;  /* (again from here) */
   c = vintarith(V, VO_SUB, down ? init : lim, down ? lim : init);
   if (!ISK(by) || KINT(by) != 1) {
@@ -666,11 +663,12 @@ static int vipairs (VC *V, int pc) {
   TR *R = V->R;
   const VFrame *F = VF;
   Instruction i = F->code[pc];
-  int a = GETARG_A(i), end = pc + 2 + GETARG_Bx(F->code[pc + 1]), ty, yes, no;
+  int a = GETARG_A(i), end = pc + 2 + GETARG_Bx(F->code[pc + 1]), ty, yes;
   VR *ra = &V->st.s[F->off];
   VR f = vconstfn(V, RD(a)), t = RD(a + 1), n;
   VSeen *seen = &F->seen[pc + 2 - F->scan->head];
   TValue o;
+  VWays w;
   if (VISOBJ(t)) t = vreal(V, t);
   if (R->why || !ISTAB(t)) return 0;
   if (f != vconstbits(V, TY_CFN, ADDR(luaJ_ipairs)) || GETARG_B(i) != 2 ||
@@ -686,15 +684,12 @@ static int vipairs (VC *V, int pc) {
   ty = vseen(V, t, 1, &o);
   n = vrun(V, t, vconstint(V, 0), ty);
   ra[a + 2] = vconstbits(V, TY_NIL, 0);
-  vbranch(V, VC_LT, vconstint(V, 0), n, &yes, &no);
-  if (no) {
-    VState st = V->st;
-    V->st.block = (VR)no;
+  vbranch(V, VC_LT, vconstint(V, 0), n, &w);
+  if (vtakeway(V, &w, 0)) {
     vlistend(V, end, a, 0, seen);
     vgoto(V, end + 2, 1);
-    V->st = st;
   }
-  V->st.block = (VR)yes;
+  if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return R->why == NULL; }
   V->blocks[yes].snap = V->st.snap;  /* (again from here) */
   seen->count = vaddk(V, n, -1);
   seen->ver = V->st.v[VK_TAGS]; seen->tver = V->st.v[VK_TAG(ty)];
@@ -782,7 +777,7 @@ static int vturn (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
   VR *ra = &V->st.s[F->off];
-  int run = (GET_OPCODE(i) == OP_TFORCALL), a = GETARG_A(i), last = pc + run, yes, no;
+  int run = (GET_OPCODE(i) == OP_TFORCALL), a = GETARG_A(i), last = pc + run, no;
   int head = luaJ_target(F->code, last);
   VSeen *seen = &F->seen[head - F->scan->head];
   const VLoop *L = &V->loops[V->loop];
@@ -790,26 +785,23 @@ static int vturn (VC *V, int pc) {
   if (seen->peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
     VR c = run ? seen->count : RD(a), iv = RD(a + (run ? 3 : 2));
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
-    VState st;
+    VWays w;
     if (R->why) return -1;
     if (VI(c)->ty != TY_INT || VI(iv)->ty != TY_INT || VI(step)->ty != TY_INT) {
       R->why = "v:float loop"; return -1;
     }
-    vbranch(V, VC_EQ, c, vconstint(V, 0), &yes, &no);
-    st = V->st;
-    if (yes) {
-      V->st.block = (VR)yes;
+    vbranch(V, VC_EQ, c, vconstint(V, 0), &w);
+    if (vtakeway(V, &w, 1)) {
       if (run) vlistend(V, pc, a, iv, seen);
       else ra[a] = ra[a + 1] = ra[a + 2] = VDEAD;
       vgoto(V, last + 1, 0);
     }
-    V->st = st;
-    if (no == 0) {
+    if ((no = vtakeway(V, &w, 0)) == 0) {
       if (!mem) seen->peel = PEEL_DONE;
       V->dead = 1;
       return last + 1;
     }
-    V->st.block = (VR)no; V->st.snap = 0;
+    V->st.snap = 0;
     if (run)  /* (the new item is no value yet) */
       V->blocks[no].snap = vsnap(V, pc, &V->st);
     c = vaddk(V, c, -1);
@@ -882,16 +874,14 @@ VR vcopied (VC *V, VR q, int from, const TValue *o) {
    ('keep').  The block of the other way */
 static int vmore (VC *V, VR x, VR y, int a, int call, int first, int keep) {
   VR *ra = &V->st.s[VF->off + a];
-  int yes, no;
-  VState st;
-  vbranch(V, VC_EQ, x, y, &yes, &no);
-  st = V->st;
-  V->st.block = (VR)yes;
+  int no;
+  VWays w;
+  vbranch(V, VC_EQ, x, y, &w);
+  if (!vtakeway(V, &w, 1)) return 0;
   if (!keep) ra[2] = vconstbits(V, TY_NIL, 0);
   ra[3] = ra[4] = vconstbits(V, TY_NIL, 0);
   vgoto(V, call + 2, first);
-  V->st = st;
-  V->st.block = (VR)no;
+  if ((no = vtakeway(V, &w, 0)) == 0) return 0;
   V->blocks[no].snap = V->st.snap;
   return no;
 }

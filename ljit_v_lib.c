@@ -732,16 +732,13 @@ static VR vresults (VC *V, VLibCall *c) {
   r = appendx(V, VO_FAST, test ? TY_BOOL : 0, last[0], last[1], last[2],
               (own ? c->k : vcallrow(V, c)) | n << 8, V->st.block, V->st.snap);
   if (test) {
-    int yes, no;
-    VState st;
-    vbranch(V, VC_EQ, r, vkbool(V, 1), &yes, &no);
-    if (V->R->why) return 0;
-    st = V->st;
-    V->st.block = (VR)no;
+    VWays w;
+    vbranch(V, VC_EQ, r, vkbool(V, 1), &w);
+    if (!vtakeway(V, &w, 0)) return 0;
     for (j = 0; j < want; j++) V->st.s[to + j] = vconstbits(V, TY_NIL, 0);
     vmoved(V, c->pc + 1, test);
     vgoto(V, test, 0);
-    V->st = st; V->st.block = (VR)yes;
+    if (!vtakeway(V, &w, 1)) return 0;
   }
   for (j = 0; j < want; j++) {
     if (nr > 0 && j >= nr)  /* (it gives no more) */
@@ -950,20 +947,19 @@ static VR vnextof (VC *V, VLibCall *c) {
    one nil at the end, which is a way of its own */
 static VR vlistnext (VC *V, VLibCall *c) {
   VR r[2], x;
-  int ty, yes, no;
+  int ty;
   r[0] = vaddk(V, c->arg[1], 1);
   r[1] = x = vitem(V, c->arg[0], r[0], 0);
   if (V->R->why) return 0;
   ty = VI(x)->ty;
   if (ty == TY_NIL) return vresult(V, c, &x, 1);
   if (ty == TY_OPT || ty == TY_WAYS) {
-    vbranchnil(V, x, &yes, &no);
-    if (V->R->why) return 0;
-    V->st.block = (VR)no;
+    VWays w;
+    vbranchnil(V, x, &w);
+    if (!vtakeway(V, &w, 0)) return 0;
     r[1] = vconstbits(V, TY_NIL, 0);
     vresult(V, c, &r[1], 1);
-    if (V->R->why || vpend(V, V->frame, c->pc + 1, 1) == NULL) return 0;
-    V->st.block = (VR)yes;
+    if (V->R->why || vpend(V, V->frame, c->pc + 1, 1) == NULL || !vtakeway(V, &w, 1)) return 0;
     r[1] = ty == TY_OPT ? vsettle(V, x, 1) : x;
   }
   return vresult(V, c, r, 2);

@@ -577,10 +577,9 @@ static VR vsetfn (VC *V, int pc, VR fn) {
 static int vchoose (VC *V, int pc, VR *to) {
   unsigned char *alt = &VF->seen[pc - VF->scan->head].alt;  /* (the next one is alt - 1) */
   void *c[MAXCALLEE];
-  int n, isnew, k, yes, no, isc = VI(*to)->ty == TY_CFN;
+  int n, isnew, k, isc = VI(*to)->ty == TY_CFN;
   const TRFact *f = vfact(V, VF->code + pc);
   VR fn = *to, is = 0;
-  VPend *p;
   if (*alt == VREAL) return fail(V->R, "v:call");
   n = vcallees(V, pc, fn, c, &isnew);
   k = *alt ? *alt - 1 : isnew ? -1 : 0;  /* (-1: that of 'fn' as it is) */
@@ -603,11 +602,10 @@ static int vchoose (VC *V, int pc, VR *to) {
     if (isc) PUREG(VO_IS, TY_CFN, fn, is, 0, vhere(V, V->st.block));
   }
   else {
+    VWays w;
     vbranch(V, VC_EQ, vwhich(V, fn), isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
-            &yes, &no);
-    if ((p = vpend(V, V->frame, pc, 0)) == NULL) return 0;
-    p->st.block = (VR)no;
-    V->st.block = (VR)yes;
+            &w);
+    if (!vtakeway(V, &w, 0) || vpend(V, V->frame, pc, 0) == NULL || !vtakeway(V, &w, 1)) return 0;
     *alt = (unsigned char)(k + 2);
   }
   if (isc) *to = vsetfn(V, pc, is);
@@ -617,19 +615,17 @@ static int vchoose (VC *V, int pc, VR *to) {
 /* The function of the CALL at 'pc'.  If that found a Lua function once, and a C function
    once, each kind has a way */
 static VR vfnkind (VC *V, int pc) {
-  int yes, no, a = GETARG_A(VF->code[pc]);
+  int a = GETARG_A(VF->code[pc]);
   VR fn = RDANY(a);
   const TRFact *f = vfactat(V, siteof(VF->code + pc, AT_OPERAND));
-  VState st;
+  VWays w;
   if (VI(fn)->ty != TY_WAYS || V->R->why) return RD(a);
   V->st.snap = vsnap(V, pc, &V->st);  /* (for 'newcallee') */
   if (f == NULL || (f->failed & FAILED_AGAIN)) return RD(a);
-  vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, fn, 0, 0), vconstint(V, LUA_VLCF), &yes, &no);
-  st = V->st;
-  V->st.block = (VR)no;
+  vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, fn, 0, 0), vconstint(V, LUA_VLCF), &w);
+  if (!vtakeway(V, &w, 0)) return 1;
   vsetfn(V, pc, vtyped(V, fn, TY_FN));
-  if (vpend(V, V->frame, pc, 0) == NULL) return 1;
-  V->st = st; V->st.block = (VR)yes;
+  if (vpend(V, V->frame, pc, 0) == NULL || !vtakeway(V, &w, 1)) return 1;
   return vsetfn(V, pc, vtyped(V, fn, TY_CFN));
 }
 

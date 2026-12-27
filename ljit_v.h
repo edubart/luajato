@@ -452,6 +452,10 @@ typedef struct VSnap { int frame, pc, at, n; int x, open; } VSnap;
 typedef struct VSlot { VR s, v; } VSlot;
 typedef struct VPend { int frame, pc, cold; VState st; } VPend;
 
+/* the ways after a test: what both begin with, and their blocks; to[1]: where it is true.
+   0: that way is never taken.  'vtakeway' leads into one of them */
+typedef struct VWays { VState st; int to[2]; } VWays;
+
 /* what 'vscan' finds out about the pcs head to end of a function: [pc - head] */
 typedef struct VScan {
   const Proto *p; int head, end;
@@ -886,8 +890,9 @@ V_FUNC void vexit (VC *V, int pc, int kind);
 V_FUNC int vtruth (const VC *V, VR r);
 V_FUNC int visnil (const VC *V, VR r);
 V_FUNC void vgoto (VC *V, int pc, int cold);
-V_FUNC void vbranch (VC *V, int cond, VR a, VR b, int *yes, int *no);
-V_FUNC void vbranchnil (VC *V, VR r, int *some, int *none);
+V_FUNC void vbranch (VC *V, int cond, VR a, VR b, VWays *w);
+V_FUNC void vbranchnil (VC *V, VR r, VWays *w);
+V_FUNC int vtakeway (VC *V, const VWays *w, int is);
 V_FUNC VR vmarker (VC *V);
 V_FUNC void vstoreall (VC *V, VState *q, int pc, int all);
 V_FUNC int vnewera (VC *V, int b, int pc, int call, VSet set);

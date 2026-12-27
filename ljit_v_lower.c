@@ -73,30 +73,43 @@ static int vfork (VC *V, int b, int term) {
   return 1;
 }
 
-/* both ways after a comparison; a block that is 0 is never reached */
-void vbranch (VC *V, int cond, VR a, VR b, int *yes, int *no) {
+/* both ways after the comparison of 'a' and 'b' by 'cond' */
+void vbranch (VC *V, int cond, VR a, VR b, VWays *w) {
   int at = V->st.block, res = -1;
   if (cond == VC_EQ && a == b && VI(a)->ty != TY_FLT) res = 1;
   else if (ISK(a) && ISK(b) && VI(a)->ty != TY_FLT) {
     lua_Integer x = KINT(a), y = KINT(b);
     res = cond == VC_LT ? x < y : cond == VC_LE ? x <= y : x == y;
   }
-  *yes = *no = 0;
+  w->to[0] = w->to[1] = 0;
   if (res >= 0) {
-    int to = newblock(V, at);
-    vfall(V, at, to);
-    if (res) *yes = to; else *no = to;
-    return;
+    w->to[res] = newblock(V, at);
+    vfall(V, at, w->to[res]);
   }
-  append(V, VO_CMP, 0, a, b, 0, cond, at);
-  if (!vfork(V, at, VT_CMP)) return;
-  *yes = V->blocks[at].succ[0]; *no = V->blocks[at].succ[1];
+  else {
+    append(V, VO_CMP, 0, a, b, 0, cond, at);
+    if (vfork(V, at, VT_CMP)) {
+      w->to[1] = V->blocks[at].succ[0]; w->to[0] = V->blocks[at].succ[1];
+    }
+  }
+  w->st = V->st;
 }
 
-/* 'r', of any type or an option, is not nil in block '*some', and nil in '*none' */
-void vbranchnil (VC *V, VR r, int *some, int *none) {
-  if (VI(r)->ty == TY_OPT) vbranch(V, VC_EQ, VI(r)->b, vconstint(V, 1), some, none);
-  else vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, r, 0, 0), vconstint(V, LUA_VNIL), none, some);
+/* the same for 'r', which may be nil: is it none? */
+void vbranchnil (VC *V, VR r, VWays *w) {
+  if (VI(r)->ty == TY_OPT) vbranch(V, VC_EQ, VI(r)->b, vconstint(V, 1), w);
+  else {
+    vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, r, 0, 0), vconstint(V, LUA_VNIL), w);
+    { int none = w->to[1]; w->to[1] = w->to[0]; w->to[0] = none; }
+  }
+}
+
+/* on in the way where that is true ('is' 1), or in the other one; what became of the state
+   since then is that of the way before.  Its block; 0: it is never taken */
+int vtakeway (VC *V, const VWays *w, int is) {
+  if (w->to[is] == 0) return 0;
+  V->st = w->st; V->st.block = (VR)w->to[is]; V->dead = 0;
+  return w->to[is];
 }
 
 VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
@@ -326,10 +339,10 @@ static int vlast (VC *V, int pc) {
 int vtest (VC *V, int pc, VR x, VR y, int cond) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
-  int k = GETARG_k(i), to = luaJ_target(F->code, pc), yes, no, w;
+  int k = GETARG_k(i), to = luaJ_target(F->code, pc), w;
   VR v = x, opt = VI(x)->ty == TY_OPT ? x : 0;
   int none = VI(y)->ty == TY_NIL;
-  VState st;
+  VWays W;
   if (opt) { x = VI(opt)->b; y = vconstint(V, !none); }
   else if (VI(x)->ty == TY_WAYS) {  /* by its tag: 'y' is nil or a boolean, or 0: is it true? */
     VR tag = PURE(VO_TMPI, TY_INT, x, 0, 0);
@@ -340,12 +353,10 @@ int vtest (VC *V, int pc, VR x, VR y, int cond) {
     }
   }
   else if (cond == VC_EQ && VI(y)->ty == TY_BOOL && (w = vtruth(V, x)) >= 0) x = vkbool(V, w);
-  vbranch(V, cond, x, y, &yes, &no);
-  st = V->st;
+  vbranch(V, cond, x, y, &W);
   for (w = 0; w < 2; w++) {
-    int b = w ? no : yes, t = (w ? !k : k) ? to : pc + 2;
+    int b = vtakeway(V, &W, !w), t = (w ? !k : k) ? to : pc + 2;
     if (b == 0) continue;
-    V->st = st; V->st.block = (VR)b;
     if (opt) v = vsettle(V, opt, w == none);
     if (GET_OPCODE(i) == OP_TESTSET && w != k)  /* (it may jump to the next one) */
       V->st.s[F->off + GETARG_A(i)] = VI(v)->ty == TY_BOOL ? vkbool(V, !w) : v;
@@ -423,19 +434,15 @@ static int vcmpany (VC *V, int pc, VR x) {
 /* 'x == y', where 'x' may be nil and 'y' is none, or may be nil, too: the way where 'x'
    is nil ends here.  -1: on with '*x', which is none */
 static int vcmpnil (VC *V, int pc, VR *x, VR y) {
-  int yes, no;
-  VState st;
-  vbranch(V, VC_EQ, VI(*x)->b, vconstint(V, 1), &yes, &no);
-  st = V->st;
-  if (no) {
-    V->st.block = (VR)no;
+  VWays w;
+  vbranch(V, VC_EQ, VI(*x)->b, vconstint(V, 1), &w);
+  if (vtakeway(V, &w, 0)) {
     (void)vsettle(V, *x, 0);
     if (!(VI(y)->ty == TY_OPT ? vtest(V, pc, y, vconstbits(V, TY_NIL, 0), VC_EQ) :
                                 vtest(V, pc, vkbool(V, 0), vkbool(V, 1), VC_EQ))) return 0;
-    if (!yes) return 1;
-    V->st = st; V->dead = 0;
   }
-  V->st.block = (VR)yes; V->st.snap = 0;
+  if (!vtakeway(V, &w, 1)) return 1;
+  V->st.snap = 0;
   *x = vsettle(V, *x, 1);
   return -1;
 }
@@ -480,9 +487,8 @@ static void vcmpstr (VC *V, OpCode op, VR *x, VR *y) {
 /* 'x == y' for two tables: maybe by '__eq' */
 static int vcmptab (VC *V, int pc, VR x, VR y) {
   TR *R = V->R;
-  int yes, no;
   VR fn = 0;
-  VState st;
+  VWays w;
   if (vfact(V, VF->code + pc) == NULL) {
     fn = vevent(V, x, TM_EQ);
     if (fn == 0 && R->why == NULL && vnoevent(V, x, TM_EQ)) {
@@ -497,11 +503,10 @@ static int vcmptab (VC *V, int pc, VR x, VR y) {
     PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
     return vtest(V, pc, x, vconstint(V, 1), VC_EQ);
   }
-  vbranch(V, VC_EQ, x, y, &yes, &no);
-  st = V->st;
-  V->st.block = (VR)yes;
-  if (!vtest(V, pc, vkbool(V, 1), vkbool(V, 1), VC_EQ)) return 0;
-  V->st = st; V->st.block = (VR)no; V->st.snap = 0; V->dead = 0;
+  vbranch(V, VC_EQ, x, y, &w);
+  if (vtakeway(V, &w, 1) && !vtest(V, pc, vkbool(V, 1), vkbool(V, 1), VC_EQ)) return 0;
+  if (!vtakeway(V, &w, 0)) return V->R->why == NULL;
+  V->st.snap = 0;
   return vevcall(V, pc, fn, x, y, 0, VF->scan->p->maxstacksize);
 }
 
@@ -855,15 +860,14 @@ static int vnextloop (VC *V, int pc, int *isnew) {
 /* the TFORLOOP at 'pc', after the call of a Lua function: on until that gives nil.  (No way
    whose value is known as nil comes here) */
 static int vwhile (VC *V, int pc, int *isnew) {
-  int s = GETARG_A(VF->code[pc]) + 3, some, none;
+  int s = GETARG_A(VF->code[pc]) + 3;
   VR r = RDOPT(s);
   if (visnil(V, r)) return vrefuse(V, "v:iterator");
   if (VI(r)->ty == TY_OPT || VI(r)->ty == TY_WAYS) {
-    VState st;
-    vbranchnil(V, r, &some, &none);
-    st = V->st;
-    V->st.block = (VR)none; vgoto(V, pc + 1, 0);
-    V->st = st; V->st.block = (VR)some;
+    VWays w;
+    vbranchnil(V, r, &w);
+    if (vtakeway(V, &w, 0)) vgoto(V, pc + 1, 0);
+    if (!vtakeway(V, &w, 1)) { V->dead = 1; return V->R->why == NULL; }
     if (VI(r)->ty == TY_OPT) V->st.s[VF->off + s] = vsettle(V, r, 1);
   }
   return vloopend(V, pc, luaJ_target(VF->code, pc), isnew);
