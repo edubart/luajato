@@ -872,9 +872,14 @@ static void warnfon (void *ud, const char *message, int tocont) {
 }
 
 
+/* 'lua_newstate' takes 'lrp_alloc' itself from nobody (ljit.h) */
+static void *lrp_first (void *ud, void *ptr, size_t osize, size_t nsize) {
+  return lrp_alloc(ud, ptr, osize, nsize);
+}
+
+
 lua_State *lrp_newstate (void) {
-  int own;  /* (its address says that the state may use 'lrp_alloc': ljit.h) */
-  lua_State *L = lua_newstate(lrp_alloc, &own, luaL_makeseed(NULL));
+  lua_State *L = lua_newstate(lrp_first, NULL, luaL_makeseed(NULL));
   if (L != NULL) {
     lua_setallocf(L, lrp_alloc, NULL);
     lua_atpanic(L, &lrp_panic);

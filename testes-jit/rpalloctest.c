@@ -482,10 +482,13 @@ int main (int argc, char **argv) {
     lua_State *L = lrp_newstate(), *L1;
     lua_Alloc f = lua_getallocf(L, &ud);
     if (f != lrp_alloc) FAIL("%s", "lrp_newstate has another allocator");
-    L1 = lua_newstate(f, ud, 0);
-    if (L1 == NULL || lua_getallocf(L1, NULL) == lrp_alloc)
-      FAIL("%s", "a second state has the allocator for one thread");
-    lua_close(L1); lua_close(L);
+    for (i = 0; i < 2; i++) {  /* (it takes no 'ud', so a module may give any) */
+      L1 = lua_newstate(f, i ? (void *)&ud : ud, 0);
+      if (L1 == NULL || lua_getallocf(L1, NULL) == lrp_alloc)
+        FAIL("%s", "a second state has the allocator for one thread");
+      if (L1 != NULL) lua_close(L1);
+    }
+    lua_close(L);
   }
 
   printf("rpalloctest seed %llu: %ld sweep runs, %ld ops, %ld NULLs from"

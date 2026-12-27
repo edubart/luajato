@@ -234,16 +234,16 @@ LUAI_FUNC void luaJ_mmunwind (lua_State *L);
 
 /* a new state makes the names after the reserved words.  One that a C module makes with the
    allocator of the 'lua' program, which is for one thread, may be for another thread (as in
-   Lua Lanes): it gets the C library's.  ('lrp_newstate' has a 'ud') */
+   Lua Lanes): it gets the C library's.  ('lrp_newstate' begins with another function) */
 #if defined(lstate_c)
 #define luaX_init(L)	(luaX_init(L), luaJ_initnames(L))
 #include "lauxlib.h"
 void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
                 __attribute__((weak));  /* NULL without lrpalloc.o */
 /* (a declaration, since others follow it) */
-#define luaJ_ownalloc(f,ud)  \
+#define luaJ_ownalloc(f)  \
 	__attribute__((unused)) lua_Alloc own_ =  \
-	  (f = ((f) == lrp_alloc && (ud) == NULL) ? luaL_alloc : (f))
+	  (f = ((f) == lrp_alloc) ? luaL_alloc : (f))
 #endif
 
 #define luaJ_freeproto(L,p)  { if ((p)->jit) luaJ_freeproto_(L, p); }
