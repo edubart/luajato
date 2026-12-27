@@ -1,7 +1,7 @@
 -- A region that would run instructions of a loop as in tier 1, which the loop's own region
 -- does not, is not kept ('vworse').
 -- threshold: 100
--- decide: compiled 17, rejected 1;
+-- decide: compiled 17, rejected 1; entries 2177; deopts 381;
 
 -- what the field has was made by the function: it is not known which function it is
 local function calls (n)
@@ -19,7 +19,7 @@ for i = 1, 300 do
   if i % 100 == 0 then print(r) end
 end
 
--- the same for a later version: the function goes back to the regions of its loops
+-- the same for a later version: the one before stays
 local function copies (n)
   local src, dst = {}, {}
   for j = 1, 47 do src[j] = 3 * j end

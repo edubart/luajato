@@ -266,7 +266,6 @@ typedef struct TR {
   JitT2Ref *ref; TRVer *ver;
   int head, end;
   const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
-  int worse;           /* it was given up for the regions of its loops */
   int early;           /* its function has not come to its loops: what is in the slots was
                           left there by earlier calls, but for the arguments */
   int usesci;          /* a value is in the register of 'ci' */

@@ -90,7 +90,7 @@ static int vworse (VC *V) {
         const JitT2Ref *r = &tp->r[k];
         if (r != R->ref && !r->fun && r->state == T2S_ON && r->head <= pc && pc <= r->end &&
             r->ver->nt1 == 0 && r->manyturns && !luaJ_mutated("t2.val.worse"))
-          return R->worse = 1, !fail(R, "v:worse");
+          return !fail(R, "v:worse");
       }
     }
   }
@@ -198,10 +198,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
               "%d bytes, %d inlined, version %d\n", what, r->head + 1,
               r->end + 1, line, (int)R->ver->size, R->nfn, r->nver + 1);
   }
-  if (code == NULL) {
-    if (R->worse && r->nver) luaJ_t2_unprobe(r);  /* its loops have regions of their own */
-    freever(G(L)->jit, R->ver);
-  }
+  if (code == NULL) freever(G(L)->jit, R->ver);
   else {
     JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
