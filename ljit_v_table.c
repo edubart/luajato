@@ -316,7 +316,9 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
     VState st = V->st;
     VR from;
     int kf;
-    if (L->run == ty && L->tab == t && inv == 0 && k == 0) {
+    const VFrame *F = &V->frames[L->frame];
+    if (L->run == ty && L->tab == t && inv == 0 && k == 0 &&  /* counted, and as they were */
+        F->seen[L->head - F->scan->head].at.tver == L->in.v[VK_TAG(ty)]) {
       P->guard = vhere(V, L->first); return;
     }
     V->st = L->in;
