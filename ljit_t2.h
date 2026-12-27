@@ -161,6 +161,7 @@ T2_FUNC void luaJ_t2_printstats (const JitT2Stats *t);
 T2_FUNC void luaJ_t2_depsfree (void *deps);
 /* ljit.c, for tier 2 */
 T2_FUNC JitT2Stats *luaJ_t2_stats (struct JitState *js);
+T2_FUNC int luaJ_makeroom (lua_State *L);
 T2_FUNC void luaJ_t2_relink (JitT2Ref *r, const void *to);
 T2_FUNC void luaJ_t2_unprobe (JitT2Ref *r);
 T2_FUNC void **luaJ_t2_depsof (lua_State *L, Proto *p);

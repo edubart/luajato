@@ -30,7 +30,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 - With the collector stopped, a loop that makes such tables until `collectgarbage("count")` has grown runs much longer, since the count hardly grows (over 100 times as many turns in our test).
 - In the generational mode, which the `lua` program uses, a minor collection waits for at least 512 KB of new objects, unless there are finalizers or the parameters were changed. A small program can take up to about 512 KB more memory for that. When that mode goes over to major collections in a heap over 1 MB, the first cycle waits for 2.5 MB of new objects. **(always)**
 - `collectgarbage("count")` is 16 bytes higher for each function in the source. **(build)**
-- It does not count the memory of the JIT: the machine code (up to 64 MB per state, `LUA_JIT_MAXCODE`) and its tables. Example: a program with 20,000 different small functions, each called 70 times, takes 78 MB where stock Lua takes 14.
+- It does not count the memory of the JIT: the machine code (up to 64 MB per state, `LUA_JIT_MAXCODE`) and its tables. When the room for machine code is full, a full collection runs (not while the collector is stopped). Example: a program with 20,000 different small functions, each called 70 times, takes 78 MB where stock Lua takes 14.
 - Each state with compiled code reserves up to 96 MB of **addresses** (not memory). There is room for about 220 such states in a process (110 if the program is not position-independent); further ones run in the interpreter until one is closed.
 
 ## Limits

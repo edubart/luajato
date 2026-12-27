@@ -189,8 +189,11 @@ int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGua
   JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
   int ok;
   if (r->full == t->nfree) return 0;
-  t->full = 0;
-  ok = costof(2, luaJ_tr_compile(L, ci, r, g));
+  do {
+    t->full = 0;
+    ok = costof(2, luaJ_tr_compile(L, ci, r, g));
+  } while (!ok && g == NULL && luaJ_makeroom(L));  /* (at a check that failed, values are
+                       where the collector does not see them: in frames not made yet) */
   r->full = ok ? 0 : t->full;
   return ok;
 }
@@ -212,7 +215,7 @@ static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
 
 /*
 ** The count of a probe ended: compile the region from the live frame, or go there
-** directly from now on.  Never throws, allocates no Lua memory, runs no Lua code.
+** directly from now on.  Never throws, runs no Lua code.
 */
 void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   JitT2Proto *tp = r->owner;

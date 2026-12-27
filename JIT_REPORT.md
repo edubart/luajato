@@ -111,7 +111,7 @@ What a program can notice is in [DIFFERENCES.md](DIFFERENCES.md); every new diff
 
 | what | default | variable | at the limit | why there is one |
 |---|---|---|---|---|
-| machine code of a state | 64 MB | `LUA_JIT_MAXCODE` | regions get no code from 7/8 on, so that new functions still get tier 1; then these run in the interpreter, and are tried again now and then, as collected functions give their code back | calls in the code reach 2 GB (arm64: 128 MB), so at most 512 MB (32) |
+| machine code of a state | 64 MB | `LUA_JIT_MAXCODE` | regions get no code from 7/8 on, so that new functions still get tier 1; a full collection comes then, to free the code of functions that nobody uses any more, but not before another quarter was given out (`luaJ_makeroom`); what still finds no room runs as before, and is tried again when code was freed | calls in the code reach 2 GB (arm64: 128 MB), so at most 512 MB (32) |
 | bytecodes of a region | 2,500 | `LUA_JIT_MAXREGION` | tier 1, and the loops inside get regions of their own | compile time |
 | bytecodes inlined into it | 900 | `LUA_JIT_MAXINLINE` | that call is a call | compile time |
 | its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so 400 to 32,000 |

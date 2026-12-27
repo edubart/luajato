@@ -100,6 +100,7 @@ typedef struct JitState {
   size_t maxcode;
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
+  size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
   void *helpers[JIT_NHELPERS + 1];
   int own;          /* 'luaJ_own' was made */
   JitT2Stats t2;
@@ -1135,6 +1136,7 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
   JitState *js = G(L)->jit;
   if (p->jit != NULL) return 1;
   if (js == NULL || !js->on) { p->jithot = JIT_HOT_NEVER; return 0; }
+  js->t2.full = 0;
   if (js->threshold > 1 && longbody(p, cast_int(pc))) {
     p->jithot = 16381 - 1;  /* (a prime number: or it could be the same place each time) */
     return 0;
@@ -1146,7 +1148,6 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
       return 0;
     }
   }
-  js->t2.full = 0;
   if (!luaJ_counted(L, 1, p, 0, "function") ||
       !costof(1, compile(L, js, p))) {  /* (other code may be freed) */
     p->jithot = js->t2.full ? JIT_HOT_ROOM : JIT_HOT_NEVER;
@@ -1155,6 +1156,27 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
   costadd(1, p->jit->codesize);
   p->jithot = 0;
   return 1;
+}
+
+
+/* What was compiled last found no room.  The collector does not know how much code the
+   functions have that nobody uses any more: a full collection (as in an emergency, so
+   no finalizer runs), if a quarter of the room was given out since the last one.  All
+   values have to be in the slots of L->ci.  0: it makes no sense to try again */
+int luaJ_makeroom (lua_State *L) {
+  JitState *js = G(L)->jit;
+  ptrdiff_t top = savestack(L, L->top.p);
+  if (js == NULL || !js->t2.full || js->given < ARENA_CODE / 4 || G(L)->gcstp) return 0;
+  js->given = 0;
+  if (L->top.p < L->ci->top.p) L->top.p = L->ci->top.p;
+  luaC_fullgc(L, 1);
+  L->top.p = restorestack(L, top);
+  return 1;
+}
+
+static int compilehot (lua_State *L, CallInfo *ci, Proto *p) {
+  ptrdiff_t pc = ci->u.l.savedpc - p->code;
+  return compileproto(L, p, pc) || (luaJ_makeroom(L) && compileproto(L, p, pc));
 }
 
 
@@ -1256,7 +1278,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
   if (L->hookmask != 0)  /* compiled code never runs with hooks on */
     return 0;
-  return (p->jit_entry != NULL || compileproto(L, p, ci->u.l.savedpc - p->code));
+  return (p->jit_entry != NULL || compilehot(L, ci, p));
 }
 
 
@@ -1264,7 +1286,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
    target): compile if needed; can we enter compiled code there now? */
 int luaJ_backedge (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
-  if (p->jit == NULL && !compileproto(L, p, ci->u.l.savedpc - p->code))
+  if (p->jit == NULL && !compilehot(L, ci, p))
     return 0;
   p->jithot = 0;
   return (L->hookmask == 0 && ci->u.l.trap == 0);
@@ -1336,6 +1358,7 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
     heapfree(js, off, room);
     return NULL;
   }
+  js->given += room;
   /* not all at the start of their pages: they would share a few sets of the cache */
   spread = off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1);
   return js->arena + off + spread * CODE_ALIGN;
