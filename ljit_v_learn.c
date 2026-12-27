@@ -70,6 +70,7 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   int bit = c->expected, op = c->at.part == AT_VALUE ? (int)GET_OPCODE(*c->at.pc) : -1;
   int iscall = GET_OPCODE(*c->at.pc) == OP_CALL || GET_OPCODE(*c->at.pc) == OP_TAILCALL;
   TRFact *f;
+  int isnew;
   if (iscall && c->at.part == AT_VALUE) {
     if (!now) return 0;  /* (which function was that?) */
     if (newcallee(L, v, g, c)) return 1;
@@ -79,8 +80,8 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }
   if (c->ty) f->types |= 1 << c->ty;
   if (tag >= 0) f->tag = 0x100u | (uint32_t)tag;
+  isnew = tag >= 0 && vnewtype(f, tag);
   if (c->slot >= 0 && op >= 0) {
-    int isnew = tag >= 0 && vnewtype(f, tag);
     if (op == OP_GETFIELD || op == OP_GETTABUP || op == OP_SELF || bit == FAILED_PLACE) {
       if (isnew) return 1;  /* (see 'vanyfield', 'vrawany') */
       bit = FAILED_PLACE;
@@ -128,7 +129,7 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
       for (q = v->fact; q < v->fact + v->nfact && !samesite(q->at, f->at); q++) ;
       if (q == v->fact + v->nfact) {
         if (v->nfact == n) return;
-        *q = *f; v->nfact++;
+        *q = *f; q->types |= f->used; v->nfact++;
       }
       else q->failed |= f->failed;
     }
@@ -147,6 +148,7 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   if (g == NULL) { inherit(v, r, n); return v; }
   memcpy(v->fact, g->v->fact, (size_t)g->v->nfact * sizeof(TRFact));
   memcpy(v->callee, g->v->callee, (size_t)g->v->ncallee * sizeof(TRCallee));
+  for (i = 0; i < g->v->nfact; i++) v->fact[i].types |= v->fact[i].used;
   v->nfact = g->v->nfact; v->ncallee = g->v->ncallee;
   for (i = 0; i < g->v->nfailed; i++) {
     const TRCheck *c = &g->v->checks[g->v->failed[i].check];
@@ -160,15 +162,21 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
 }
 
 /* what failed checks have taught there, or NULL */
-static TRFact *vfactat (const VC *V, TRSite at) {
-  TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
+static const TRFact *vfactat (const VC *V, TRSite at) {
+  const TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
   for (; f < e; f++) if (samesite(f->at, at)) return f;
   return NULL;
 }
 
 /* the same for what instruction 'pc' does or gives */
-TRFact *vfact (const VC *V, const Instruction *pc) {
+const TRFact *vfact (const VC *V, const Instruction *pc) {
   return vfactat(V, siteof(pc, AT_VALUE));
+}
+
+/* this version takes the value of the current instruction for one of the types 'seen' */
+static void vgoesby (VC *V, int seen) {
+  TRFact *f = (TRFact *)VFACT;
+  if (f) f->used |= seen;
 }
 
 /* and which checks of that failed (FAILED_*) */
@@ -278,12 +286,11 @@ static int vtypebefore (const VC *V, TRSite at, int s) {
 
 /* the type of a slot whose check failed before, as 'g' has it; the slot has 'o' now.  '*ex' and
    '*opt': as in 'vslottype' */
-static int vtaught (TRFact *g, const TValue *o, const void **ex, int *opt) {
+static int vtaught (const TRFact *g, const TValue *o, const void **ex, int *opt) {
   TValue u;  /* (what was there when it failed) */
   int ty;
   if (vnolearn(g)) return 0;
   settt_(&u, cast_byte(g->tag));
-  g->types |= 1 << vtypeof(&u);
   if ((ty = *opt = voptseen(g->types)) != 0) settt_(&u, vtags[ty]);
   *ex = (o && rawtt(o) == rawtt(&u) && iscollectable(o)) ? gcvalue(o) : NULL;
   if (ty) return TY_OPT;
@@ -294,7 +301,7 @@ static int vtaught (TRFact *g, const TValue *o, const void **ex, int *opt) {
 /* the type that is expected of slot 's' at the start of era 'e', and the object: as a
    failed check has taught ('*f'), as before it, or else as seen; 0: none.  TY_OPT: '*opt'
    or nil */
-static int vslottype (const VC *V, int e, int s, const void **ex, TRFact **f, int *opt) {
+static int vslottype (const VC *V, int e, int s, const void **ex, const TRFact **f, int *opt) {
   TR *R = V->R;
   const TValue *o = frameval(R, s);  /* (an inlined function's: what a call of it left there; no
                                         dead objects, see 'traversethread') */

@@ -223,7 +223,7 @@ static int viscfn (const VC *V, VR r, const void *ex, lua_CFunction f) {
 static int visfn (VC *V, int a) {
   VR r = V->st.s[a];
   const void *ex = NULL;
-  TRFact *f;
+  const TRFact *f;
   int ty, opt;
   if (r == VDEAD) return 0;
   ty = r == 0 ? vslottype(V, V->st.era, a, &ex, &f, &opt) : VI(r = RD(a))->ty;

@@ -363,7 +363,7 @@ int vnewspare (VC *V, int n) {
 static VR vslot (VC *V, int e, int s) {
   static const unsigned char ops[] = {VO_SLOT, VO_NUM, VO_OPT, VO_SLOTA};
   int b = V->eras[e].block, j, ty, opt;
-  TRFact *f;
+  const TRFact *f;
   const void *ex;
   VR r, is;
   for (j = 0; j < 4; j++)

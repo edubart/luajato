@@ -172,13 +172,14 @@ typedef struct TRCheck {
   unsigned char ty;    /* of a slot: the type that it did not have, or 0 */
 } TRCheck;
 
-/* what checks at one site have taught */
+/* What checks at one site have taught.  A version is compiled from these and changes none, so
+   that it comes out the same when it is begun again ('R->again'); 'vfnreal' adds some */
 typedef struct TRFact {
   TRSite at;
   int failed;          /* the bits above */
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
-  int inherits;        /* a field: how many tables led to it ('vallturns') */
+  int used;            /* those that the version went by: for the next one only */
 } TRFact;
 
 /* a function that the CALL 'at' has met */
@@ -811,7 +812,7 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 /* ljit_v_learn.c */
 V_FUNC void freever (struct JitState *js, TRVer *v);
 V_FUNC TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g);
-V_FUNC TRFact *vfact (const VC *V, const Instruction *pc);
+V_FUNC const TRFact *vfact (const VC *V, const Instruction *pc);
 V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
 #define VFAILED	vfailed(V, VF->code + V->pc)

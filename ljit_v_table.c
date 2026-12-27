@@ -328,7 +328,7 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   if (!vdom(V, VI(in)->block, VI(P->guard)->block)) P->guard = in;  /* (the later one) */
 }
 
-static VR vanyfield (VC *V, VR t, VR i, TRFact *f);
+static VR vanyfield (VC *V, VR t, VR i, const TRFact *f);
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v);
 
 /* (that of an example, 'vreal', has the tag of its type, but maybe no object) */
@@ -367,7 +367,7 @@ static GCObject *vseenobj (VC *V, VR r) {
 
 /* t[i], where i is a string or an object; 'v': the value to be stored, or 0 */
 static VR vkeyed (VC *V, VR t, VR i, VR v) {
-  TRFact *f = VFACT;
+  const TRFact *f = VFACT;
   Table *h = vtable(V, t);
   int ty = VI(i)->ty;
   GCObject *obj;
@@ -574,16 +574,18 @@ static VR vmanyitem (VC *V, VR t, VR b, lua_Integer k, int is, int ty, TValue *o
 
 /* the item b + k of 't', of which '*o' is one, as a 'ty' ('vitemtype') */
 static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
-  TRFact *f = VFACT;
-  int is, failed = VFAILED;
+  const TRFact *f = VFACT;
+  int is, seen, failed = f ? f->failed : 0;
   VPlace P;
   VR sn;
   if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
       ty = is - TY_OPT;  /* (it was the nil that failed) */
-    if (ty) f->types |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
-    is = vonetype(f->types |= vt1others(V));
+    seen = f->types | vt1others(V);
+    if (ty) seen |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
+    vgoesby(V, seen);
+    is = vonetype(seen);
     if ((failed & FAILED_AGAIN) && is < TY_OPT) is = TY_WAYS;
     if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, o);
     if (is) ty = is;
@@ -740,7 +742,7 @@ static VR vanylike (VC *V, VR r, const TValue *o) {
 
 /* field 'key', a string or an object, of tables of more than one layout, or what their
    metatables lead to.  'f->types': the types that were seen */
-static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
+static VR vanyfield (VC *V, VR t, VR key, const TRFact *f) {
   TValue o;
   int seen, ty, has;
   VR r;
@@ -752,7 +754,7 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
       f && f->tag && novariant(f->tag) != LUA_TNIL)
     ty = TY_MIX;  /* (only an example had a nil: maybe one for another way) */
   else if ((ty = vonetype(seen)) == 0) ty = TY_FLT;  /* (it will tell) */
-  if (f) f->types = seen;
+  vgoesby(V, seen);
   if (seen != 0 && ISK(key) && strisshr((const TString *)V->example[key]) &&
       !(seen >> TY_POS & 1) &&
       ty != TY_NIL && ty != TY_WAYS &&
@@ -774,7 +776,7 @@ static VR vanynamed (VC *V, VR t, const TString *key) {
 static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
-  TRFact *f = VFACT;
+  const TRFact *f = VFACT;
   TValue o, k;
   int seen = f ? f->types : 0, ty;
   VR r;
@@ -787,7 +789,7 @@ static VR vrawany (VC *V, VR t, VR key) {
   else seen |= vtier1saw(VF->scan->p, V->pc);
   if (f && f->tag) seen |= 1 << vtagtype((int)f->tag);
   if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
-  if (f) f->types = seen;
+  vgoesby(V, seen);
   r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
   return vanylike(V, r, &o);
 }
@@ -829,16 +831,15 @@ static int vinherits (const VC *V, const Table *h, const TString *key) {
    makes 't' (VO_NEW).  The table that is there now is a better one; but a new table keeps its
    own: as many like it follow as lead to 'key' from the one that is there */
 static void vallturns (VC *V, VR t, const TString *key, int b) {
-  TRFact *f = VFACT;
   const TValue *o = frameval(V->R, VF->off + b);
-  int isnew = VI(t)->op == VO_NEW, istab = vtypeof(o) == TY_TAB;
-  if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || f == NULL ||
-      !(f->failed & FAILED_EARLY)) return;
-  if (istab && f->inherits <= 0) f->inherits = vinherits(V, hvalue(o), key);
-  if (f->inherits <= 0) return;  /* (a field of its own: no better example is needed) */
-  if (istab && !isnew) vexis(V, t, hvalue(o));
+  int isnew = VI(t)->op == VO_NEW, n;
+  if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
+      vtypeof(o) != TY_TAB) return;
+  if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
+                                                           example is needed) */
+  if (!isnew) vexis(V, t, hvalue(o));
   V->like = (Table *)V->example[t];
-  V->again = f->inherits - vinherits(V, V->like, key);
+  V->again = n - vinherits(V, V->like, key);
 }
 
 /* field 'key' by the layout that was seen, unless that failed twice, or that one does not
