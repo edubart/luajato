@@ -146,6 +146,7 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
   | loops of a region, tables not made | 32, 60 | | tier 1; the table is made | sizes of the compiler's tables; at most 200, 64 |
 
 - Each state reserves 96 MB (4/3 of its code size) of addresses near the executable; where some states have taken that, further ones get 12 MB for code. There is room for about 230 states (115 without PIE); others run in the interpreter until one is closed.
+- A loop of which each turn has to run more than 8,000 bytecodes, or a function of which each call has to, stays in the interpreter (`LUAJ_MAXBODY`): its code, 200 to 400 bytes for each, would not stay in the CPU's caches from one turn to the next. What a jump can pass over or what comes after a first `return` or `break` does not count, so a long loop of which each turn takes one of many branches is compiled; a small loop in a long one gets the function compiled, too. Thousands of small functions that are all called about equally often have the same problem and are compiled: 4,000 of them ran 4 to 6 times slower than without the JIT, 1,000 between level and 2 times.
 - A function with thousands of loops gets tier 2 only for the first ones that get hot (`LUAJ_MAXWORK`).
 - If a process gives up the right to make memory executable after the first compilation (`PR_SET_MDWE`, a seccomp filter on `mprotect`), what is compiled stays in use and nothing more is compiled. Given up earlier, the JIT stays off.
 - The JIT needs 64-bit integers and doubles; `LUA_32BITS` needs `JIT=0`.

@@ -1117,15 +1117,39 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 }
 
 
+/* Has each turn of the innermost loop around 'pc', or each call of 'p' if there is none, more
+   than LUAJ_MAXBODY instructions to run?  Counted are those that no jump within it passes
+   over, up to the first way out */
+static int longbody (const Proto *p, int pc) {
+  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0;
+  if (n < LUAJ_MAXBODY) return 0;
+  while (end < n && ((t = luaJ_target(p->code, end)) < 0 || t > pc)) end++;
+  from = far = end < n ? t : 0;
+  for (pc = from; pc < end; pc++) {
+    OpCode op = GET_OPCODE(p->code[pc]);
+    t = luaJ_target(p->code, pc);
+    if ((op >= OP_TAILCALL && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) break;
+    run += (pc >= far);
+    if (t > far) far = t;
+  }
+  return run > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody");
+}
+
+
 /*
-** Compile 'p' if it is not compiled yet.  Never throws, never runs the
-** GC, never allocates through lua_Alloc.  On failure the prototype is
-** never tried again, unless there was only no room for it or for an arena.
+** Compile 'p', which got hot at 'pc', if it is not compiled yet.  Never throws,
+** never runs the GC, never allocates through lua_Alloc.  On failure the prototype
+** is never tried again, unless there was only no room for it or for an arena, or
+** what got hot is too long: a small loop in it may be next.
 */
-static int compileproto (lua_State *L, Proto *p) {
+static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
   JitState *js = G(L)->jit;
   if (p->jit != NULL) return 1;
   if (js == NULL || !js->on) { p->jithot = JIT_HOT_NEVER; return 0; }
+  if (js->threshold > 1 && longbody(p, cast_int(pc))) {
+    p->jithot = 16381 - 1;  /* (a prime number: or it could be the same place each time) */
+    return 0;
+  }
   if (js->arena == NULL) {
     unsigned n = ++js->nwant;  /* (looking for room 128 times takes long) */
     if (((n & (n - 1)) != 0 && n % 64 != 0) || !costof(1, arenainit(js))) {
@@ -1221,7 +1245,7 @@ const JitT2Proto *luaJ_t2_of (const Proto *p) {
    compiled now if it is not yet (its JIT data must exist so that freeing
    'p' reaches luaJ_t2_depsfree); NULL if it cannot be compiled */
 void **luaJ_t2_depsof (lua_State *L, Proto *p) {
-  if (p->jit == NULL && !compileproto(L, p)) return NULL;
+  if (p->jit == NULL && !compileproto(L, p, 0)) return NULL;
   return &p->jit->t2deps;
 }
 
@@ -1242,7 +1266,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
   if (L->hookmask != 0)  /* compiled code never runs with hooks on */
     return 0;
-  return (p->jit_entry != NULL || compileproto(L, p));
+  return (p->jit_entry != NULL || compileproto(L, p, ci->u.l.savedpc - p->code));
 }
 
 
@@ -1250,7 +1274,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
    target): compile if needed; can we enter compiled code there now? */
 int luaJ_backedge (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
-  if (p->jit == NULL && !compileproto(L, p))
+  if (p->jit == NULL && !compileproto(L, p, ci->u.l.savedpc - p->code))
     return 0;
   p->jithot = 0;
   return (L->hookmask == 0 && ci->u.l.trap == 0);

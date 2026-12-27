@@ -1,0 +1,37 @@
+-- threshold: 64
+-- decide: candidates 7,
+-- A loop or function that runs more than 8,000 instructions each time (LUAJ_MAXBODY) stays
+-- in the interpreter, but not a small loop in it, nor one that passes over most
+-- of its body or leaves early.
+local body = ("a = (a ~ i) + 1 "):rep(3500)
+
+local loop = load("local n = ... local a = 0 for i = 1, n do " .. body .. " end return a")
+print(loop(100))
+
+local func = load("local i = ... local a = 0 " .. body .. " return a")
+local s = 0
+for i = 1, 40 do s = s + func(i) + func(-i) end
+print(s)
+
+local both = load([[local n = ... local a = 0
+  for i = 1, n do
+    ]] .. body .. [[
+    for j = 1, 2000 do a = a + (j & i) end
+  end
+  return a]])
+print(both(20))
+
+local branches = {}
+for i = 1, 1500 do
+  branches[i] = ("if op == %d then a = a + %d; a = a ~ i; a = a & 0xffff"):format(i, i)
+end
+local dispatch = load("local n = ... local a = 0 for i = 1, n do local op = i % 7 + 1 " ..
+                      table.concat(branches, " else") .. " end end return a")
+print(dispatch(200))
+
+local early = load("local i = ... if i & 1 == 0 then return i end local a = 0 " .. body ..
+                   " return a")
+local leaves = load("local n = ... local a = 0 while true do n = n - 1 " ..
+                    "if n < 0 then break end " .. body:gsub("i", "n") .. " end return a")
+for i = 1, 80 do s = s + early(i) end
+print(s, leaves(80))

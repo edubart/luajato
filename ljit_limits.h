@@ -33,6 +33,14 @@
 #endif
 
 
+/* bytecodes that each turn of a loop, or each call of a function, has to run: with more it
+   stays in the interpreter.  Their code (200 to 400 bytes each) would be read from memory
+   again each time, which takes 2 to 9 times as long */
+#if !defined(LUAJ_MAXBODY)
+#define LUAJ_MAXBODY	8000
+#endif
+
+
 /*
 ** The code of a state
 */
