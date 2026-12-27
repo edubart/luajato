@@ -15,7 +15,6 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 - They are noticed late, never early: usually after a few instructions, but in a counted loop (`for i = a, b`) after up to 65,536 turns. This holds for loops whose turns are short: those with inner loops, library calls, or strings that are compared or used as keys look at each turn.
 - The return event of the function that runs then can be missing. If the hook comes while a compiled function is in a loop or in a library function, and that ends before the hook is noticed, it counts as set after the function returned: the first event is the next call or return.
 - In a compiled function without loops and library calls, the return event of such a hook can show older values in variables that the function does not use any more.
-- If a hook is set already and the signal comes in the few instructions in which a compiled function returns, a change that the signal handler makes to the hook can be lost.
 
 ## Debug library
 

@@ -368,11 +368,12 @@ static void doreturn (lua_State *L, CallInfo *ci, StkId ra, int n,
 uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                           int n, int nparams1) {
   OpCode op = GET_OPCODE(ci->u.l.savedpc[-1]);
-  int late = (op < OP_RETURN || op > OP_RETURN1), mask = L->hookmask;
+  int late = (op < OP_RETURN || op > OP_RETURN1);
+  lu_byte allow = L->allowhook;
   UNUSED(base);
-  if (late) L->hookmask = mask & ~LUA_MASKRET;
+  if (late) L->allowhook = 0;  /* (a signal may set the hook again meanwhile) */
   doreturn(L, ci, ra, n, nparams1, 0);
-  if (late) L->hookmask = mask;
+  if (late) L->allowhook = allow;
   if (ci->callstatus & CIST_FRESH)
     return (uintptr_t)ci | (uintptr_t)J_DONE;
   luaJ_mmreturned(L, ci->previous);
