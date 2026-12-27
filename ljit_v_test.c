@@ -213,10 +213,19 @@ typedef struct VAt { int in; VR o, index; uint64_t k, at; int ty; } VAt;
 
 #define VNOW(u)	vdom(V, VI(u)->block, V->st.block)  /* does every way to here lead over 'u'? */
 
+/* a value that was read as one of any type ('vtyped') may have been read before: its first name */
+static VR vfirstname (const VC *V, VR o) {
+  VR u, first = o;
+  if (VI(o)->op == VO_TMP)
+    for (u = V->chain[VO_TMP]; u; u = VI(u)->prev)
+      if (VI(u)->a == VI(o)->a && VI(u)->k == VI(o)->k && VI(u)->ty == VI(o)->ty) first = u;
+  return first;
+}
+
 /* a number that is the same for sums of the same values; where 'x' is, is 'y' */
 static uint64_t vsum (const VC *V, VR r, VR x, uint64_t y) {
   const VIns *i = VI(r);
-  uint64_t h = r * 0x9e3779b97f4a7c15u;
+  uint64_t h = vfirstname(V, r) * 0x9e3779b97f4a7c15u;
   if (r == 0) return 0;
   if (r == x) return y;
   if (ISK(r)) return l_castS2U(KINT(r));
@@ -273,7 +282,7 @@ static VR vsaysnot0 (const VC *V, VR v, int less) {
 static VAt vplacein (const VC *V, VR r) {
   const VIns *i = VI(r), *x = VI(i->a);
   int item = i->k < VFIELD / 2, k = item ? i->k : i->k - VFIELD;
-  VAt P = {IN_ARRAY, i->a, i->b, 0, 0, i->ty};
+  VAt P = {IN_ARRAY, vfirstname(V, i->a), i->b, 0, 0, i->ty};
   switch (i->op) {
     case VO_BOUND: case VO_GROW: P.ty = 0; break;
     case VO_ITEM: k = -1; P.ty = 0; break;
@@ -296,7 +305,7 @@ static VAt vplacein (const VC *V, VR r) {
         else if (y->ty == TY_TAB) {
           P.in = x->k == (int)offsetof(Table, array) ? IN_ARRAY :
                  x->k == (int)offsetof(Table, node) ? IN_NODES : IN_ELSE;
-          if (P.in != IN_ELSE) P.o = x->a;
+          if (P.in != IN_ELSE) P.o = vfirstname(V, x->a);
         }
       }
       if (P.in == IN_ARRAY)
@@ -335,7 +344,7 @@ static int vofall (const VC *V, const VIns *u, uint64_t at, const VAt *P) {
 static int vofrun (const VC *V, VR u, uint64_t at, const VAt *P) {
   int l, j;
   for (l = VLOOP; l; l = V->loops[l].outer)
-    if (V->loops[l].run && V->loops[l].tab == P->o &&
+    if (V->loops[l].run && vfirstname(V, V->loops[l].tab) == P->o &&
         vsum(V, V->loops[l].index, 0, 0) - 1 == P->at) return 1;
   for (j = 0; j < 64 && vsaysnot0(V, u, j); j++)
     if (P->at == at + (uint64_t)j) return 1;
@@ -380,7 +389,7 @@ static VR vinitself (const VC *V, const VAt *P) {
     case IN_UPVAL: case IN_FOUND: return P->o;
     case IN_ENTRY: return VI(P->o)->op == VO_NODE ? P->o : vsaysnot0(V, P->o, 0);
     case IN_NODES: return P->at < sizeof(Node) ? P->o : 0;  /* (each table has one) */
-    default: return x->op == VO_NEXT && x->a == P->o && P->k + 1 == 0 ?
+    default: return x->op == VO_NEXT && vfirstname(V, x->a) == P->o && P->k + 1 == 0 ?
                     vsaysnot0(V, P->index, 0) : 0;
   }
 }
