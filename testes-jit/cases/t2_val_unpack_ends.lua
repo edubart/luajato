@@ -29,3 +29,11 @@ run("byte beyond", "s, i", "r = show(s:sub(i, i + 1):byte(3))", {s, 1}, {s, max}
 run("byte of two", "s, i, j", "r = show(s:sub(i, j):byte(1))", {s, 2, 4}, {s, 4, 2}, {s, -2, -1}, {s, 1, max})
 run("and a store", "s, i, t", "local p = s:sub(i, i + 1); t.p = p; r = p:byte(2)", {s, 1, {}}, {s, 8, {}}, {s, 8, {p = 1}})
 run("later", "s, i, t", "local p = s:sub(i, i + 1); local b = p:byte(2); r = b .. p", {s, 1}, {s, 7}, {s, 8})
+-- '__index' is called for the items that nobody wants, too
+local called = 0
+local holes = setmetatable({1, nil, 3}, {__index = function (_, k) called = called + 1; return k end})
+run("index", "t", "local a = unpack(t, 1, 3); r = r + a", {holes}, {t})
+run("index of all", "t", "local a, b = unpack(t); r = r + b", {holes}, {t})
+print(called)
+run("index fails", "t", "local a = unpack(t, 1, 2); r = a",
+    {t}, {setmetatable({1}, {__index = function () error("called", 0) end})})

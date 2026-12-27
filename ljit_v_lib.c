@@ -899,6 +899,8 @@ static VR vunpack (VC *V, const VLibCall *c) {
       if (!luaJ_mutated("t2.val.unpackmax")) PURE(VO_GE, 0, vconstint(V, 200), v, 0);
     }                                                    /* (more may be an error) */
   }
+  if (want >= 0 && (c->n < 3 || want < n) && !luaJ_mutated("t2.val.unwanted"))
+    vnometa(V, t, TM_INDEX);  /* (it is called for the others, too) */
   for (j = 0; j < n; j++)
     r[j] = want < 0 || j < want ? vitem(V, t, vaddk(V, i, j), 0) : 0;
   return vresult(V, c, r, (int)n);
