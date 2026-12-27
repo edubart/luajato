@@ -28,11 +28,11 @@ Repeated batches or windows in one process share VM state. Use independent proce
 
 | Split | Cases | Who sees it |
 |---|--:|---|
-| `train` | 512 | Everybody. Tune on these. |
-| `holdout` | 125 | Everybody, after a change is finished. 44 of its 55 source files are programs that earlier rounds of work on the JIT had known, so good results there prove little about unknown code. |
-| `evaluation` | 119 | Whoever judges the work, not whoever does it. Only 1 of its 29 files was known before December 2026. `full` prints its mean without names. |
+| `train` | 532 | Everybody. Tune on these. |
+| `holdout` | 106 | Everybody, after a change is finished. 41 of its 52 source files are programs that earlier rounds of work on the JIT had known, so good results there prove little about unknown code. |
+| `evaluation` | 118 | Whoever judges the work, not whoever does it. Only 1 of its 29 files was known before December 2026. `full` prints its mean without names. |
 
-The split is by honor, since all sources lie here. A final judgement also needs programs that are not in the repository.
+A case that has guided a change moves to `train` (20 did in December 2026, one of them from `evaluation`), so means over a split compare only between runs with the same cases. The split is by honor, since all sources lie here. A final judgement also needs programs that are not in the repository.
 
 ## What this suite can show, and what not
 

@@ -1,4 +1,5 @@
 -- holdout
+-- train: paginated_stream short_circuit
 local M = {}
 local fun = require("fun")
 

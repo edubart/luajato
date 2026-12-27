@@ -1,4 +1,4 @@
--- holdout program 419
+-- train program 419
 -- An evening in a restaurant: guests, waiters and cooks are coroutines that sleep,
 -- wait for signals and share limited things; an event bus feeds the statistics.
 

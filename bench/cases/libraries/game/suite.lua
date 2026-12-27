@@ -1,4 +1,5 @@
 -- evaluation
+-- train: middleclass_inheritance
 local M = {}
 local lume = require("lume")
 local class = require("middleclass")

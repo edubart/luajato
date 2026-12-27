@@ -1,4 +1,4 @@
--- holdout program 9
+-- train program 9
 -- Milling machine planner: reads small part programs (G0 G1 G2 G3), cuts arcs in
 -- chords, limits the speed in corners by looking ahead, and estimates time and wear.
 

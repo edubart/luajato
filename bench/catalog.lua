@@ -18,7 +18,7 @@ for path in files:lines() do
     "bad kind in " .. path
   )
   assert((kind == "program" or kind == "awfy") == (size ~= ""), "bad size in " .. path)
-  local profiles = {}
+  local profiles, moved = {}, {}
   local function add(name)
     local id = area .. "/" .. name
     assert(not seen[id], "duplicate case " .. id)
@@ -29,7 +29,7 @@ for path in files:lines() do
       name = name,
       size = size,
       kind = kind,
-      split = split,
+      split = moved[name] and "train" or split,
       modern = (modern > 0),
       bits = bits > 0,
       inputs = profiles[name],
@@ -44,12 +44,21 @@ for path in files:lines() do
           profiles[k] = true
         end
       end
+      local tuned = line:match("^%-%- train: (.+)") -- cases that guided a change
+      if tuned then
+        for k in tuned:gmatch("[%w_]+") do
+          moved[k] = true
+        end
+      end
       local name = line:match("^function M%.([a-z0-9_]+)%(%s*%)")
       if name then
         add(name)
       end
     end
     assert(n < #catalog, "no cases in " .. path)
+    for k in pairs(moved) do
+      assert(seen[area .. "/" .. k], "no case " .. k .. " in " .. path)
+    end
   else
     add(stem)
   end

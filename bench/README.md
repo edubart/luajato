@@ -24,7 +24,7 @@ bench/profile.sh ./lua runtime/iteration    # where the time goes
 | `full A` | all cases on three engines, 3 rounds, HTML report | 2 min |
 
 - A **target** is a category (`stdlib`), an area (`stdlib/strings`) or a case (`stdlib/strings/reverse`). `--grep TEXT` takes all cases whose source contains TEXT.
-- **Splits**: `train` (512 cases) is the default everywhere but in `full`. `--split holdout` (125) shows whether a change carries over. `evaluation` (119) stays unread by whoever optimizes ([why](METHODOLOGY.md#splits)).
+- **Splits**: `train` (532 cases) is the default everywhere but in `full`. `--split holdout` (106) shows whether a change carries over. `evaluation` (118) stays unread by whoever optimizes ([why](METHODOLOGY.md#splits)).
 - Every run keeps its data in `bench/.build/experiments/`, or in `--out NEW_DIR`. `--keep` with `quick` or `compare` saves both builds and a script that repeats the run.
 
 ## What it needs

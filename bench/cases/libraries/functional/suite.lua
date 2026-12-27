@@ -1,4 +1,5 @@
 -- holdout
+-- train: cycle zip chain filter_map partition
 local M = {}
 local f = require("fun")
 function M.filter_map()

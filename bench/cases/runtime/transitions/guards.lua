@@ -1,4 +1,5 @@
 -- holdout
+-- train: callee_mutation late_metamethod monomorphic_to_mixed
 local M = {}
 -- After a stable prefix, change the assumptions made by a hot loop.
 local function sum(a)

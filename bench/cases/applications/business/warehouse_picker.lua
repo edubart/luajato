@@ -1,4 +1,4 @@
--- holdout program 1257
+-- train program 1257
 -- Warehouse day: goods arrive in dated lots, orders reserve stock first-expired
 -- first-out, pickers walk the aisles, and shortages become back-orders.
 

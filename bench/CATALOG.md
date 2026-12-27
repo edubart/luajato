@@ -112,7 +112,7 @@ These 63 original workloads use generated inputs and require no third-party modu
 | Area | Split | What to compare |
 |:--|:--|:--|
 | [Hot inner loops](cases/runtime/hotpaths/loops.lua) | Train | Track how loop performance changes when the enclosing function gets compiled. In particular, compare captured comparators, scans with early restarts and loops with changing step signs. |
-| [Lookup sites](cases/runtime/inlinecache/sites.lua) | Holdout | Vary the number of shapes at a field read, then return to a single shape. Look for repeated guard failures when a parent, operator or inherited binding changes. |
+| [Lookup sites](cases/runtime/inlinecache/sites.lua) | Holdout, 3 train | Vary the number of shapes at a field read, then return to a single shape. Look for repeated guard failures when a parent, operator or inherited binding changes. |
 | [Stack frames](cases/runtime/frames/stack.lua) | Train | Compare open upvalues, recursive suspension, protected callbacks, variable return counts and register pressure. Check for stack growth, spills and interpreter fallbacks. |
 | [Object lifetimes](cases/runtime/lifetimes/graphs.lua) | Evaluation | Follow retained objects across coroutine suspension, cache eviction and closure revocation. Several cases request full collections to check reachability. Their CPU times include that work. |
 | [Aliasing](cases/runtime/aliases/stores.lua) | Train | Look for invalid load elimination around callbacks, shared upvalues, overlapping indices and rare escapes. Check the observed read-after-write values before interpreting speedups. |
@@ -121,7 +121,7 @@ These 63 original workloads use generated inputs and require no third-party modu
 
 ### Additional library workloads
 
-Twenty-seven further original drivers use the bundled versions listed above. They cover [argparse toolchains and completion generation](cases/libraries/argparse/toolchain.lua), [XML filtering, notices, HTML components and PEG logs](cases/libraries/documents/reports.lua), [Penlight shipment, inventory and settings workflows](cases/libraries/penlight/workflows.lua), [JSON interchange, patch semantics, exception recovery, inspect and Serpent](cases/libraries/serialization/interchange.lua), [Lua Fun log and pagination pipelines](cases/libraries/functional/pipelines.lua) and [lume, classic and middleclass game simulation](cases/libraries/game/simulation.lua). All inputs are generated locally. The game workloads belong to evaluation. The functional pipelines belong to the development holdout.
+Twenty-seven further original drivers use the bundled versions listed above. They cover [argparse toolchains and completion generation](cases/libraries/argparse/toolchain.lua), [XML filtering, notices, HTML components and PEG logs](cases/libraries/documents/reports.lua), [Penlight shipment, inventory and settings workflows](cases/libraries/penlight/workflows.lua), [JSON interchange, patch semantics, exception recovery, inspect and Serpent](cases/libraries/serialization/interchange.lua), [Lua Fun log and pagination pipelines](cases/libraries/functional/pipelines.lua) and [lume, classic and middleclass game simulation](cases/libraries/game/simulation.lua). All inputs are generated locally. The game simulations belong to evaluation. The functional pipelines belong to the development holdout, but for two that guided changes.
 
 ## Supplemental application sessions
 
@@ -138,7 +138,7 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 ## Complete index
 
-756 cases across 82 areas. 512 training, 125 development holdout and 119 evaluation cases. The superscript ⁵ marks 100 Lua 5.5 cases. Cases with ᵇ also run on LuaJIT builds supporting bitwise operator syntax. Each link opens the source for that workload.
+756 cases across 82 areas. 532 training, 106 development holdout and 118 evaluation cases. The superscript ⁵ marks 100 Lua 5.5 cases. Cases with ᵇ also run on LuaJIT builds supporting bitwise operator syntax. Each link opens the source for that workload.
 
 ### algorithms
 
@@ -169,13 +169,13 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 **business** (12)
 
-- train — [`claims_rules`](cases/applications/business/claims_rules.lua), [`material_planning`](cases/applications/business/material_planning.lua), [`stock_ledger`](cases/applications/business/stock_ledger.lua)
-- holdout — [`club_ledger`](cases/applications/business/club_ledger.lua), [`discount_rules`](cases/applications/business/discount_rules.lua), [`house_price_trees`](cases/applications/business/house_price_trees.lua), [`loan_book`](cases/applications/business/loan_book.lua), [`lottery_syndicate`](cases/applications/business/lottery_syndicate.lua), [`restaurant_evening`](cases/applications/business/restaurant_evening.lua), [`shop_events`](cases/applications/business/shop_events.lua), [`tram_routes`](cases/applications/business/tram_routes.lua), [`warehouse_picker`](cases/applications/business/warehouse_picker.lua)
+- train — [`claims_rules`](cases/applications/business/claims_rules.lua), [`material_planning`](cases/applications/business/material_planning.lua), [`restaurant_evening`](cases/applications/business/restaurant_evening.lua), [`stock_ledger`](cases/applications/business/stock_ledger.lua), [`warehouse_picker`](cases/applications/business/warehouse_picker.lua)
+- holdout — [`club_ledger`](cases/applications/business/club_ledger.lua), [`discount_rules`](cases/applications/business/discount_rules.lua), [`house_price_trees`](cases/applications/business/house_price_trees.lua), [`loan_book`](cases/applications/business/loan_book.lua), [`lottery_syndicate`](cases/applications/business/lottery_syndicate.lua), [`shop_events`](cases/applications/business/shop_events.lua), [`tram_routes`](cases/applications/business/tram_routes.lua)
 
 **engineering** (22)
 
-- train — [`gaussian_mixture`](cases/applications/engineering/gaussian_mixture.lua), [`logic_simulator`](cases/applications/engineering/logic_simulator.lua), [`radio_protocol`](cases/applications/engineering/radio_protocol.lua), [`truss_design`](cases/applications/engineering/truss_design.lua), [`watershed`](cases/applications/engineering/watershed.lua)
-- holdout — [`asteroid_ephemeris`](cases/applications/engineering/asteroid_ephemeris.lua), [`bridge_truss`](cases/applications/engineering/bridge_truss.lua), [`bus_routes`](cases/applications/engineering/bus_routes.lua), [`clinical_trial`](cases/applications/engineering/clinical_trial.lua), [`epidemic_ages`](cases/applications/engineering/epidemic_ages.lua), [`flight_distances`](cases/applications/engineering/flight_distances.lua), [`heartbeat_filter`](cases/applications/engineering/heartbeat_filter.lua), [`herd_genetics`](cases/applications/engineering/herd_genetics.lua), [`irrigation`](cases/applications/engineering/irrigation.lua), [`land_parcels`](cases/applications/engineering/land_parcels.lua), [`milling_path`](cases/applications/engineering/milling_path.lua), [`number_facts`](cases/applications/engineering/number_facts.lua), [`reactor_kinetics`](cases/applications/engineering/reactor_kinetics.lua), [`room_acoustics`](cases/applications/engineering/room_acoustics.lua), [`satellite_passes`](cases/applications/engineering/satellite_passes.lua), [`tide_passage`](cases/applications/engineering/tide_passage.lua), [`tomography`](cases/applications/engineering/tomography.lua)
+- train — [`gaussian_mixture`](cases/applications/engineering/gaussian_mixture.lua), [`logic_simulator`](cases/applications/engineering/logic_simulator.lua), [`milling_path`](cases/applications/engineering/milling_path.lua), [`radio_protocol`](cases/applications/engineering/radio_protocol.lua), [`truss_design`](cases/applications/engineering/truss_design.lua), [`watershed`](cases/applications/engineering/watershed.lua)
+- holdout — [`asteroid_ephemeris`](cases/applications/engineering/asteroid_ephemeris.lua), [`bridge_truss`](cases/applications/engineering/bridge_truss.lua), [`bus_routes`](cases/applications/engineering/bus_routes.lua), [`clinical_trial`](cases/applications/engineering/clinical_trial.lua), [`epidemic_ages`](cases/applications/engineering/epidemic_ages.lua), [`flight_distances`](cases/applications/engineering/flight_distances.lua), [`heartbeat_filter`](cases/applications/engineering/heartbeat_filter.lua), [`herd_genetics`](cases/applications/engineering/herd_genetics.lua), [`irrigation`](cases/applications/engineering/irrigation.lua), [`land_parcels`](cases/applications/engineering/land_parcels.lua), [`number_facts`](cases/applications/engineering/number_facts.lua), [`reactor_kinetics`](cases/applications/engineering/reactor_kinetics.lua), [`room_acoustics`](cases/applications/engineering/room_acoustics.lua), [`satellite_passes`](cases/applications/engineering/satellite_passes.lua), [`tide_passage`](cases/applications/engineering/tide_passage.lua), [`tomography`](cases/applications/engineering/tomography.lua)
 
 **games** (8)
 
@@ -244,11 +244,13 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 **ports** (14)
 
-- holdout — [`ackermann`](cases/classic/ports/suite.lua), [`base64`](cases/classic/ports/suite.lua), [`binary_search_tree`](cases/classic/ports/suite.lua), [`brainfuck`](cases/classic/ports/suite.lua), [`chameneos`](cases/classic/ports/suite.lua), [`collatz`](cases/classic/ports/suite.lua), [`coroutine_sieve`](cases/classic/ports/suite.lua), [`histogram`](cases/classic/ports/suite.lua), [`life`](cases/classic/ports/suite.lua), [`nqueens`](cases/classic/ports/suite.lua), [`pancake_sort`](cases/classic/ports/suite.lua), [`splay`](cases/classic/ports/suite.lua), [`tak`](cases/classic/ports/suite.lua), [`word_frequency`](cases/classic/ports/suite.lua)
+- train — [`ackermann`](cases/classic/ports/suite.lua), [`tak`](cases/classic/ports/suite.lua)
+- holdout — [`base64`](cases/classic/ports/suite.lua), [`binary_search_tree`](cases/classic/ports/suite.lua), [`brainfuck`](cases/classic/ports/suite.lua), [`chameneos`](cases/classic/ports/suite.lua), [`collatz`](cases/classic/ports/suite.lua), [`coroutine_sieve`](cases/classic/ports/suite.lua), [`histogram`](cases/classic/ports/suite.lua), [`life`](cases/classic/ports/suite.lua), [`nqueens`](cases/classic/ports/suite.lua), [`pancake_sort`](cases/classic/ports/suite.lua), [`splay`](cases/classic/ports/suite.lua), [`word_frequency`](cases/classic/ports/suite.lua)
 
 **scheme** (12)
 
-- holdout — [`boyer`](cases/classic/scheme/symbolic.lua), [`cpstak`](cases/classic/scheme/lists.lua), [`destructive_splice`](cases/classic/scheme/lists.lua), [`divrec`](cases/classic/scheme/lists.lua), [`earley`](cases/classic/scheme/symbolic.lua), [`equal_cycles`](cases/classic/scheme/lists.lua), [`lazy_triples`](cases/classic/scheme/lists.lua), [`maze`](cases/classic/scheme/symbolic.lua), [`mperm`](cases/classic/scheme/lists.lua), [`partial_evaluation`](cases/classic/scheme/symbolic.lua), [`takl`](cases/classic/scheme/lists.lua), [`triangl`](cases/classic/scheme/lists.lua)
+- train — [`takl`](cases/classic/scheme/lists.lua)
+- holdout — [`boyer`](cases/classic/scheme/symbolic.lua), [`cpstak`](cases/classic/scheme/lists.lua), [`destructive_splice`](cases/classic/scheme/lists.lua), [`divrec`](cases/classic/scheme/lists.lua), [`earley`](cases/classic/scheme/symbolic.lua), [`equal_cycles`](cases/classic/scheme/lists.lua), [`lazy_triples`](cases/classic/scheme/lists.lua), [`maze`](cases/classic/scheme/symbolic.lua), [`mperm`](cases/classic/scheme/lists.lua), [`partial_evaluation`](cases/classic/scheme/symbolic.lua), [`triangl`](cases/classic/scheme/lists.lua)
 
 **scimark** (5)
 
@@ -326,11 +328,13 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 **functional** (10)
 
-- holdout — [`chain`](cases/libraries/functional/suite.lua), [`cycle`](cases/libraries/functional/suite.lua), [`enumerate`](cases/libraries/functional/suite.lua), [`filter_map`](cases/libraries/functional/suite.lua), [`log_selection`](cases/libraries/functional/pipelines.lua), [`paginated_stream`](cases/libraries/functional/pipelines.lua), [`partition`](cases/libraries/functional/suite.lua), [`product_index`](cases/libraries/functional/pipelines.lua), [`short_circuit`](cases/libraries/functional/pipelines.lua), [`zip`](cases/libraries/functional/suite.lua)
+- train — [`chain`](cases/libraries/functional/suite.lua), [`cycle`](cases/libraries/functional/suite.lua), [`filter_map`](cases/libraries/functional/suite.lua), [`paginated_stream`](cases/libraries/functional/pipelines.lua), [`partition`](cases/libraries/functional/suite.lua), [`short_circuit`](cases/libraries/functional/pipelines.lua), [`zip`](cases/libraries/functional/suite.lua)
+- holdout — [`enumerate`](cases/libraries/functional/suite.lua), [`log_selection`](cases/libraries/functional/pipelines.lua), [`product_index`](cases/libraries/functional/pipelines.lua)
 
 **game** (14)
 
-- evaluation — [`classic_objects`](cases/libraries/game/suite.lua), [`classic_projectiles`](cases/libraries/game/simulation.lua), [`classic_subtype`](cases/libraries/game/suite.lua), [`lume_cache`](cases/libraries/game/suite.lua), [`lume_dialogue`](cases/libraries/game/suite.lua), [`lume_event_bus`](cases/libraries/game/simulation.lua), [`lume_inventory`](cases/libraries/game/suite.lua), [`lume_motion`](cases/libraries/game/suite.lua), [`lume_palette`](cases/libraries/game/simulation.lua), [`lume_save`](cases/libraries/game/suite.lua), [`middleclass_dispatch`](cases/libraries/game/suite.lua), [`middleclass_inheritance`](cases/libraries/game/suite.lua), [`middleclass_mixin`](cases/libraries/game/suite.lua), [`middleclass_rules`](cases/libraries/game/simulation.lua)
+- train — [`middleclass_inheritance`](cases/libraries/game/suite.lua)
+- evaluation — [`classic_objects`](cases/libraries/game/suite.lua), [`classic_projectiles`](cases/libraries/game/simulation.lua), [`classic_subtype`](cases/libraries/game/suite.lua), [`lume_cache`](cases/libraries/game/suite.lua), [`lume_dialogue`](cases/libraries/game/suite.lua), [`lume_event_bus`](cases/libraries/game/simulation.lua), [`lume_inventory`](cases/libraries/game/suite.lua), [`lume_motion`](cases/libraries/game/suite.lua), [`lume_palette`](cases/libraries/game/simulation.lua), [`lume_save`](cases/libraries/game/suite.lua), [`middleclass_dispatch`](cases/libraries/game/suite.lua), [`middleclass_mixin`](cases/libraries/game/suite.lua), [`middleclass_rules`](cases/libraries/game/simulation.lua)
 
 **math** (3)
 
@@ -458,7 +462,8 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 **inlinecache** (9)
 
-- holdout — [`builtin_identity`](cases/runtime/inlinecache/sites.lua), [`callee_environment`](cases/runtime/inlinecache/sites.lua), [`index_kind`](cases/runtime/inlinecache/sites.lua), [`library_shadow`](cases/runtime/inlinecache/sites.lua), [`negative_lookup`](cases/runtime/inlinecache/sites.lua), [`operator_precedence`](cases/runtime/inlinecache/sites.lua), [`prototype_reparent`](cases/runtime/inlinecache/sites.lua), [`shape_fanout`](cases/runtime/inlinecache/sites.lua), [`write_through`](cases/runtime/inlinecache/sites.lua)
+- train — [`builtin_identity`](cases/runtime/inlinecache/sites.lua), [`negative_lookup`](cases/runtime/inlinecache/sites.lua), [`write_through`](cases/runtime/inlinecache/sites.lua)
+- holdout — [`callee_environment`](cases/runtime/inlinecache/sites.lua), [`index_kind`](cases/runtime/inlinecache/sites.lua), [`library_shadow`](cases/runtime/inlinecache/sites.lua), [`operator_precedence`](cases/runtime/inlinecache/sites.lua), [`prototype_reparent`](cases/runtime/inlinecache/sites.lua), [`shape_fanout`](cases/runtime/inlinecache/sites.lua)
 
 **iteration** (8)
 
@@ -474,7 +479,8 @@ The [longitudinal panels](longitudinal/panel.tsv), [paired evaluation](paired/RE
 
 **transitions** (11)
 
-- holdout — [`callee_mutation`](cases/runtime/transitions/guards.lua), [`changes_after_yield`](cases/runtime/transitions/guards.lua), [`closure_retention`](cases/runtime/transitions/guards.lua), [`integer_to_fraction`](cases/runtime/transitions/guards.lua), [`key_migration`](cases/runtime/transitions/guards.lua), [`late_metamethod`](cases/runtime/transitions/guards.lua), [`monomorphic_to_mixed`](cases/runtime/transitions/guards.lua), [`rare_errors`](cases/runtime/transitions/guards.lua), [`rare_exit`](cases/runtime/transitions/guards.lua), [`return_arity`](cases/runtime/transitions/guards.lua), [`table_to_metatable`](cases/runtime/transitions/guards.lua)
+- train — [`callee_mutation`](cases/runtime/transitions/guards.lua), [`late_metamethod`](cases/runtime/transitions/guards.lua), [`monomorphic_to_mixed`](cases/runtime/transitions/guards.lua)
+- holdout — [`changes_after_yield`](cases/runtime/transitions/guards.lua), [`closure_retention`](cases/runtime/transitions/guards.lua), [`integer_to_fraction`](cases/runtime/transitions/guards.lua), [`key_migration`](cases/runtime/transitions/guards.lua), [`rare_errors`](cases/runtime/transitions/guards.lua), [`rare_exit`](cases/runtime/transitions/guards.lua), [`return_arity`](cases/runtime/transitions/guards.lua), [`table_to_metatable`](cases/runtime/transitions/guards.lua)
 
 ### stdlib
 

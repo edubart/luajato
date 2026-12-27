@@ -86,9 +86,9 @@ done
 
 | Split | Cases | Recommended use |
 |:--|--:|:--|
-| `train` | 512 | PGO and frequent optimization feedback |
-| `holdout` | 125 | Development checks for transfer to other workloads |
-| `evaluation` | 119 | Release comparisons on reserved families |
+| `train` | 532 | PGO and frequent optimization feedback |
+| `holdout` | 106 | Development checks for transfer to other workloads |
+| `evaluation` | 118 | Release comparisons on reserved families |
 
 The assignments are fixed in the sources. `train` refuses both reserved sets. The public evaluation set includes entire areas such as language grammars, game libraries, application workflows and NAS-inspired kernels. Some algorithms and libraries recur across partitions. These public results cannot guarantee independence from earlier tuning. For a release decision, keep a separate collection of unseen application families, datasets and machines. Freeze that collection before examining a candidate.
 
@@ -167,7 +167,7 @@ lua5.5 report.lua results/baseline.tsv --metrics results/metrics.tsv --diagnosti
 
 ## Adding a workload
 
-1. Choose a category and area under `cases/`. Keep imported modules in that area's `_lib/`, with one copy per dependency where practical. Files at `cases/<category>/<area>/*.lua` are discovered automatically. Every file has one split. The optional `55` flag skips LuaJIT.
+1. Choose a category and area under `cases/`. Keep imported modules in that area's `_lib/`, with one copy per dependency where practical. Files at `cases/<category>/<area>/*.lua` are discovered automatically. Every file has one split, and a line `-- train: NAME...` moves single cases of it to `train` once they have guided a change. The optional `55` flag skips LuaJIT.
 2. Start with a module such as the one below. Each unindented `function M.name()` defines a case. The stable ID is `category/area/name`. Use lowercase letters, digits and underscores for names. Return a deterministic nonempty string or number. Keep mutable input local to each invocation, check meaningful invariants, normalize floating-point answers explicitly and avoid dependencies on hash traversal order.
 
 ```lua

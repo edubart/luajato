@@ -1,4 +1,5 @@
 -- holdout
+-- train: builtin_identity negative_lookup write_through
 -- Exercise changes in the lookup path while keeping the access site fixed.
 local M = {}
 local size = 16384
