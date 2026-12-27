@@ -78,7 +78,7 @@ One rule holds all this together: at every place where one part hands over to an
 | `ljit_t2.h`, `ljit_r_t2.c` | candidates, entries, exits, statistics |
 | `ljit_v.h`, `ljit_v.c`, `ljit_v_*.c` | the region compiler (list in `ljit_v.h`) |
 | `ljit_v_ops.h` | its operations, one line each |
-| `ljit_t2regs.h`, `ljit_s_t2.c`, `ljit_s_tm.c` | its stencils and their registers |
+| `ljit_t2regs.h`, `ljit_s_t2.c`, `ljit_s_tm.c`, `ljit_s_tn.c`, `ljit_s_tl.c` | its stencils and their registers |
 
 *Beside the JIT*
 

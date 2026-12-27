@@ -6,19 +6,14 @@ build_lua() {
     # resolves to each process's own directory with the same spelling.
     command=(env -i PATH="$PATH" LC_ALL=C PWD=/proc/self/cwd TMPDIR=. make)
   fi
-  # Keep release codegen on both sides. Cache GCC's link partitions when
-  # supported. Falling back to a non-LTO link can reverse an experiment.
+  # Keep release codegen on both sides. Cache GCC's LTO partitions when
+  # supported.
   # Keep compiler scratch paths relative. GCC's LTO wrapper can split a
   # TMPDIR containing spaces when it passes response files to lto1.
   if ! (cd -- "$build" && TMPDIR=. "${command[@]}" -s -j"$jobs" -f makefile -f - lua) >"$build/build.log" 2>&1 <<'MAKE'
-ifneq (,$(findstring -flto,$(LTO_LDFLAGS)))
-# Objects of GCC's intermediate code only: the linked program is the same,
-# and the region compiler's file takes 1 s instead of 10.
-LTO_CFLAGS := $(filter-out -ffat-lto-objects,$(LTO_CFLAGS))
-AR= gcc-ar rc
-RANLIB= gcc-ranlib
+ifneq (,$(LTO_FLAGS))
 ifneq (,$(findstring -flto-incremental=,$(shell $(CC) --help=common 2>/dev/null)))
-LTO_LDFLAGS += -flto-incremental=.lto-cache
+$(LTO_T): LTO_FLAGS += -flto-incremental=.lto-cache
 endif
 endif
 MAKE

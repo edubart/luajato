@@ -1,7 +1,7 @@
 /*
 ** rpalloctest.c -- standalone stress test of the allocator of the 'lua'
 ** executable (lrpalloc.c).  Plain C, includes lrpalloc.c (linked with
-** liblua.a for its 'lrp_newstate').
+** liblua.a, whose own copy is asked at the end).
 **
 **   cc -std=gnu99 -O2 -I. -o rpalloctest testes-jit/rpalloctest.c \
 **      liblua.a -lm -ldl
@@ -42,7 +42,15 @@ static void test_purge (void *p, size_t size);
 #define lrp_osresize	test_resize
 #define lrp_ospurge	test_purge
 
+/* (liblua.a has the allocator, too, unless it was built without LTO) */
+#define lrp_alloc	test_alloc
+#define lrp_newstate	test_newstate
 #include "lrpalloc.c"
+#undef lrp_alloc
+#undef lrp_newstate
+void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
+                __attribute__((weak));
+lua_State *lrp_newstate (void) __attribute__((weak));
 
 #include <time.h>
 
@@ -288,10 +296,10 @@ static void impossible (void) {
   size_t s = sz[rnd(sizeof(sz) / sizeof(sz[0]))];
   Block *b = &slot[rnd(NBLOCKS)];
   void *p;
-  if (rnd(2)) p = lrp_alloc(NULL, NULL, 0, s);
+  if (rnd(2)) p = test_alloc(NULL, NULL, 0, s);
   else {   /* realloc of a live block to an impossible size */
     verify(b, "impossible realloc");
-    p = b->p ? lrp_alloc(NULL, b->p, b->size, s) : NULL;
+    p = b->p ? test_alloc(NULL, b->p, b->size, s) : NULL;
     if (p == NULL) verify(b, "after impossible realloc");
   }
   if (p != NULL) FAIL("allocation of %zu bytes succeeded", s);
@@ -306,13 +314,13 @@ static void one_op (void) {
     size_t size = rand_size();
     void *p;
     if (size == 0) size = 1;
-    p = lrp_alloc(NULL, NULL, rnd(10), size);  /* ('osize' is a type tag) */
+    p = test_alloc(NULL, NULL, rnd(10), size);  /* ('osize' is a type tag) */
     if (null_ok(p, inj0, "new", size)) return;
     accept(b, p, size, (size % 16) ? 8 : 16, "new");
   }
   else if (r < 450) {   /* free */
     verify(b, "free");
-    lrp_alloc(NULL, b->p, b->size, 0);
+    test_alloc(NULL, b->p, b->size, 0);
     b->p = NULL;
   }
   else {                /* realloc */
@@ -326,7 +334,7 @@ static void one_op (void) {
     if (nsize > 16 * MB && !big_ok) nsize = 16 * KB;
     if (nsize > 16 * MB) nsize = 16 * MB;
     verify(b, "realloc");
-    p = lrp_alloc(NULL, b->p, osize, nsize);
+    p = test_alloc(NULL, b->p, osize, nsize);
     if (p == NULL) {
       if (nsize <= osize) FAIL("shrinking %zu to %zu failed", osize, nsize);
       if (null_ok(p, inj0, "realloc", nsize))
@@ -347,7 +355,7 @@ static void free_all (void) {
   for (i = 0; i < NBLOCKS; i++)
     if (slot[i].p) {
       verify(&slot[i], "final free");
-      lrp_alloc(NULL, slot[i].p, slot[i].size, 0);
+      test_alloc(NULL, slot[i].p, slot[i].size, 0);
       slot[i].p = NULL;
     }
 }
@@ -388,13 +396,13 @@ static void waves (size_t size, size_t total, int grow, int rounds) {
     size_t n = size, sum;
     long calls = map_calls + unmap_calls;
     for (sum = 0; sum < total; sum += n, n <<= grow) {
-      void **b = (void **)lrp_alloc(NULL, NULL, 0, n);
+      void **b = (void **)test_alloc(NULL, NULL, 0, n);
       if (b == NULL) { FAIL("waves: no block of %zu bytes", n); break; }
       *b = list; list = b;
     }
     while (list != NULL) {
       void **b = list;
-      list = (void **)*b; lrp_alloc(NULL, b, size, 0);
+      list = (void **)*b; test_alloc(NULL, b, size, 0);
     }
     if (rounds > 1 && i >= rounds / 2 && map_calls + unmap_calls != calls)
       FAIL("waves of %zu bytes: round %d mapped or gave back memory", size, i);
@@ -410,10 +418,10 @@ static void reorder (void) {
   static void *p[4096];  /* four spans and a bit */
   int i, k, bad = 0;
   for (k = 0; k < 2; k++) {
-    for (i = 0; i < 4096; i++) p[i] = lrp_alloc(NULL, NULL, 0, 64);
+    for (i = 0; i < 4096; i++) p[i] = test_alloc(NULL, NULL, 0, 64);
     for (i = 2048; i < 4096; i++)  /* (the first ones fill up a used span) */
       bad += ((char *)p[i] != (char *)p[i - 1] + 64);
-    for (i = 0; i < 4096; i++) lrp_alloc(NULL, p[i * 1237 % 4096], 64, 0);
+    for (i = 0; i < 4096; i++) test_alloc(NULL, p[i * 1237 % 4096], 64, 0);
   }
   if (bad > 2 * 2048 / 32) FAIL("reorder: %d blocks out of order", bad);
   finish("reorder");
@@ -481,7 +489,7 @@ int main (int argc, char **argv) {
   }
 
   /* a state that a C module makes with the program's allocator has another one */
-  {
+  if (lrp_newstate != NULL) {
     void *ud;
     lua_State *L = lrp_newstate(), *L1;
     lua_Alloc f = lua_getallocf(L, &ud);

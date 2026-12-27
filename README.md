@@ -49,7 +49,7 @@ With the JIT it prints lines that begin with `[jit]`; without it, nothing.
 | option | effect |
 |:--|:--|
 | `make JIT=0` | the plain interpreter |
-| `make LTO=0` | without link-time optimization: builds faster, runs slower |
+| `make LTO=0` | without link-time optimization of the runtime: builds a little faster, runs slower |
 | `make RPMALLOC=0` | `lua` with the C library's allocator instead of its own (`lrpalloc.c`) |
 | `make JITDEFS='-DLUAJ_MAXCODE=128'` | other limits, see below |
 
@@ -74,7 +74,6 @@ A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.
 Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm -ldl`. C modules built for Lua 5.5 work. `liblua.a` uses the C library's allocator; only the `lua` program has its own.
 
 - For a shared library, or a program linked by a compiler that makes position-independent executables by default (as in most distributions), build with `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
-- A compiler other than the one that built `liblua.a` has to link with `-fno-lto`, since the objects also hold GCC's intermediate code.
 - Lua has to be compiled as C, with `longjmp` for errors. Compiled as C++, or with `LUA_32BITS`, it needs `JIT=0`.
 - Several states in several threads are fine, as in stock Lua: they share nothing.
 - The process must be allowed to map memory and make it executable (`mprotect`). If it is not, the state runs in the interpreter. No page is writable and executable at the same time.

@@ -139,7 +139,7 @@ r=$(LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout 10 "$LUA" -e \
 report stencilcheck $? "$(tail -n 1 "$OUT/stencilcheck.log")"
 # (clang has the scratch register as an argument; ljitgen looks on x86-64)
 case $ARCH-$CC in *clang*|windows*) ;; *)
-  "$STOCK" "$HERE/scratchcheck.lua" "$ARCH" "${X}objdump" "$OUT"/jit/ljit_s_t[2m].o > "$OUT/scratchcheck.log"
+  "$STOCK" "$HERE/scratchcheck.lua" "$ARCH" "${X}objdump" "$OUT"/jit/ljit_s_t[2lmn].o > "$OUT/scratchcheck.log"
   report scratchcheck $? "$(tail -n 1 "$OUT/scratchcheck.log")" ;;
 esac
 if [ -f "$HERE/patch_$ARCH.c" ]; then  # relocations at their borders

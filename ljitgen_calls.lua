@@ -6,7 +6,7 @@
 ** See Copyright Notice in lua.h
 --]]
 
--- The names of all stencils of ljit_s_t2.c and ljit_s_tm.c that call, up to a
+-- The names of all stencils of ljit_s_t2.c and ljit_s_t[mnl].c that call, up to a
 -- number of a register, and what follows from the call:
 --   "keeps"    nothing: I7 is kept (T2_KEEP), I5 not used any more
 --   "gives"    so, but I5 has the result, or its old value again

@@ -81,7 +81,7 @@ MYLIBS= -ldl
 
 
 CC= gcc
-CFLAGS= -Wall -O2 $(LTO_CFLAGS) $(ARCH_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
+CFLAGS= -Wall -O2 $(OPT_CFLAGS) $(ARCH_CFLAGS) $(MYCFLAGS) -fno-stack-protector -fno-common $(JIT_CFLAGS)
 AR= ar rc
 RANLIB= ranlib
 RM= rm -f
@@ -104,9 +104,9 @@ JITDEFS=
 # sanitizers) never use it.
 RPMALLOC= 1
 
-# Link-time optimization at -O3 when the JIT is built (an -O or -fno-lto
-# in MYCFLAGS wins); not for TESTS builds.  The objects also hold normal
-# code, so liblua.a links without LTO too.  'make LTO=0' is without both.
+# When the JIT is built: -O3 (an -O in MYCFLAGS wins), and link-time
+# optimization of the files where it matters.  TESTS builds and 'make LTO=0' are
+# without both.
 LTO= 1
 
 
@@ -221,24 +221,33 @@ ifeq ($(JIT_ARCH),riscv64)
 ljit.o: override CFLAGS+= -fcf-protection=none
 endif
 ifeq ($(LTO)/$(TESTS),1/)
-LTO_INLINE= --param=inline-unit-growth=400
-# (functions start on a line of the cache: 0.5% less time for 22 KB)
-LTO_CFLAGS= -O3 -fno-plt -falign-functions=64 -flto=auto -ffat-lto-objects \
-	$(LTO_INLINE)
-LTO_LDFLAGS= -flto=auto $(LTO_INLINE) -Wno-stringop-overflow
-ifneq ($(CLANG),)  # (only ELF objects are of both kinds, and lld links them)
+ifneq ($(CLANG),)
+# (all files; only ELF objects are of both kinds, and lld links them)
 LTO_LDFLAGS= $(if $(and $(findstring linux,$(MACHINE)), \
 	$(findstring /,$(shell $(CC) -print-prog-name=ld.lld))), \
 	-flto=thin -ffat-lto-objects -fuse-ld=lld)
-LTO_CFLAGS= -O3 $(filter -flto% -ffat%,$(LTO_LDFLAGS))
-endif
-ifeq ($(CLANG),)
-# What runs with the program is inlined more than by default, and as
-# ljit_inline.h says: 5% fewer instructions in everyday programs for 500 KB.
-INLINE_O= lapi.o lauxlib.o lbaselib.o lcorolib.o ldo.o lfunc.o lgc.o lmem.o \
-	lobject.o lstring.o lstrlib.o ltable.o ltablib.o ltm.o lvm.o \
-	$(addprefix ljit_r_, arith.o call.o lib.o load.o mm.o table.o)
-$(INLINE_O): override CFLAGS+= --param=max-inline-insns-auto=100 \
+OPT_CFLAGS= -O3 $(filter -flto% -ffat%,$(LTO_LDFLAGS))
+# ljit.c declares the functions that stencils call as data under their
+# assembler names, which LTO rejects as conflicting declarations.
+ljit.o: override CFLAGS+= -fno-lto
+else
+# (functions start on a line of the cache: 0.5% less time for 22 KB)
+OPT_CFLAGS= -O3 -fno-plt -falign-functions=64
+# LTO: GCC optimizes the files that run with the program (HOT_O) as one, on all
+# CPUs, and makes one normal object of them.  A change in other files needs no
+# LTO, nor does a program that links liblua.a.  The region compiler (ljit_v.c)
+# is one file anyway: this way more than one CPU compiles it.
+LTO_FLAGS= -flto=auto --param=inline-unit-growth=400
+HOT_O= lapi.o lauxlib.o lbaselib.o lcorolib.o ldebug.o ldo.o lfunc.o lgc.o \
+	liolib.o lmathlib.o lmem.o lobject.o loslib.o lstate.o lstring.o \
+	lstrlib.o ltable.o ltablib.o ltm.o lutf8lib.o lvm.o \
+	$(patsubst %.c,%.o,$(wildcard ljit_r_*.c))
+LTO_O= $(HOT_O) ljit_v.o
+LTO_T= ljit_hot.o ljit_regions.o
+$(LTO_O): override CFLAGS+= $(LTO_FLAGS)
+# They are inlined more than by default, and as ljit_inline.h says: 5% fewer
+# instructions in everyday programs for 500 KB.
+$(HOT_O): override CFLAGS+= --param=max-inline-insns-auto=100 \
 	--param=max-inline-insns-single=600 --param=inline-min-speedup=5 \
 	--param=large-function-growth=400 --param=large-stack-frame-growth=5000 \
 	--param=max-jump-thread-duplication-stmts=60
@@ -248,9 +257,6 @@ ljit_r_call.o ljit_r_lib.o ljit_r_load.o ljit_r_table.o: \
 lauxlib.o lcorolib.o ldo.o lstring.o lstrlib.o ltable.o lvm.o: \
 	override CFLAGS+= -include ljit_inline.h -DINLINE_$(*F)
 endif
-# ljit.c declares the functions that stencils call as data under their
-# assembler names, which LTO rejects as conflicting declarations.
-ljit.o: override CFLAGS+= -fno-lto
 endif
 endif
 
@@ -287,11 +293,11 @@ LIB_O=	lbaselib.o ldblib.o liolib.o lmathlib.o loslib.o ltablib.o lstrlib.o \
 ifeq ($(RPMALLOC)/$(TESTS),1/)
 RPMALLOC_O= lrpalloc.o
 endif
-LUA_O=	lua.o $(RPMALLOC_O)
+LUA_O=	lua.o $(if $(LTO_T),,$(RPMALLOC_O))
 
 
 ALL_T= $(CORE_T) $(LUA_T)
-ALL_O= $(CORE_O) $(LUA_O) $(AUX_O) $(LIB_O)
+ALL_O= $(CORE_O) lua.o $(RPMALLOC_O) $(AUX_O) $(LIB_O)
 ALL_A= $(CORE_T)
 
 all:	$(ALL_T)
@@ -301,7 +307,15 @@ o:	$(ALL_O)
 
 a:	$(ALL_A)
 
-$(CORE_T): $(CORE_O) $(AUX_O) $(LIB_O)
+ifneq ($(LTO_T),)
+# (the allocator of 'lua' is in it to be inlined; only 'lrp_newstate' uses it)
+ljit_hot.o: $(HOT_O) $(RPMALLOC_O)
+ljit_regions.o: ljit_v.o
+$(LTO_T):
+	$(CC) -r -flinker-output=nolto-rel $(LTO_FLAGS) -Wno-stringop-overflow -o $@ $^
+endif
+
+$(CORE_T): $(filter-out $(LTO_O),$(CORE_O) $(AUX_O) $(LIB_O)) $(LTO_T)
 	$(RM) $@
 	$(AR) $@ $^
 	$(RANLIB) $@
@@ -318,7 +332,7 @@ lua.o: lrpalloc.h
 endif
 lrpalloc.o: lrpalloc.c lrpalloc.h \
   lua.h luaconf.h lauxlib.h llimits.h
-	$(CC) -std=gnu99 -O2 -Wall $(LTO_CFLAGS) $(filter -m% -D% -U% -I%,$(CFLAGS)) \
+	$(CC) -std=gnu99 -O2 -Wall $(OPT_CFLAGS) $(LTO_FLAGS) $(filter -m% -f% -D% -U% -I%,$(CFLAGS)) \
 	  -c lrpalloc.c -o $@
 
 # JIT: a bootstrap interpreter (no JIT) runs ljitgen.lua, which

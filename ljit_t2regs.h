@@ -1,7 +1,7 @@
 /*
 ** $Id: ljit_t2regs.h $
 ** Copy-and-patch JIT: the registers of tier 2's stencils (ljit_s_t2.c,
-** ljit_s_tm.c) and their signature
+** ljit_s_t[mnl].c) and their signature
 ** See Copyright Notice in lua.h
 **
 ** The integers gi0 to gi2 and gi6, and the floats gf0 to gf7, are arguments; gi6
