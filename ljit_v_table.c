@@ -964,11 +964,12 @@ static VR vrawnamed (VC *V, VR t, const TString *key) {
 
 /* the slot of the region's function that upvalue 'n' is, now at 'o', or -1.  When a check
    of that failed: as where the closure is made (each turn of a loop may make one, and
-   that of the turn before has its own variables).  What a loop around here has in that
-   slot for itself is none: the variable is there before or after the loop */
+   that of the turn before has its own variables).  What a loop around here or the call that
+   led here has in that slot for itself is none: the variable was there before, or comes later */
 static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
   const TValue *base = s2v(V->R->base);
+  const VFrame *F = VF;
   int i = 0, l, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
                     (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
@@ -977,7 +978,8 @@ static int vupslot (const VC *V, int n, const TValue *o) {
     int a = V->loops[l].a;
     if (a >= 0 && (s == a || s == a + 1)) return -1;
   }
-  return s;
+  while (F->parent > 0) F = &V->frames[F->parent];
+  return V->frame > 0 && s >= VFUNC(F) - (F->pcall == 1) ? -1 : s;
 }
 
 /* the variable in slot 's' of a frame around this one is read, or 'v' is stored */
