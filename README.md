@@ -31,7 +31,7 @@ Measured on: _machine, compiler, commit and date to be filled in_. Slowest cases
 
 ## Download
 
-Each version has [ready-made programs](https://github.com/edubart/qlua/releases) for Linux on amd64, arm64 and riscv64. They need glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) and nothing else, and load C modules built for Lua 5.5. To embed QLua in a C program, build it.
+Each version has [ready-made programs](https://github.com/edubart/qlua/releases) for Linux on amd64, arm64 and riscv64. They need glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) and nothing else, and load C modules built for Lua 5.5. To embed QLua in a C program, build it. The programs for arm64 and riscv64 are [experimental](#other-platforms).
 
 ## Build
 
@@ -66,7 +66,7 @@ We run the whole test suite only on x86-64 Linux, with GCC 16.2 for each change 
 | platform | state |
 |:--|:--|
 | Linux x86-64, clang 23 (`make CC=clang`) | experimental JIT; passed the tests, but not tested with each change |
-| Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; ran under emulation only (qemu), never on real hardware |
+| Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; the whole test suite ran under emulation only (qemu); a short test of each release runs on real hardware for arm64, under qemu for riscv64 |
 | Linux arm64, clang | experimental JIT; as above |
 | Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | experimental JIT; ran under wine only |
 | macOS, 32-bit machines, other compilers | interpreter only |
