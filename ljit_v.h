@@ -228,6 +228,9 @@ typedef struct TRGuard {
   int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
+#if defined(LUAJ_T2CHECK)
+  uint64_t frame; uint32_t same;  /* 'vprogress' */
+#endif
 } TRGuard;
 
 /* code references: 'v' is a stub (of a block), an exit or an item; K_NONE: not set, or it failed */
@@ -270,6 +273,10 @@ typedef struct Exit {
   int due;             /* a collection may be due */
 } Exit;
 
+/* What exits teach.  EX_GUARD: 'learn' gets the check, or the way, that failed.  EX_T1, on in
+   tier 1, and EX_INTERP, in the interpreter: nothing, as the region is over, or the
+   instruction there does what it seldom does (a table grows, an error, a hook).  All of them
+   have to bring the program on ('vprogress') */
 enum { EX_T1, EX_INTERP, EX_GUARD };
 #define TR_MAXFN	40
 typedef struct TRChunk { struct TRChunk *next; size_t size; } TRChunk;
@@ -1011,6 +1018,8 @@ V_FUNC uint64_t vlintsum (const VC *V);
 #endif
 #if defined(LUAJ_T2CHECK)
 V_FUNC int vckoff (void);
+V_FUNC void vprogress (CallInfo *ci, TRGuard *g);
+#define VPROGRESS(ci,g)	vprogress(ci, g)
 V_FUNC VR vverify (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR r, int how);
 V_FUNC int vverifycode (VC *V, VR r);
 V_FUNC int vlint (VC *V);
@@ -1031,6 +1040,7 @@ V_FUNC void vprovefn (VC *V, VR f, const Proto *p);
 V_FUNC void vprove (VC *V, VR r, VR guard);
 #define VERIFYROOM	(vckoff() ? 0 : 8)	/* slots above the frames for it */
 #else
+#define VPROGRESS(ci,g)	((void)0)
 #define vlint(V)	1
 #define vlintregs(V)	1
 #define vlintscratch(V,v,scr)	((void)0)

@@ -386,6 +386,7 @@ static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
 void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   JitT2Ref *r = g->r;
   r->ndeopt++;
+  VPROGRESS(ci, g);
   if (g->tried) return;
   notefailed(ci, g);
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||

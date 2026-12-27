@@ -20,6 +20,24 @@
 
 #if defined(LUAJ_T2CHECK)
 
+/* The check 'g' failed.  Tier 1 has to bring the program on from there, or it hangs once the
+   region gets no more versions: it did not if the frame is the same each time */
+void vprogress (CallInfo *ci, TRGuard *g) {
+  const Proto *p = clLvalue(s2v(ci->func.p))->p;
+  uint64_t h = 0;
+  int s;
+  for (s = 0; s < p->maxstacksize; s++) {
+    const TValue *o = s2v(ci->func.p + 1 + s);
+    h = (h ^ (uint64_t)rawtt(o) ^ l_castS2U(val_(o).i)) * 0x100000001b3u;
+  }
+  if (h != g->frame) { g->frame = h; g->same = 0; return; }
+  if (++g->same < 1u << 21) return;
+  fprintf(stderr, "value compiler check: an exit of the region at pc %d (line %d) (operation %d) "
+          "brings nothing on\n", g->r->head + 1, luaG_getfuncline(p, g->r->head),
+          (int)GET_OPCODE(*g->pc));
+  abort();
+}
+
 /* LUA_JIT_VCHECK=0: no VO_VERIFY, so that values get the same places as in other builds */
 int vckoff (void) {
   static int off = -1;

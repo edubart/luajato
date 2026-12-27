@@ -82,6 +82,11 @@ business; of 32 faults planted in guards it named 27, the others made nothing un
 with memory need 8 more slots and keep values alive for longer, so
 programs that print the size of the stack differ, and other values share registers than in the release
 build. `LUA_JIT_VCHECK=0` leaves only the comparisons out (step strip-cases).
+It also stops where a check fails 2^21 times in a row with the same frame (`vprogress`): that exit does
+not bring the program on, a hang once the region gets no more versions. A build with
+`-DLUAJ_MAXVERSIONS=0` besides, whose regions never get a second one, looks for such exits.
+A program that calls one function that often with the same arguments, and leaves its last version each
+time, is stopped, too, without a fault.
 
 Checks that fail on purpose (`ljit_v_test.c`; the builds with the self-check): most exits of regions
 are hardly ever taken, because the program would have to break the check there. With `LUA_JIT_FORCE=N`
