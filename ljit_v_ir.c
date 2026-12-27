@@ -67,7 +67,7 @@ static int newblock (VC *V, int idom, int loop) {
   VBlock *b = &V->blocks[V->nblocks];
   if (V->nblocks >= VMAXBL - 1) return vfull(V, "v:blocks");
   memset(b, 0, sizeof(*b));
-  b->idom = (VR)idom; b->loop = (VR)loop; b->era = V->st.era;
+  b->idom = (VR)idom; b->loop = (VR)loop; b->era = V->blocks[idom].era;
   b->depth = (VR)(V->nblocks > 0 ? V->blocks[idom].depth + 1 : 0);
   return V->nblocks++;
 }
@@ -462,7 +462,7 @@ VR vread (VC *V, VState *q, int s) {
     }
     return vseenlive(V, L->phiof[s], s);
   }
-  if (r == 0) r = vslot(V, V->blocks[q->block].era, s);
+  if (r == 0) r = vslot(V, VERA(q), s);
   return VI(r)->op == VO_NONE ? vconstbits(V, TY_NIL, 0) : vseenlive(V, r, s);
 }
 

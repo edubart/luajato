@@ -413,7 +413,6 @@ typedef struct VState {
 #define VREAL	255
   VR alt;              /* the way leads to a CALL: 1 + the function that it has there, of those
                           that 'vchoose' knows; VREAL: that is called, not inlined; else 0 */
-  VR era;
   int dead;            /* this way has ended: what ends a block sets it, and nothing is put there
                           any more; a state from before that, or of another way, goes on */
 } VState;
@@ -654,6 +653,7 @@ typedef struct VC {
 ** Short names, where 'V' is the compiler.  Instructions of Lua:
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
+#define VERA(q)	(V->blocks[(q)->block].era)  /* that of the state 'q' */
 #define VLOOP	(V->blocks[V->st.block].loop)  /* the innermost loop there, or 0.  So what goes
                              before a loop 'L' has 'L->in' for the state, and nothing else */
 /* in 'loops': where that instruction begins, for when it is refused */

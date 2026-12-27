@@ -2610,7 +2610,7 @@
 +  if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP &&
 +      !luaJ_mutated("t2.val.foriter"))  /* nothing to be closed (there is the variable of the
 +                                           last loop now) */
-     V->eras[V->st.era].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
+     V->eras[VERA(&V->st)].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
 @@ -456,3 +457,3 @@
    if (VI(*y)->ty == TY_OPT && (done = vcmpnil(V, pc, y, *x)) >= 0) return done;
 -  if (turned) VSWAP(*x, *y);  /* ('__eq') */

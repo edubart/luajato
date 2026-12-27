@@ -11,7 +11,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
   VState q;
   VHeld h;
   VR mk = 0;
-  if (x->era != y->era) { q = *y; vstoreall(V, x, pc, 0); vstoreall(V, &q, pc, 0); }
+  if (VERA(x) != VERA(y)) { q = *y; vstoreall(V, x, pc, 0); vstoreall(V, &q, pc, 0); }
   else if (V->nobjs && !vobmeet(V, x, y, pc)) return 0;
   q = *x;
   vheld(V, x, pc, &h);
@@ -19,7 +19,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
     if (V->blocks[a].depth >= V->blocks[b].depth) a = V->blocks[a].idom; else b = V->blocks[b].idom;
   if ((j = newblock(V, a, V->blocks[x->block].loop)) == 0) return 0;
   vfall(V, x->block, j); vfall(V, y->block, j);
-  if (x->era != y->era) return vnewera(V, j, pc, 0, 0);
+  if (VERA(x) != VERA(y)) return vnewera(V, j, pc, 0, 0);
   for (s = 0; s < V->nobnames; s = VNEXT(s)) {
     VR u = q.s[s], v = y->s[s];
     if (u == v) continue;
@@ -52,7 +52,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
 static int vclash (VC *V, VState *x, VState *y, int pc) {
   VHeld h;
   int s;
-  if (x->era != y->era) return 0;  /* (they meet in memory) */
+  if (VERA(x) != VERA(y)) return 0;  /* (they meet in memory) */
   vheld(V, x, pc, &h);
   for (s = 0; s < V->top; s++)
     if (h.on[s] && x->s[s] != y->s[s]) {

@@ -130,7 +130,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && VKNOWN(r) && (any || (ISPTR(VI(r)->ty) && !VISFNEW(r))))) continue;
     if (any && VI(r)->k < VSETBITS && !(set >> VI(r)->k & 1) &&
-        V->blocks[VI(r)->block].era == q->era) {
+        V->blocks[VI(r)->block].era == VERA(q)) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
       VNEW(r)->d = (VR)VI(q->s[s])->k;
@@ -167,7 +167,7 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   VR mk;
   if (b == 0 || V->neras >= VMAXER - 1) return vfull(V, "v:eras");
   E = &V->eras[++V->neras];
-  E->up = q->era; E->from = (VR)V->nir; E->call = call; E->depth = VF->depth;
+  E->up = VERA(q); E->from = (VR)V->nir; E->call = call; E->depth = VF->depth;
   for (s = 0; s < V->top; s++) {
     int isnew = s >= VF->off && s < VF->off + VSLOTS && (set >> (s - VF->off) & 1);
     E->old[s] = isnew ? VDEAD : q->s[s];
@@ -177,7 +177,7 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   for (s = 0; s < V->top; s++) q->s[s] = on[s] ? 0 : VDEAD;
   for (; s < VFLD; s++) E->old[s] = VDEAD;
   memset(&q->s[VFLD], 0, (VNAMES - VFLD) * sizeof(VR));  /* (no objects) */
-  q->era = vblock(V, b)->era = (VR)V->neras;
+  vblock(V, b)->era = (VR)V->neras;
   E->block = q->block = (VR)b;
   E->snap = q->snap = vblock(V, b)->snap = vempty(V, pc);
   if (q->open != VOPENMEM) V->snaps[E->snap].open = q->open;  /* (two ways that meet) */
@@ -227,7 +227,7 @@ static int visfn (VC *V, int a) {
   const TRFact *f;
   int ty, opt;
   if (r == VDEAD) return 0;
-  ty = r == 0 ? vslottype(V, V->st.era, a, &ex, &f, &opt) : VI(r = RD(a))->ty;
+  ty = r == 0 ? vslottype(V, VERA(&V->st), a, &ex, &f, &opt) : VI(r = RD(a))->ty;
   return ty == TY_FN || (ty == TY_CFN && (viscfn(V, r, ex, luaJ_next) ||
                                                viscfn(V, r, ex, luaJ_ipairsaux)));
 }
@@ -289,7 +289,7 @@ int vtier1 (VC *V, int pc) {
   if (open) V->st.open = VOPENMEM;
   if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP)
     /* nothing to be closed (there is the variable of the last loop now) */
-    V->eras[V->st.era].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
+    V->eras[VERA(&V->st)].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
   if (op == OP_TFORPREP) {  /* and the calls of the iterator for the first turn */
     vsettier1(V, n, 1);
     return vtier1(V, n) && vtier1(V, n + 1);

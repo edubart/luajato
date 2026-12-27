@@ -213,7 +213,7 @@ static void vframeroom (VC *V) {
 
 /* that is for the slots before 'end', and in this era for 'depth' frames */
 static void vframes (VC *V, int end, int depth) {
-  VEra *e = &V->eras[V->st.era];
+  VEra *e = &V->eras[VERA(&V->st)];
   if (end > V->room) V->room = end;
   if (depth > e->depth) e->depth = depth;
 }
