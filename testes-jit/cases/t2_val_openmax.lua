@@ -20,3 +20,20 @@ for i = 1, 300 do
   s = (s + run(i)) % 1000003
   if i % 50 == 0 then print(i, s, u) end
 end
+-- open values that end just behind the last slot that a frame can have, given back by a RETURN
+-- in tier 1
+local q = {1, 2, 3, 4, 5, 6, 7, 8}
+for n = 113, 119 do
+  local t = {}
+  for i = 1, n do t[i] = "v" .. i end
+  local vars = "local unpack, q = ... return function (...) local " .. table.concat(t, ",") .. "; return "
+  for _, ret in ipairs{"unpack(q)", "select(2, unpack(q))", "v1, unpack(q)", "..."} do
+    local f = load(vars .. ret .. " end")(table.unpack, q)
+    local bad
+    for i = 1, 200 do
+      q[8] = i
+      if select(-1, pcall(f, table.unpack(q))) ~= i then bad = i; break end
+    end
+    if bad then print("wrong", n, ret, bad) end
+  end
+end

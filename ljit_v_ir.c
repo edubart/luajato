@@ -427,10 +427,10 @@ VR vsnapnow (VC *V) {
   return V->st.snap;
 }
 
-/* 'n' values from slot 'to' of the state on are open, in a frame from 'off' on.  (The sets of
-   a frame's slots have VSETBITS bits) */
+/* 'n' values from slot 'to' of the state on are open, in a frame from 'off' on, which has at
+   most VSLOTS slots with them */
 static int vopened (VC *V, int off, int to, int n) {
-  if (to + n - off >= VSETBITS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
+  if (to + n - off > VSLOTS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
   V->st.open = (VR)VOPENTO(to + n);
   return vtop(V, to + n);
 }
