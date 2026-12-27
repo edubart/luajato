@@ -4,6 +4,8 @@ local index = {
   "i", "i + 1", "i - 1", "i + j", "j + i", "j - i", "i - j", "k - i", "i - k", "n + 1 - i", "2 * i", "i * 2 - 1",
   "-i + n", "i / 1", "i + 0.0", "i + 0.5", "i % 4", "(i & 3) + 1", "j", "k", "k + j", "i + k + j", "#t - i", "#t",
   "#t + 1", "1", "0", "-1", "2.0", "'x'", "i + top", "i - top", "i + low", "p", "i + p", "q", "u[i]", "i == 3",
+  "k + w[i]", "w[i] - i", "i - w[i]", "w[i] - k", "w[i] + i", "k - w[i]", "w[i]", "i + 300000000", "i + 4294967296", "i - 4294967296", "4294967297",
+  "i * k", "i // 2", "i << 1", "(i + k) * 2", "i + 1 + j",
 }
 local use = {
   "s = s .. show(t[X])", "local v = t[X] if num(v) then f = f + v end", "t[X] = i", "t[X] = nil", "t[X] = i + 0.5",
@@ -31,6 +33,7 @@ local kinds = {
 }
 local function show (v) return type(v) == "table" and "T" or tostring(v) end
 local env = {show = show, num = function (v) return type(v) == "number" end, setmetatable = setmetatable}
+local far = {1, 1 << 36, 2, -1 << 36, 3, 1 << 30}  -- (outside of any array)
 local count, sum = 0, 0
 local function add (r) for i = 1, #r do sum = (sum * 31 + r:byte(i)) & 0xffffffffffff end end
 local function contents (t)
@@ -44,13 +47,13 @@ for a, x in ipairs(index) do
     for c, loop in ipairs(shape) do
       if (a + b + c) % 3 == 0 then
         local text = loop:gsub("%f[%w][JU]%f[%W]", {J = "local j = u[i] or 1", U = (how:gsub("%f[%w]X%f[%W]", {X = x}))})
-        local f = assert(load("local t, n, k, u, p, q, top, low = ... local s, f = '', 0 " .. text .. " return s .. f", "=f", "t", env))
+        local f = assert(load("local t, n, k, u, p, q, top, low, w = ... local s, f = '', 0 " .. text .. " return s .. f", "=f", "t", env))
         for d = 0, 2 do  -- one kind of table, then another
           local t
           local kind = kinds[(a * 5 + b * 3 + c + d // 2) % #kinds + 1]
           for i = 1, 3 do
             t = kind()
-            local ok, r = pcall(f, t, 6, 7, {2, 1, 3, 2, 4, 1, 1}, d + 0.0, 2.5, math.maxinteger, math.mininteger)
+            local ok, r = pcall(f, t, 6, 7, {2, 1, 3, 2, 4, 1, 1}, d + 0.0, 2.5, math.maxinteger, math.mininteger, far)
             count = count + 1
             add(ok and r or (r:gsub("%(.*%)", "")))
           end
