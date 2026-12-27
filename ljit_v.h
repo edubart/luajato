@@ -798,6 +798,7 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 #define VSPILL	(-999)	/* in memory, still without a slot */
 #define VHASREG(r)	(V->loc[r] >= 0)
 #define INMEM(r)	((r) && !VHASREG(r))
+#define VHASSLOT(r)	(V->loc[r] < 0 && V->loc[r] > VSPILL)	/* see 'vmemof' */
 
 /* no register or memory holds it */
 #define VNOWHERE(r)	(ISK(r) || (VI(r)->ty == TY_NIL && VI(r)->op <= VO_PHI))
@@ -927,6 +928,7 @@ V_FUNC int vinreg (VC *V, VR v, int d);
 V_FUNC Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes);
 V_FUNC Ref vexitref (VC *V, int sn, int kind);
 V_FUNC Ref vfailref (VC *V, int sn, TRCheck c);
+V_FUNC int vmemof (VC *V, VR v);
 V_FUNC int vtoslot (VC *V, VR v, int slot);
 V_FUNC int vcode (VC *V);
 

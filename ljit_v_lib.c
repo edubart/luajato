@@ -1156,7 +1156,7 @@ static int vfastcode (VC *V, VR r, int d) {
   int k = i->k & 0xff, n = i->k >> 8, to = V->top + V->nspill, it, a;
   if (vlib[k].make == vsub) {  /* (it has a stencil) */
     if (!vinreg(V, i->c, ISCR) || newitem(R, JIT_ST_tm_vfbits_5) < 0) return 0;
-    if (V->loc[i->a] < 0 && V->loc[i->a] > VSPILL) to = -1 - V->loc[i->a];
+    if (VHASSLOT(i->a)) to = vmemof(V, i->a);
     else if ((a = vintreg(V, i->a, ISCR)) < 0 || !storeslot(R, TY_INT, a, to)) return 0;
     if (!vinreg(V, i->b, ISCR)) return 0;
     it = slotitem(R, stencilnamed("tm_vsub_5_%d", vfloats(V, r)), to);
@@ -1199,7 +1199,7 @@ static int vbinary (VC *V, const VIns *i, int d) {
   if (!vinf7(V, i->a)) return 0;
   if (ISK(i->b)) ok = kitem(R, stencilnamed("%s_7_k", f->st), poolf(R, knum(V, i->b)));
   else if (VHASREG(i->b)) ok = newitem(R, stencilnamed("%s_7_%d", f->st, V->loc[i->b])) >= 0;
-  else ok = slotitem(R, stencilnamed("%s_7_m", f->st), -1 - V->loc[i->b]) >= 0;
+  else ok = slotitem(R, stencilnamed("%s_7_m", f->st), vmemof(V, i->b)) >= 0;
   return ok && movereg(R, i->ty, d, f->res == TY_FLT ? 7 : ISCR);
 }
 

@@ -2238,51 +2238,51 @@
  }
 --- a/ljit_v_code.c
 +++ b/ljit_v_code.c
-@@ -255,3 +255,3 @@
+@@ -263,3 +263,3 @@
    t->pc0 = ADDR(u + 1); t->a = (uint32_t)luaP_isIT(*u);
 -  if (x->due && !t->a) {
 +  if (x->due && !t->a && !luaJ_mutated("t2.val.littertop")) {
      const VScan *S = V->frames[s->frame].scan;  /* (dead ones may hold what it waits for) */
-@@ -345,3 +345,4 @@
+@@ -353,3 +353,4 @@
    else { t->t1 = p; t->t1pc = pc; }
 -  if (op >= OP_RETURN && op <= OP_RETURN1 && V->loops[0].slow)
 +  if (op >= OP_RETURN && op <= OP_RETURN1 && V->loops[0].slow &&
 +      !luaJ_mutated("t2.count.late"))
      t->pc0 = ADDR(p->code);  /* for 'luaJ_h_rethook': no RETURN, so a hook comes too late */
-@@ -458,3 +459,4 @@
-     return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), -1 - V->loc[i->b]) >= 0;
+@@ -466,3 +467,4 @@
+     return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), vmemof(V, i->b)) >= 0;
 -  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir]))  /* (two moves less) */
 +  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir] ||
 +                           luaJ_mutated("t2.val.fover")))  /* (two moves less) */
      return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
-@@ -618,4 +620,4 @@
+@@ -626,4 +628,4 @@
    int get = i->op == VO_GET, ty = i->c ? VI(i->c)->ty : TY_NIL;
 -  int k = get && ty == TY_STR && ISK(i->c) &&
 -          strisshr((const TString *)V->example[i->c]);  /* (a long one: tier 1) */
 +  int k = get && ty == TY_STR && ISK(i->c) && (luaJ_mutated("t2.val.getklong") ||
 +          strisshr((const TString *)V->example[i->c]));  /* (a long one: tier 1) */
    static const char *const names[3][5] = {
-@@ -685,3 +687,3 @@
+@@ -693,3 +695,3 @@
    for (t = V->chain[VO_NEW]; t; t = VI(t)->prev)
 -    if (VI(t)->k == VI(r)->k && V->need[t])
 +    if (VI(t)->k == VI(r)->k && (V->need[t] || luaJ_mutated("t2.val.litterneed")))
        V->blocks[VI(t)->block].on = 2;
-@@ -712,3 +714,3 @@
+@@ -720,3 +722,3 @@
  #undef INSIDE
 -  if (n == 0) return 1;
 +  if (n == 0 || luaJ_mutated("t2.val.litter")) return 1;
    if ((it = item(V->R, JIT_ST_tr_litter)) == NULL) return 0;
-@@ -1052,3 +1054,3 @@
+@@ -1060,3 +1062,3 @@
    if (poll < 0 || (early && !vmoves(V, b, to))) return 0;
 -  if (regs && poll == R->nitems - 1 && !V->loops[l].slow) {
 +  if (regs && poll == R->nitems - 1 && (!V->loops[l].slow || luaJ_mutated("t2.count.slow"))) {
      R->nitems = poll; poll = -1;  /* the count looks for hooks, once in many turns */
-@@ -1097,3 +1099,3 @@
+@@ -1105,3 +1107,3 @@
    if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
 -                        !vbare(V, B->era))) return 0;
 +                        (!luaJ_mutated("t2.val.bare") && !vbare(V, B->era)))) return 0;
    for (r = B->first; r && r != tested; r = VI(r)->next)
-@@ -1137,3 +1139,3 @@
+@@ -1145,3 +1147,3 @@
      for (r = V->blocks[L->first].phi; r; r = VI(r)->next)
 -      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b) back = i->k;
 +      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b && !luaJ_mutated("t2.val.index")) back = i->k;
@@ -2493,7 +2493,7 @@
 -    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
 +    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
      it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
-@@ -292,2 +293,3 @@
+@@ -286,2 +287,3 @@
      case JIT_HOLE_PC1: *v = item->pc1; break;
 +    case JIT_HOLE_MUT: *v = luaJ_muthole; break;
      case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;

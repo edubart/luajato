@@ -10,12 +10,20 @@
 
 #define VABOUT	4096.0		/* an index, a length or a byte, for 'vabout' */
 
+/* the slot in memory where 'v' lives.  One that is in a register or nowhere has none: that
+   refuses the region */
+int vmemof (VC *V, VR v) {
+  if (VHASSLOT(v)) return -1 - V->loc[v];
+  vmust(V, 0, v, "is not in memory");
+  V->R->why = "v:not in memory";
+  return 0;
+}
+
 /* load what lives in memory, or store it there: pointers as integers, for the
    slots above the frame are no part of it */
 int vget (VC *V, VR v, int d) {
   TR *R = V->R;
-  return slotitem(R, stencilnamed(VISFLT(v) ? "t2_lmf_%d" : "t2_lmi_%d", d),
-                  -1 - V->loc[v]) >= 0 ? d : -1;
+  return slotitem(R, stencilnamed(VISFLT(v) ? "t2_lmf_%d" : "t2_lmi_%d", d), vmemof(V, v)) >= 0 ? d : -1;
 }
 
 /* the number in register 'd' to slot 's', in the era 'e' */
@@ -36,7 +44,7 @@ static int vbare (VC *V, int e) {
 }
 
 static int vput (VC *V, VR v, int d) {
-  return vputslot(V, VISFLT(v) ? TY_FLT : TY_INT, d, -1 - V->loc[v], V->blocks[VI(v)->block].era);
+  return vputslot(V, VISFLT(v) ? TY_FLT : TY_INT, d, vmemof(V, v), V->blocks[VI(v)->block].era);
 }
 
 /* the integer or pointer 'v' in a register: its own, or 'scr' */
@@ -136,7 +144,7 @@ static int vsumtoslot (VC *V, VR v, int slot) {
   if ((d = slotitem(R, VHASREG(w) ?
                        stencilnamed(rest ? "tm_vrest_5_%d" : "t2_sts_%d", V->loc[w]) :
                        rest ? JIT_ST_tm_vrest_5_m : JIT_ST_t2_sts_m, slot)) < 0) return 0;
-  if (!VHASREG(w)) R->items[d].rb = SLOTS(-1 - V->loc[w]);
+  if (!VHASREG(w)) R->items[d].rb = SLOTS(vmemof(V, w));
   R->items[d].ko = (uint32_t)((sum ? KINT(VI(v)->b) : 0) + 127);
   return 1;
 }
@@ -148,7 +156,7 @@ int vtoslot (VC *V, VR v, int slot) {
   if (slot & VSPARE) slot = (slot & (VTAGOF | VISOF)) | (V->top + (slot & 0xff));
   if (ty == TY_WAYS) {
     if ((d = slotitem(R, JIT_ST_t2_movemem, slot)) < 0) return 0;
-    R->items[d].rb = SLOTS(-1 - V->loc[v]);
+    R->items[d].rb = SLOTS(vmemof(V, v));
     return 1;
   }
   if (slot & (VTAGOF | VISOF)) {
@@ -437,7 +445,7 @@ static int vintbinop (VC *V, const VIns *i, int d) {
     return newitem(R, stencilnamed("t2_iop_%s_%d_%d", op, d, a)) >= 0;
   }
   if ((a = vintreg(V, i->a, d)) < 0 || !movereg(R, TY_INT, d, a)) return 0;
-  if (b < 0) return slotitem(R, stencilnamed("t2_iop_%s_%d_m", op, d), -1 - V->loc[i->b]) >= 0;
+  if (b < 0) return slotitem(R, stencilnamed("t2_iop_%s_%d_m", op, d), vmemof(V, i->b)) >= 0;
   return newitem(R, stencilnamed("t2_iop_%s_%d_%d", op, d, b)) >= 0;
 }
 
@@ -455,7 +463,7 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
     return kitem(R, stencilnamed("t2_fop_%s_%d_%d_k", op, d, a), poolf(R, n));
   }
   if (!VHASREG(i->b))
-    return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), -1 - V->loc[i->b]) >= 0;
+    return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), vmemof(V, i->b)) >= 0;
   if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir]))  /* (two moves less) */
     return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
            movereg(R, TY_FLT, d, a);
@@ -533,8 +541,8 @@ Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes) {
   if (!(t = item(R, luaJ_findstencil(buf, h)))) return NULL;
   if (holes & H_K) t->a = (uint32_t)i->k;
   if (holes & H_SLOT) t->ra = SLOTS(vslotin(V, i));
-  if (holes & H_MEMA) t->ra = SLOTS(-1 - V->loc[i->a]);
-  if (holes & H_MEMB) t->rb = SLOTS(-1 - V->loc[i->b]);
+  if (holes & H_MEMA) t->ra = SLOTS(vmemof(V, i->a));
+  if (holes & H_MEMB) t->rb = SLOTS(vmemof(V, i->b));
   if (holes & (H_TAG | H_KTAG)) t->bn[0].off = vtags[tag];
   if (holes & H_WHY) t->x0 = vcheckref(V, i);
   if (holes & H_T1) t->x0 = vexitref(V, i->exit, EX_T1);
@@ -628,7 +636,7 @@ static int vanycode (VC *V, const VIns *i) {
                       how >= 3 ? H_C5 : 0);
   if (t == NULL) return 0;
   if (!i->c) t->a = (uint32_t)(i->k - 1);
-  else if (ty == TY_WAYS) t->rb = SLOTS(-1 - V->loc[i->c]);
+  else if (ty == TY_WAYS) t->rb = SLOTS(vmemof(V, i->c));
   else if (k) t->pc0 = l_castS2U(KINT(i->c));
   t->ra = SLOTS(V->top + (int)i->d);
   if (get && i->c) {  /* (a function gives the field: in the next version tier 1 does it) */
@@ -782,7 +790,7 @@ static int veffectcode (VC *V, VR r) {
       t->bn[0].off &= 0x0f; t->x1 = vexitref(V, i->exit, EX_T1);
       return 1;
     case VO_PUTNUM:
-      if (i->ty == TY_WAYS) { USE("tm_vputa_5", H_A5); t->ra = SLOTS(-1 - V->loc[i->c]); }
+      if (i->ty == TY_WAYS) { USE("tm_vputa_5", H_A5); t->ra = SLOTS(vmemof(V, i->c)); }
       else USE("tm_vputn_5_%d_%B_%a", H_C5);
       vnumat(t, i->k);
       return 1;
@@ -811,7 +819,7 @@ static int vvaluecode (VC *V, VR r) {
     case VO_SLOT: case VO_TMP:
       k = vslotin(V, i);
       if (!vslotcode(V, r, d, k)) return 0;
-      if (i->ty == TY_NIL || (mem && -1 - V->loc[r] == k)) return 1;  /* (it stays there) */
+      if (i->ty == TY_NIL || (mem && vmemof(V, r) == k)) return 1;  /* (it stays there) */
       break;
     case VO_SLOTIS:
       USE("tm_vslotis_5", H_SLOT | H_WHY | H_OUT);
@@ -880,7 +888,7 @@ static int vvaluecode (VC *V, VR r) {
       break;
     case VO_NEXTK:
       USE("tm_vnextk_5_%a7", H_T1 | H_OUT);
-      t->ra = SLOTS(-1 - V->loc[i->b]); t->rb = SLOTS(V->top + (int)i->k);
+      t->ra = SLOTS(vmemof(V, i->b)); t->rb = SLOTS(V->top + (int)i->k);
       break;
     default:
       if (name == NULL) return fail(R, "v:operation");
@@ -897,7 +905,7 @@ static int vvaluecode (VC *V, VR r) {
 typedef struct VMove { VR v, src; int to, from; } VMove;
 
 #define PLACE(r)  \
-	(ISK(r) ? -1 : !VHASREG(r) ? 63 - V->loc[r] : V->loc[r] + (VISFLT(r) ? 32 : 0))
+	(ISK(r) ? -1 : !VHASREG(r) ? 64 + vmemof(V, r) : V->loc[r] + (VISFLT(r) ? 32 : 0))
 #define PLACETY(p)	((p) >= 32 ? TY_FLT : TY_INT)
 
 /* the move 'm' to a block of 'era' */
@@ -986,7 +994,7 @@ static int vcmpcode (VC *V, const VBlock *B, const VIns *i) {
     if ((a = vfltreg(V, i->a, 7)) < 0 || !movereg(R, TY_FLT, 7, a)) return 0;
     if (ISK(i->b)) it = kitem(R, stencilnamed("t2_fcmp_%s_7_k", c), poolf(R, knum(V, i->b)));
     else if (VHASREG(i->b)) it = newitem(R, stencilnamed("t2_fcmp_%s_7_%d", c, V->loc[i->b])) >= 0;
-    else it = slotitem(R, stencilnamed("t2_fcmp_%s_7_m", c), -1 - V->loc[i->b]) >= 0;
+    else it = slotitem(R, stencilnamed("t2_fcmp_%s_7_m", c), vmemof(V, i->b)) >= 0;
   }
   else if (ISK(i->a)) {
     if ((b = vintreg(V, i->b, ISCR)) < 0) return 0;
@@ -1010,7 +1018,7 @@ static int vcmpcode (VC *V, const VBlock *B, const VIns *i) {
 static int vstep (VC *V, VR v, int k) {
   TR *R = V->R;
   int d = V->loc[v], it = VHASREG(v) ? newitem(R, stencilnamed("t2_iop_add_%d_%d_k", d, d)) :
-                          slotitem(R, JIT_ST_t2_iincm, -1 - d);
+                          slotitem(R, JIT_ST_t2_iincm, vmemof(V, v));
   if (it < 0) return 0;
   R->items[it].a = (uint32_t)k;
   return 1;
@@ -1064,7 +1072,7 @@ static int vloopcode (VC *V, int b) {
   else {
     if (i->b && !vstep(V, i->b, i->k)) return 0;
     it = VHASREG(i->a) ? newitem(R, stencilnamed("tm_vcount_%d", V->loc[i->a]))
-                       : slotitem(R, JIT_ST_tm_vcount_m, -1 - V->loc[i->a]);
+                       : slotitem(R, JIT_ST_tm_vcount_m, vmemof(V, i->a));
     if (it < 0) return 0;
   }
   R->items[it].target = ref(K_STUB, early ? to : V->nblocks + l);  /* (or by 'vloopmoves') */
