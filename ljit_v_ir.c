@@ -409,7 +409,7 @@ static VR vsnap (VC *V, int pc, VState *q) {
     vsnapslots(V, q, P->off, vlivearound(V, q, F));
     vsnapslots(V, q, VFUNC(F), VSBIT(F->nextra + 1) - 1);
   }
-  if (V->nobjs) vsnapobs(V, q, at);
+  if (V->nobjs || V->nfns) vsnapobs(V, q, at);
   if (V->nsnaps != n) return vsnap(V, pc, q);  /* (a value of a loop was made, whose check
                                               has an exit of its own in between) */
   V->snaps[n].frame = V->frame; V->snaps[n].pc = pc;

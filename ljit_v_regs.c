@@ -55,6 +55,7 @@ static void vmark (VC *V, VR *stack, VR v, int need) {
     V->need[v] = (unsigned char)nd;
     i = VI(v);
     if (nd == 1 && VSUM(i)) { o[no++] = i->a; }
+    else if (nd == 1 && i->op == VO_FNEW) { /* (its exits have those) */ }
     else if (nd == 1 && VREST(i)) { /* (see 'vneeds') */ }
     else {
       nd = V->need[v] = 2;

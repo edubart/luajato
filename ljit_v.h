@@ -83,6 +83,7 @@
 ** ljit_v_ir.c      the table of values: how one is made, folded, found again and placed
 ** ljit_v_table.c   arrays, fields and upvalues
 ** ljit_v_obj.c     tables that are not made
+** ljit_v_fn.c      closures that are not made
 ** ljit_v_lib.c     library functions
 ** ljit_v_call.c    calls
 ** ljit_v_loop.c    loops, and where ways meet
@@ -105,6 +106,7 @@
 #include <string.h>
 
 #include "ldebug.h"
+#include "lfunc.h"
 #include "lobject.h"
 #include "lopcodes.h"
 #include "lstate.h"
@@ -201,8 +203,8 @@ typedef struct TRVer {
   struct { int check, tag, n; } failed[MAXFAILED];  /* which ones, with what tag last,
                                    and how often */
   int nt1;             /* instructions of loops that run as in tier 1 */
-  int nfact;
-  TRFact fact[1];      /* [nfact]: what it was compiled with */
+  int nfact, maxfact;
+  TRFact fact[1];      /* [maxfact]: what it was compiled with */
 } TRVer;
 
 /* a way out where the region may learn */
@@ -269,6 +271,8 @@ typedef struct TR {
   int worse;           /* it was given up for the regions of its loops */
   int early;           /* its function has not come to its loops: what is in the slots was
                           left there by earlier calls, but for the arguments */
+  int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
+  int nofns;           /* no closure is a value */
   int usesci;          /* a value is in the register of 'ci' */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
@@ -304,6 +308,8 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VFLD	188	/* names below: slots of all frames; from it on: fields of objects */
 #define VNAMES	284
 #define VMAXFR	64	/* frames */
+#define VMAXFNS	16	/* closures that are not made */
+#define VMAXROUNDS	4	/* until all closures of a version are made */
 
 /* the sizes of the tables, by that of 'ir' */
 #define VMAXIR	(V->max)
@@ -414,7 +420,7 @@ typedef struct VLoop {
   VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
   VR slots[VNAMES]; int nphi;
   int nir, nblocks, nsnaps, nsnapslots, nconsts, npend, nframes, nobjs, nobnames, neras, nloops,
-      room, tmp;       /* the sizes of all tables before it */
+      room, tmp, nfns;  /* the sizes of all tables before it */
 } VLoop;
 
 typedef struct VSnap { int frame, pc, at, n; int x, open; } VSnap;
@@ -446,6 +452,19 @@ typedef struct VOb {   /* an object */
   VR from;             /* of which it is a copy */
   VObField f[VMAXKEYS];
 } VOb;
+
+typedef struct VFn {   /* a closure that is not made (ljit_v_fn.c) */
+  const Instruction *pc;  /* its OP_CLOSURE */
+  Proto *p;
+  int n;
+  struct {
+    int frame;         /* it is the variable in slot 'at' while this frame is there; or
+                          -1: upvalue 'at' of the closure 'v' (0: the region's) */
+    int at;
+    VR v;              /* the value of that variable after that, or 0: not known */
+    VR guard;          /* the check that 'v' is a closure with these upvalues */
+  } up[VMAXUPS];
+} VFn;
 
 typedef struct VHeld { unsigned char on[VNAMES], n[LUAJ_MAXOBJECTS]; } VHeld;
 
@@ -519,7 +538,7 @@ typedef struct VC {
   VSnap *snaps; int nsnaps;
   VSlot *snapslots; int nsnapslots;
 
-  /* the functions, and tables that are not made */
+  /* the functions, and tables and closures that are not made */
   VScan scans[VMAXFR]; int nscans;
   VFrame frames[VMAXFR]; int nframes;
   int top;             /* the slots of all frames */
@@ -530,6 +549,7 @@ typedef struct VC {
   int tmp;             /* spare slots after the frames: one of VO_GET, and of VO_ANY */
   int alias;           /* 'valiases' */
   VOb *objs; int nobjs, nobnames;  /* objects; names */
+  VFn fns[VMAXFNS]; int nfns;  /* closures */
   int maxob;           /* the most slots that an exit needs to make objects */
 
   /* where 'vbuild' is, and what it knows there */
@@ -779,6 +799,19 @@ V_FUNC VR vobvalue (VC *V, VR r, const TString *key, lua_Integer i);
 #define vobmeta(V,r)	vobvalue(V, r, VMT, 0)
 V_FUNC VR vreal (VC *V, VR r);
 V_FUNC void vsnapobs (VC *V, VState *q, int at);
+
+
+/* ljit_v_fn.c */
+#define VISFNEW(r)	(VI(r)->op == VO_FNEW)
+V_FUNC int vfnist1 (const VC *V, int pc);
+V_FUNC int vfnsmade (VC *V);
+V_FUNC void vfnsclosed (VC *V, int pc, int s);
+V_FUNC void vfnreal (VC *V, VR r);
+V_FUNC void vfnafter (VC *V, const VLoop *L, VR r);
+V_FUNC int vthere (const VC *V, int f);
+V_FUNC VR vnewfn (VC *V, int pc);
+V_FUNC void vsnapfn (VC *V, VState *q, VR r, unsigned char *done);
+V_FUNC int vfnmake (VC *V, VR r, int s, const VSlot *e, int n, int top);
 
 
 /* ljit_v_lib.c */

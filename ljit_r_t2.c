@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "ldo.h"
+#include "lfunc.h"
 #include "lgc.h"
 #include "lmem.h"
 #include "lobject.h"
@@ -287,6 +288,29 @@ void luaJ_costprint (void) {  /* pieces, bytes, ns of tier 1, then tier 2 */
 }
 #endif
 
+/* so does a closure */
+static void realfn (lua_State *L, StkId base, StkId ra, const VTpl *d) {
+  LClosure *cl;
+  int k;
+  L->top.p = base + d->top;  /* (an emergency collection) */
+  cl = luaF_newLclosure(L, d->n);
+  cl->p = d->fn;
+  setclLvalue2s(L, ra, cl);
+  for (k = 0; k < d->n; k++) {
+    StkId o = base + d->f[k].slot;
+    if (d->f[k].at == VUP_SLOT) cl->upvals[k] = luaF_findupval(L, o);
+    else if (d->f[k].at == VUP_OF) cl->upvals[k] = clLvalue(s2v(o))->upvals[d->f[k].i];
+    else {
+      GCObject *o1 = luaC_newobj(L, LUA_VUPVAL, sizeof(UpVal));
+      UpVal *uv = gco2upv(o1);
+      uv->v.p = &uv->u.value;
+      setobj(L, uv->v.p, s2v(o));
+      cl->upvals[k] = uv;
+    }
+    luaC_objbarrier(L, cl, cl->upvals[k]);
+  }
+}
+
 /* the virtual table 'd' gets real, in slot 'ra': as a copy of its constructor's
    template, or step by step */
 void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
@@ -294,6 +318,11 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
   StkId top = L->top.p;
   Table *t = d->tpl ? luaJ_h_newtpl(L, (JitTpl *)(uintptr_t)d->tpl) : NULL;
   int k, copy = (t != NULL);
+  if (d->fn != NULL) {
+    realfn(L, base, ra, d);
+    L->top.p = top;
+    return;
+  }
   if (d->whole && copy) {  /* (nothing can be collected meanwhile) */
     for (k = 0; k < d->n; k++) {
       const TValue *v = s2v(base + d->f[k].slot);

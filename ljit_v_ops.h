@@ -144,6 +144,8 @@ OP(PUTNUM,  V_PUT,          U_ABCD) /* item b + k, or that field, becomes the nu
 OP(NEW,     V_VAL | V_EXIT, U_AB)   /* a table with the keys of object k; no store. Its
                                        metatable is c while the world is d; it is like
                                        the one that was seen while the tags are 'mem' */
+OP(FNEW,    V_VAL,          U_AB)   /* the closure that k says ('VFn'): it is never made in
+                                       the region, only by exits */
 OP(BOUND,   V_CHK,          U_AB,   "tm_vbnd_%B7_%a", H_K | H_WHY)
             /* b + k is an index of the array of table a (from 0) */
 OP(TAG,     V_CHK,          U_AB,   "tm_vtag%e_%B7_%a", H_K | H_TAG | H_WHY)

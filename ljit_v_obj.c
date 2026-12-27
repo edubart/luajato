@@ -676,6 +676,8 @@ static int vobclose (VC *V, VLoop *L) {
 static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
   const VOb *o;
   int j;
+  if (r == 0 || r == VDEAD || (r & VLAZY)) return;
+  if (VISFNEW(r)) { vsnapfn(V, q, r, done); return; }
   if (!VISOBJ(r) || done[VI(r)->k]) return;
   done[VI(r)->k] = 1;
   o = OB(r);
@@ -695,19 +697,35 @@ static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
 
 /* those of the slots in the exit from 'at' on */
 void vsnapobs (VC *V, VState *q, int at) {
-  unsigned char done[LUAJ_MAXOBJECTS] = {0};
+  unsigned char done[LUAJ_MAXOBJECTS + VMAXFNS] = {0};
   int j, from = V->nsnapslots;
   for (j = at; j < from; j++) vsnapob(V, q, V->snapslots[j].v, done);
   if (V->nsnapslots - from > V->maxob) V->maxob = V->nsnapslots - from;
 }
 
+/* the code that makes 'y' in slot 's' */
+static int vtplitem (VC *V, int s, VTpl *y) {
+  TR *R = V->R;
+  VTpl *d;
+  int j;
+  for (d = R->ver->tpls; d != NULL; d = d->next) {
+    y->next = d->next;
+    if (memcmp(d, y, sizeof(*y)) == 0) break;
+  }
+  if (d == NULL) {
+    if ((d = (VTpl *)malloc(sizeof(*y))) == NULL) return fail(R, "out of memory");
+    y->next = R->ver->tpls; *d = *y; R->ver->tpls = d;
+  }
+  if ((j = slotitem(R, JIT_ST_tr_real, s)) < 0) return 0;
+  R->items[j].pc0 = ADDR(d);
+  return 1;
+}
+
 /* the code that makes object 'r' in slot 's', its 'n' fields 'f' being in the
    slots after it, and what the exit needs up to 'top' (a collection keeps that) */
 static int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top) {
-  TR *R = V->R;
   const VOb *o = OB(r);
-  VTpl y, *d;
-  Item *t;
+  VTpl y;
   const JitTpl *c;
   unsigned char on[VMAXKEYS];
   int j, m, item, at = s + 1;
@@ -735,17 +753,7 @@ static int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top) {
     y.whole &= (y.f[j++].at != VNOTPL);
   }
   y.top = top; y.n = j;
-  for (d = R->ver->tpls; d != NULL; d = d->next) {
-    y.next = d->next;
-    if (memcmp(d, &y, sizeof(y)) == 0) break;
-  }
-  if (d == NULL) {
-    if ((d = (VTpl *)malloc(sizeof(y))) == NULL) return fail(R, "out of memory");
-    y.next = R->ver->tpls; *d = y; R->ver->tpls = d;
-  }
-  if ((j = slotitem(R, JIT_ST_tr_real, s)) < 0) return 0;
-  t = &R->items[j]; t->pc0 = ADDR(d);
-  return 1;
+  return vtplitem(V, s, &y);
 }
 
 /* the code of VO_NEW */

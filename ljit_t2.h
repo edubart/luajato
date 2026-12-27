@@ -122,8 +122,11 @@ typedef struct JitT2Stats {
   void *mem;  /* kept from one compilation to the next (ljit_v.c), or NULL */
 } JitT2Stats;
 
-/* how a table that was not made (ljit_v_obj.c) is made after all */
+/* how a table that was not made (ljit_v_obj.c) is made after all, or a closure (ljit_v_fn.c) */
 #define VMAXKEYS	8
+#define VMAXUPS		VMAXKEYS
+enum { VUP_SLOT, VUP_VALUE, VUP_OF };  /* 'at' of an upvalue: the variable in 'slot'; one of
+                        its own with the value there; number 'i' of the closure there */
 #define VNOTPL	(~0u)	/* (not in it) */
 typedef struct VTpl {
   struct VTpl *next;    /* (all of a version) */
@@ -136,6 +139,7 @@ typedef struct VTpl {
   const struct JitTpl *tpl;  /* that of its constructor, or NULL; with the
                                 fields at offsets 'at' of its nodes: */
   int whole;            /* all are there */
+  struct Proto *fn;     /* of a closure, whose upvalues 'f' has; or NULL */
 } VTpl;
 
 /* ljit_v.c, for ljit_r_t2.c */

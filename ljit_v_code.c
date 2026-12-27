@@ -159,6 +159,9 @@ int vtoslot (VC *V, VR v, int slot) {
   return 1;
 }
 
+/* is 'v' made by exits? */
+#define VSUNK(v)	(VISOBJ(v) || VISFNEW(v))
+
 /* An exit's list 'e' has values for slots, then, from its first VS_OBJ on, the objects to make,
    each with the values of its fields.  These wait in slots of their own: which one of them
    entry 'j' has, or -1 */
@@ -190,17 +193,18 @@ static int vexitvalues (VC *V, const VSnap *s, int first) {
     int slot = e[j].s;
     if (slot == VS_OBJ) slot = at++;
     else if (j > first) slot = slot & VTAGOF ? VTAGOF + at - 1 : at++;  /* a field */
-    if (!VISOBJ(e[j].v)) { if (!vtoslot(V, e[j].v, slot)) return 0; }
+    if (!VSUNK(e[j].v)) { if (!vtoslot(V, e[j].v, slot)) return 0; }
     else if (j >= first && slotitem(V->R, JIT_ST_tr_nil, slot) < 0) return 0;  /* (not yet) */
   }
   if (first == s->n) return 1;
   for (j = first; j < s->n; j = k) {  /* the objects, those in fields first ... */
     for (k = j + 1; k < s->n && e[k].s != VS_OBJ; k++)
-      if (VISOBJ(e[k].v) && !vobcopy(V, e, k, area)) return 0;
-    if (!vobmake(V, e[j].v, area + vobat(e, j), &e[j + 1], k - j - 1, at)) return 0;
+      if (VSUNK(e[k].v) && !vobcopy(V, e, k, area)) return 0;
+    if (!(VISOBJ(e[j].v) ? vobmake : vfnmake)(V, e[j].v, area + vobat(e, j), &e[j + 1],
+                                            k - j - 1, at)) return 0;
   }
   for (j = 0; j < first; j++)  /* ... and the slots that have them */
-    if (VISOBJ(e[j].v) && !vobcopy(V, e, j, area)) return 0;
+    if (VSUNK(e[j].v) && !vobcopy(V, e, j, area)) return 0;
   return 1;
 }
 
@@ -682,6 +686,7 @@ static int vlittercode (VC *V, const VIns *i) {
 #define EACH(r,op)	(r = V->chain[op]; r; r = VI(r)->prev)
 #define INSIDE(r)	(VI(r)->block >= from && VI(r)->block <= to)
   for EACH(r, VO_OBJ) n += INSIDE(r) && vunmade(V, r, to);
+  for EACH(r, VO_FNEW) n += INSIDE(r);
   for EACH(r, VO_NOP) n += VI(r)->k && INSIDE(r);
   for EACH(r, VO_FAST) n += VI(r)->ty == TY_STR && V->need[r] < 2 && INSIDE(r);
 #undef EACH

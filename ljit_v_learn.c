@@ -123,7 +123,8 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
       if (f->callee != NULL || f->at.part != AT_VALUE ||
           at < code + r->head || at > code + r->end) continue;
       if (GET_OPCODE(*at) != OP_GETTABLE && GET_OPCODE(*at) != OP_GETI &&
-          GET_OPCODE(*at) != OP_SETTABLE && GET_OPCODE(*at) != OP_SETI) continue;
+          GET_OPCODE(*at) != OP_SETTABLE && GET_OPCODE(*at) != OP_SETI &&
+          GET_OPCODE(*at) != OP_CLOSURE) continue;
       for (q = v->fact; q < v->fact + v->nfact && !samesite(q->at, f->at); q++) ;
       if (q == v->fact + v->nfact) {
         if (v->nfact == n) return;
@@ -139,8 +140,9 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
    nothing new */
 TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   int i, news = 0, n = g ? g->v->nfact + g->v->nfailed : MAXINHERIT;
-  TRVer *v = (TRVer *)calloc(1, sizeof(TRVer) + (size_t)n * sizeof(TRFact));
+  TRVer *v = (TRVer *)calloc(1, sizeof(TRVer) + (size_t)(n + VMAXFNS) * sizeof(TRFact));
   if (v == NULL) return NULL;
+  v->maxfact = n + VMAXFNS;
   if (g == NULL) { inherit(v, r, n); return v; }
   memcpy(v->fact, g->v->fact, (size_t)g->v->nfact * sizeof(TRFact));
   v->nfact = g->v->nfact;
