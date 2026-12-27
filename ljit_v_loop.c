@@ -757,6 +757,10 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
     }
     return vopen(V, head, a, run) ? head : -1;
   }
+  if (seen->at.peel == PEEL_NONE && !V->loops[VLOOP].mem && vchancepeel(V, pc)) {
+    V->redo = V->peel = VLOOP;
+    return -1;
+  }
   if ((res = vclose(V, pc)) < 0) {
     V->redo = V->bad ? vfirstloop(V, VLOOP) : VLOOP;
     return -1;

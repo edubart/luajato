@@ -575,8 +575,10 @@ int vlint (VC *V) {
       if (V->need[r] < 2) continue;
       if (VI(r)->op == VO_LEADS) vlintleads(V, r);
       vlintproof(V, r);
-      for (n = voperands(V, r, o), j = 0; j < n; j++)
+      for (n = voperands(V, r, o), j = 0; j < n; j++) {
         vlintuse(V, r, o[j], b, V->pos[r], "operand");
+        vmust(V, VI(o[j])->ty != TY_OBJ, r, "reads an object as if it was a table");
+      }
       if (vexitof(VI(r))) {
         const VSnap *s = &V->snaps[VI(r)->exit];
         for (j = 0; j < s->n; j++) vlintuse(V, r, V->snapslots[s->at + j].v, b, V->pos[r], "exit");
@@ -584,6 +586,15 @@ int vlint (VC *V) {
     }
   }
   return 1;
+}
+
+/* the state has no old name of an object: one that is a table since then, on each way to here */
+void vlintnames (const VC *V) {
+  int s;
+  for (s = 0; s < V->nobnames; s++) {
+    VR r = V->st.s[s], t = VOBNAME(r) ? OB(r)->real : 0;
+    vmust(V, t == 0 || !vdom(V, VI(t)->block, V->st.block), r, "is an old name of a table");
+  }
 }
 
 /* The places of values: integer registers, float ones, then slots.  'vlintregs' goes through
@@ -871,8 +882,9 @@ static Ref *forceable (TR *R, Item *t, int *st) {
   return res;
 }
 
-/* LUA_JIT_FORCE=SEED: checks fail on purpose ('force') and, if SEED is odd, instructions are
-   refused ('vunlucky').  With '-' after it: only what changes no sizes of memory */
+/* LUA_JIT_FORCE=SEED: checks fail on purpose ('force') and, if SEED is odd, the compiler takes
+   some of its decisions by chance ('vchance').  With '-' after it: only what changes no sizes
+   of memory */
 static struct { int on, all; uint64_t seed; } forcing = {-1, 0, 0};
 
 static int forces (void) {
@@ -885,24 +897,46 @@ static int forces (void) {
   return forcing.on;
 }
 
+/* true for one of 'n' places: 'what' decides at 'pc' of 'frame' */
+static int vchance (const VC *V, int frame, int pc, unsigned what, unsigned n) {
+  const TR *R = V->R;
+  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why || V->redo) return 0;
+  return (mixbits(mixbits(forcing.seed << 32 |
+                          (uint32_t)V->frames[frame].scan->p->linedefined) +
+                  ((uint64_t)pc << 32 | (uint64_t)R->ref->nver << 16 | (uint64_t)frame << 2 |
+                   what)) >> 32) % n == 0;
+}
+
 /* Is the instruction at 'pc', just compiled, one of about 16 that are refused?  All that it did
    has to be undone, and it runs as in tier 1 then.  Not one that the compiler never refuses.
    'head': or the loop that begins there */
 int vunlucky (const VC *V, int frame, int pc, int head) {
-  const TR *R = V->R;
   const VFrame *F = &V->frames[frame];
   Instruction i = F->code[pc];
   OpCode op = GET_OPCODE(i);
-  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why || V->redo) return 0;
   if (!head &&
       (op == OP_LFALSESKIP || op == OP_EXTRAARG || VISMMBIN(op) ||
        (op == OP_SETLIST && VISCOPY(V->st.s[F->off + GETARG_A(i)])) ||  /* ('vcopylist') */
        (frame == 0 && (op == OP_FORLOOP || op == OP_JMP || (op >= OP_RETURN && op <= OP_RETURN1) ||
                        V->tier1[pc - F->scan->head]))))
     return 0;
-  return mixbits(mixbits(forcing.seed << 32 | (uint32_t)F->scan->p->linedefined) +
-                 ((uint64_t)pc << 32 | (uint64_t)R->ref->nver << 16 | (uint64_t)frame << 1 |
-                  (uint64_t)head)) >> 60 == 0;
+  return vchance(V, frame, pc, head != 0, 16);
+}
+
+/* does the loop that ends at 'pc' get its first turn compiled apart, needed or not? */
+int vchancepeel (const VC *V, int pc) { return vchance(V, V->frame, pc, 2, 8); }
+
+/* a new object is made a table before 'pc', needed or not: one of the state's.  Not one that
+   can't be: that is no reason to refuse this instruction.  0: no room */
+int vchancereal (VC *V, int pc) {
+  int s;
+  for (s = 0; s < V->nobnames; s++)
+    if (VISOBJ(V->st.s[s]) && vchance(V, V->frame, pc + s, 3, 32)) {
+      vreal(V, V->st.s[s]);
+      if (V->R->why && !V->full) { vcut(V, VTHISINSTR); vforgive(V); }
+      break;
+    }
+  return V->R->why == NULL;
 }
 
 int force (TR *R) {

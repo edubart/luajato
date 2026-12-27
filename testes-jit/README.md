@@ -100,7 +100,8 @@ and every chosen check prints how often it was taken: kind (T: tier 1, I: interp
 L: load) with what it learns (its `fb`), then body, call or index (in an inlined function or `__index`
 function), and the version; `LUA_JIT_FORCE=0` only counts the exits.
 With an odd N the compiler also refuses about one of 16 instructions after it has compiled them (`vunlucky`),
-so that all they did is undone and they run as in tier 1: `LUA_JIT_STATS=1` names them, `v:unlucky`.
+so that all they did is undone and they run as in tier 1: `LUA_JIT_STATS=1` names them, `v:unlucky`. By the same
+chance (`vchance`) it makes new objects tables too early and compiles first turns of loops apart where nobody asked.
 Not forced: the way of a test that was not compiled, and the jump of a bridge's arithmetic to its MMBIN (there the
 condition is part of the state: a MMBIN of two numbers raises an error), the second and later checks inside
 one stencil (the first stands for them), what tier 1 checks. A hook wants room in the stack, so it

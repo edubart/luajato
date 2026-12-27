@@ -950,6 +950,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   if (V->alt && V->alt != VREAL) vnextfn(V, pc);
   /* (for when it is refused later) */
   vremember(V, &V->loops[VTHISINSTR]);
+  if (op != OP_JMP && !vchancereal(V, pc)) return -1;
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
   if ((p = viserror(V, pc) || vnilop(V, pc)) || vneverread(V, pc)) {  /* (the last learns) */
     vexit(V, pc, p ? EX_T1 : EX_GUARD);
@@ -1094,6 +1095,7 @@ int vbuild (VC *V) {
     if (V->frame == 0) R->pc = at;
     if (!varrive(V, pc)) return 0;
     if (V->st.dead) { vunreached(V, pc++); continue; }
+    vlintnames(V);
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */
     f = V->frame;
     if (at == pc) {
