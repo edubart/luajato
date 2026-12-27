@@ -150,7 +150,7 @@ line prints its rerun command.
 
   The selftail generator (`fuzzgen_selftail.lua`) writes functions that call themselves in the place of a return: under conditions, out of loops, with arguments moved, missing, surplus or of new types, and with `...` passed on, cut or grown.
 
-  The ipairs generator (`fuzzgen_ipairs.lua`) writes loops over `ipairs`, nested, with one or two variables, left in every way, whose table grows, shrinks, gets holes, items in the hash part, a metatable or is replaced, and in which `ipairs` is another function late.  It prints live variables only: dead slots differ (JIT_REPORT.md).
+  The ipairs generator (`fuzzgen_ipairs.lua`) writes loops over `ipairs`, nested, with one or two variables, left in every way, whose table grows, shrinks, gets holes, items in the hash part, a metatable or is replaced, and in which `ipairs` is another function late.  It prints live variables only: dead slots differ (DIFFERENCES.md).
 
   The live generator (`fuzzgen_live.lua`) has more live integers, floats and tables than registers in one hot loop, with calls of C functions in between: what goes through the scratch register.
 
@@ -180,7 +180,7 @@ line prints its rerun command.
   The mix generator (`fuzzgen_mix.lua`) takes the programs of gc, coro and hook by turns and makes their classes `__index` functions, so that these meet collections, yields, errors and hooks.
 
   The reg generator (`fuzzgen_reg.lua`) aims at the region compiler: functions called 150 times (enough for tier 1 and then tier 2, so whole bodies become regions; those of t2 run 40 times and do not at the default threshold), nests three deep with `break` and `goto`, runs of plain arithmetic, copies pending over the branches of `and`/`or` arguments, upvalue moves, inlined leaves with one, two or no results, methods, small library functions, helpers that change object layouts, metatables, upvalues, locals (debug.setlocal) and globals.
-  Its frame dumps print dead `(temporary)` slots, whose values stock itself changes in up to 1% of the runs of some programs: about 2 seeds in 10,000 are UNSTABLE or RARE (above).  Half of the dumping programs (`% 12 == 9`) have no loop over `ipairs` and print these slots; the others leave them out, since such a loop in a region leaves other values there (JIT_REPORT.md).  With a hardstack build set `REG_NOTEMPS=1`, which leaves these slots out: there about 5% of the seeds differ in them.
+  Its frame dumps print dead `(temporary)` slots, whose values stock itself changes in up to 1% of the runs of some programs: about 2 seeds in 10,000 are UNSTABLE or RARE (above).  Half of the dumping programs (`% 12 == 9`) have no loop over `ipairs` and print these slots; the others leave them out, since such a loop in a region leaves other values there (DIFFERENCES.md).  With a hardstack build set `REG_NOTEMPS=1`, which leaves these slots out: there about 5% of the seeds differ in them.
   Calls of `math.exp`, `fmod`, ... and `assert` (its results used, and replaced by another function late) are everywhere, also in the leaves.
   By seed: `% 2` shapes change, `% 3 == 1` numbers only, `% 4 == 1` upvalues joined to locals of the running frame (debug.upvaluejoin), `% 5 == 2` coroutines, `% 6 == 3` frame dumps, `% 7 == 3` hooks.
 

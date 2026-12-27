@@ -1,5 +1,7 @@
 # JIT report
 
+This is the report on how the JIT was made: measurements, decisions, and what was tried. To use it, read [README.md](README.md); for the sources, [INTERNALS.md](INTERNALS.md).
+
 A copy-and-patch method JIT for Lua 5.5 on 64-bit little-endian machines: Linux on amd64, arm64 and riscv64, and Windows on amd64, built with GCC or, on amd64 and arm64 Linux, clang. No tracing, no assembler at run time, no library dependencies.
 
 ## Where it stands (2026-12-26, branch `jit-next3`)
@@ -34,7 +36,7 @@ So on everyday programs that it was not tuned on, `jit-next3` is about 5% slower
 
 Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 times stock's, 1.2 times LuaJIT's). The programs of the tables were in `bench/` until 2026-12-26 (commit d5700c87); most are now cases of the present suite (bench/README.md), in smaller sizes, so new numbers do not compare with these.
 
-- **Size**: 22,437 lines in `ljit*.c` and `ljit*.h`, without the generated `ljit_stencils.h` and what only test builds contain (`ljit_v_test.c`, `ljit_r_mutate.c`). Lua's core has 22,564, `jit-next2` 23,724, and this branch had 32,200 while it held both region compilers (82faec23). The limit is twice Lua's core, 45,128. The generator has 1,384 lines of Lua more.
+- **Size**: 24,156 lines (1eeac5aa) in `ljit*.c` and `ljit*.h`, without the generated `ljit_stencils.h` and what only test builds contain (`ljit_v_test.c`, `ljit_r_mutate.c`). Lua's core (without the libraries, `lauxlib`, `ltests` and `lua.c`) has 22,429, `jit-next2` 23,724, and this branch had 32,200 while it held both region compilers (82faec23). The limit is twice Lua's core, 44,858. The generator has 1,428 lines of Lua more.
 - **Compiling**: tier 1 compiles a function after 64 calls or loop turns, tier 2 a loop or function after 1024 more. A region gets a new version when one check has failed once for each 512 bytes of its code, twice as often with each version before it, 32 times at least, and in one of 32 entries (`worthwhile` in `ljit_v_learn.c`).
 
 ## Goal and rules
@@ -103,73 +105,33 @@ Rules for changes in tier 2:
 
 ## Difference from stock Lua
 
-`git diff master` over Lua's own files: +221 / -4 lines in 16 C files and headers; the most in `lvm.c` (+87: entry, return and back-edge hooks). And `makefile` (+264 / -10) and `.gitignore`. With `LUA_USE_JIT` undefined the `.c` files give the same tokens as stock, except for one GCC attribute on `luaV_execute` and four statements in `ldo.c` for `coyield` (`ljit_r_call.c`), which do nothing then.
+What a program can notice is in [DIFFERENCES.md](DIFFERENCES.md); every new difference must be added there.
 
-Known differences in behaviour. All are harmless for ordinary programs; every new one must be added here.
+`ljit_limits.h` has all thresholds and limits. A build changes them with `make JITDEFS='-DLUAJ_MAXCODE=128'`, a program that starts Lua the first four of these by environment variables:
 
-*Memory and the collector*
+| what | default | variable | at the limit | why there is one |
+|---|---|---|---|---|
+| machine code of a state | 64 MB | `LUA_JIT_MAXCODE` | regions get no code from 7/8 on, so that new functions still get tier 1; then these run in the interpreter, and are tried again now and then, as collected functions give their code back | calls in the code reach 2 GB (arm64: 128 MB), so at most 512 MB (32) |
+| bytecodes of a region | 2,500 | `LUA_JIT_MAXREGION` | tier 1, and the loops inside get regions of their own | compile time |
+| bytecodes inlined into it | 900 | `LUA_JIT_MAXINLINE` | that call is a call | compile time |
+| its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so 400 to 32,000 |
+| bytecodes compiled for it, with loops that begin again counted each time | 54,400 | | tier 1, and the loops inside get regions of their own | compile time: each loop around another can double it |
+| inlined functions in each other | 4 | | that call is a call | there are templates for up to 4 |
+| registers of a function | 120 | | tier 1 | sets of 128 bits, one for each instruction |
+| loops of a region, tables not made | 32, 60 | | tier 1; the table is made | sizes of the compiler's tables; at most 200, 64 |
 
-- `collectgarbage("count")` is 16 bytes higher per function prototype, in every mode, and does not count the JIT's own memory (20,000 hot functions made by `load`: 126 MB resident, 45 MB in stock).
-- `string.format` with `%s` makes its result before the collection step that is due, not after it.
-- `string.format` and `table.concat` do not create the string of each number they put into the result, nor `string.format` the buffer object (a userdata) that stock creates for a `%f` behind other text. So `collectgarbage("count")` grows less.
-- A table that nothing needs as a table, or a closure that is only called, is not created (`ljit_v_obj.c`, `ljit_v_fn.c`): it does not count in `collectgarbage("count")`. Compiled code still starts collections for the tables it does not create (`tr_litter`), but later than stock, so finalizers run after more turns.
-- So collections come at slightly other moments. What depends on them can differ: when a finalizer runs, dead stack slots seen by `debug.getlocal`, and which message a second stack overflow inside an error handler gives.
-- `debug.getlocal` may show other values in dead `(temporary)` slots, those that no variable or pending expression owns: a region does not run an `__index` function again when it knows the method, so the slots where stock would have left that function, the object, the key and the method keep what they had; and `math.floor(x / y)` of integers never computes the quotient, so the slot of the argument shows the result. Live variables and temporaries always match.
-- The same after a test `type(x) == "name"`: a region does not call `type`, so the name is not left in the dead slot. And a table that is not created is not left in dead slots either, and `setmetatable` called for no result may leave the table where stock leaves the function.
-- The same in a loop over `ipairs` and after it: a region does not call the iterator, so the dead `(temporary)` slots above the loop's variables do not get the copy of the iterator, the table and the index that stock leaves there. The variables and the `(for state)` slots always match.
-- More generally, a region does not store a value that nothing reads again (`vneeds` in `ljit_v_regs.c`), so `debug.getlocal` may show an older value in any dead `(temporary)` slot. A collection that runs inside a metamethod or a hook, or a step of the collector in the region, marks the whole frame: an object that only such a slot refers to can die earlier or later than in stock. (A freed object is never there: each collection marks or clears every slot before it frees anything. And at a call in Lua code, `collectgarbage()` too, what lies below the call is stored.) In functions without debug information, where every slot is a `(temporary)`, regions store as before.
-- An order function of `table.sort` that looks at the frame of `sort` with `debug.getlocal` sees other `(C temporary)` values there.
-- The registry (`debug.getregistry`) has one more key, a light userdata, for a table in which the JIT keeps its own objects.
-- `select('#', ...)` in a region copies no arguments, so a recursion that ends with a stack overflow there can get one instruction further.
-- A constructor with constant keys starts from a prepared table that has all its keys, without values. When a hook starts in the middle of it, the interpreter goes on with that table, so a field whose value is nil keeps a free node, and after later insertions `pairs` may give another order than in stock.
-- After "not enough memory" at a table constructor, a traceback names the right line; stock names an earlier one.
+A loop of which each turn has to run more than 8,000 bytecodes, or a function of which each call has to, stays in the interpreter (`LUAJ_MAXBODY`): its code, 200 to 400 bytes for each, would not stay in the CPU's caches from one turn to the next. What a jump can pass over or what comes after a first `return` or `break` does not count, so a long loop of which each turn takes one of many branches is compiled; a small loop in a long one gets the function compiled, too. Thousands of small functions that are all called about equally often have the same problem and are compiled: 4,000 of them ran 4 to 6 times slower than without the JIT, 1,000 between level and 2 times.
 
-*Hooks*
-
-- A hook installed asynchronously (from a signal handler, as Ctrl-C in `lua`) may be noticed late, never early: by a few instructions, by the time of a library call, or, in a counted loop without inner loops, library calls and strings that are compared or used as keys, by up to 65,536 turns. One that arrives after a function's last loop or library call may miss its return event, or see older values in variables that the function does not use any more. Hooks set with `debug.sethook` match stock exactly.
-
-*Limits*
-
-- The `lua` executable's allocator must not be called from a second thread.
-- A nesting level Lua to C to Lua needs 40-120 bytes more C stack.
-- `ljit_limits.h` has all thresholds and limits. A build changes them with `make JITDEFS='-DLUAJ_MAXCODE=128'`, a program that starts Lua the first four of these by environment variables:
-
-  | what | default | variable | at the limit | why there is one |
-  |---|---|---|---|---|
-  | machine code of a state | 64 MB | `LUA_JIT_MAXCODE` | regions get no code from 7/8 on, so that new functions still get tier 1; then these run in the interpreter, and are tried again now and then, as collected functions give their code back | calls in the code reach 2 GB (arm64: 128 MB), so at most 512 MB (32) |
-  | bytecodes of a region | 2,500 | `LUA_JIT_MAXREGION` | tier 1, and the loops inside get regions of their own | compile time |
-  | bytecodes inlined into it | 900 | `LUA_JIT_MAXINLINE` | that call is a call | compile time |
-  | its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so 400 to 32,000 |
-  | bytecodes compiled for it, with loops that begin again counted each time | 54,400 | | tier 1, and the loops inside get regions of their own | compile time: each loop around another can double it |
-  | inlined functions in each other | 4 | | that call is a call | there are templates for up to 4 |
-  | registers of a function | 120 | | tier 1 | sets of 128 bits, one for each instruction |
-  | loops of a region, tables not made | 32, 60 | | tier 1; the table is made | sizes of the compiler's tables; at most 200, 64 |
-
-- Each state reserves 96 MB (4/3 of its code size) of addresses near the executable; where some states have taken that, further ones get 12 MB for code. There is room for about 230 states (115 without PIE); others run in the interpreter until one is closed.
-- A loop of which each turn has to run more than 8,000 bytecodes, or a function of which each call has to, stays in the interpreter (`LUAJ_MAXBODY`): its code, 200 to 400 bytes for each, would not stay in the CPU's caches from one turn to the next. What a jump can pass over or what comes after a first `return` or `break` does not count, so a long loop of which each turn takes one of many branches is compiled; a small loop in a long one gets the function compiled, too. Thousands of small functions that are all called about equally often have the same problem and are compiled: 4,000 of them ran 4 to 6 times slower than without the JIT, 1,000 between level and 2 times.
-- A function with thousands of loops gets tier 2 only for the first ones that get hot (`LUAJ_MAXWORK`).
-- If a process gives up the right to make memory executable after the first compilation (`PR_SET_MDWE`, a seccomp filter on `mprotect`), what is compiled stays in use and nothing more is compiled. Given up earlier, the JIT stays off.
-- The JIT needs 64-bit integers and doubles; `LUA_32BITS` needs `JIT=0`.
-- A host that sets another floating-point rounding than to nearest (`fesetround`) may get other last digits, integers from `math.floor(x / y)` above 2^52 and signs of zero than in stock, some of them with `LUA_JIT=0` too. (GCC supports that only with `-frounding-math`, which neither this Lua nor stock is built with.)
-
-*Machines*
-
-- arm64 and riscv64: a function with more than about 1 MB of machine code (some thousands of instructions) stays in the interpreter; on riscv64 also one with more than 127 registers.
-- arm64: where `malloc` returns pointers with a tag in the top byte (Android, HWASan, MTE), nothing is compiled.
-- arm64: a state that goes to another thread without a system call could in theory run stale code on the new CPU after code memory was reused (`testes-jit/icstress.c` tests it on hardware).
-- arm64 and riscv64: a region with slots further than 255 (riscv64: 127) from the start of its frame is not compiled; its loop stays in tier 1.  On riscv64 that is one or two regions in 3 of 12 benchmarks.
-- arm64: with two NaNs, `+` and `*` return the first, as on amd64; stock built by GCC 16 for arm64 returns the second. Only the sign that `-(0/0) + 0/0` prints can differ.
-
-Bugs of stock Lua 5.5 are the same here: they are reported upstream, not fixed in this tree.
+A function with thousands of loops gets tier 2 only for the first ones that get hot (`LUAJ_MAXWORK`). On arm64 and riscv64 a region with slots further than 255 (riscv64: 127) from the start of its frame is not compiled; its loop stays in tier 1. On riscv64 that is one or two regions in 3 of 12 benchmarks.
 
 ## Correctness
 
 `testes-jit/check.sh` (about 3 minutes on 16 CPUs) and `check.sh --full` (10 to 15). The full check has:
 
 - the upstream suite with everything compiled, with an exit after every instruction and with the JIT off, also with assertions, sanitizers and a stack that moves at every chance;
-- about 800 Lua programs compared with stock Lua (`testes-jit/run.sh`: 761 cases of the JIT, and a suite with libraries of other authors), without the JIT, with tier 1 only and with both tiers; the suite and the cases of that time ran 96% of the lines of stock's C code;
-- tens of thousands of generated programs from 82 generators, some without debug information;
-- mutation testing: each of the about 450 guards and decisions is removed once, and a test must notice (known exceptions: `KNOWN` in `mutate.sh`);
+- over 900 Lua programs compared with stock Lua (`testes-jit/run.sh`: the cases of the JIT, and a suite with libraries of other authors), without the JIT, with tier 1 only and with both tiers; the suite and the cases of that time ran 96% of the lines of stock's C code;
+- tens of thousands of generated programs from about 85 generators, some without debug information;
+- mutation testing: each of the over 500 guards and decisions is removed once, and a test must notice (known exceptions: `KNOWN` in `mutate.sh`);
 - checks of regions while they run (`ljit_v_test.c`): each value that is used again, and each tag, layout and bound that a region relies on, is compared with memory by plain C;
 - checks of regions that fail on purpose (`LUA_JIT_FORCE`, test builds only), so that exits are taken which a program hardly ever takes;
 - a verifier of the machine code against what GCC produced.
@@ -188,7 +150,7 @@ The JIT uses no atomic operations and no variables that states share: what count
 
 Independent reviewers found what these checks had passed, each time after a large change: six bugs in the region compiler, a crash after a hook had yielded, a call into a freed function, a loop counter changed to a float by `debug.setlocal`. All are fixed and have a case. **A large change needs such a review.**
 
-The last crash was found only on the morning of 2026-12-26, by a generated program (`fuzzgen_reg.lua`, seed 7032), after the final review of `jit-next3`: a loop that called the function in a variable twice could read upvalues before the check which function it was, with default settings, too. It is cured in 3feed500 (case `t2_val_isguard.lua`). `check.sh` passed on 3feed500 afterwards, all 61 steps, and so did all test files and 2,000 new seeds of the 82 generators in a separate run. The last wrong result was found the same day by `t2_val_rare.lua`, once `rawget` used the same template: a constant key of more than 40 characters, read from tables of several layouts, gave nil by default (66b59679, case `t2_val_longkey.lua`). `check.sh` passed on 86aec184, all 61 steps, and a second reader ran asan over all test cases and 2,050 new seeds without a fault. It passed again on db65a28a, the state after the portability changes, all 61 steps on Linux x86-64 with GCC 16.2, and so did asan over all test cases.
+Such faults were still found on 26 and 27 December 2026, all with default settings and after all test files had passed: a crash in a loop that calls the function in a variable twice (3feed500, `t2_val_isguard.lua`), nil for a constant key of more than 40 characters (66b59679, `t2_val_longkey.lua`), a crash where a field that held a table gets a closure (0c634f7a, `t2_val_extype.lua`), and others. Generated programs found most of them, and people who read the code or wrote programs for it the rest. So the result is called a beta until several rounds of checks in a row find nothing.
 
 Four reviewers looked at the code of 2026-12-22, three of them only at mixtures of subsystems: collector, barriers, closures and finalizers; coroutines, to-be-closed variables, errors and the stack; hooks and the debug library. About 100,000 more programs: no wrong result. Their generators (`gc`, `coro`, `hook`) are part of the check. 400,000 programs of the eight older generators passed too.
 
@@ -244,7 +206,6 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 - `testes-jit/recover.sh` fails where `perf` can count instructions: its lists of loops that stay slower are from a machine without. About 14 of its kinds differ (2026-12-26, i9-14900K; the results of the programs are right).
 - No code of the JIT was run on real arm64, riscv64 or Windows.
 - `fuzzgen_method.lua` keeps methods in weak tables: what such a program prints depends on when a collection comes, which differs from stock in the generational mode (seed 11521187; the same as stock after `collectgarbage("incremental")`).
-- Some templates in `ljit_s_t2.c` have no user any more (`t2_iop_fdiv_*`, `t2_ifdivk_*`, `t2_ifdivp_*`, `t2_isk_*`, `t2_stt_*`, `t2_ldn_7`), and `stencilrefs.lua` does not see it, since its names with wildcards match them.
 - The checks of regions compare values with memory. Wrong exits and wrong ways through a program are not their business: only the comparison with stock Lua shows those.
 
 ## Next
@@ -257,13 +218,13 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 
 Results are right in all of them. Found by the reviews of 2026-12-26 and, `lua-bint`, by its author; all but those about `lua-bint` and shared methods were measured again on 79f4c174.
 
-- A `while` or `repeat` that is the first statement in the body of a `for`: both loops begin at the same instruction, and the region compiler refuses the outer one (`vloops`, `ljit_v_scan.c`). 2.3 times the time of the same loop with a `local` before the `while`.
-- A `while` that ends the body of another `while`: Lua lets its exit jump go to the start of the outer loop at once, and the region compiler refuses the inner one ("v:loops"). 5 to 8 times the time of the same loops with a statement after the inner one. Three lines that allow it (`r6-nested-while.diff` of the review "joint-five") left the benchmarks as they were (training 1.001, holdout 1.001).
-- Loops whose closures change variables that lie in slots which a loop, a call or nothing uses at that moment ("v:float loop", "v:dead"): the better version is refused and the region is left at each turn, 1.0 to 1.3 times the time. Seen in random programs only; about ten lines cure it (`r6-slots-and-types.diff` there), benchmarks level.
+- A `while` or `repeat` that is the first statement in the body of a `for`: both loops begin at the same instruction, and the region compiler refuses the outer one (`vloops`, `ljit_v_scan.c`). The `while` still gets a region of its own. 1.1 to 5 times the time of the same loop with a `local` before the `while`, most where the `while` turns once or not at all.
+- A `while` that ends the body of another `while`: Lua lets its exit jump go to the start of the outer loop at once, and the region compiler refuses the inner one ("v:loops"). The simplest forms take 1.2 to 2 times the time of the same loops with a statement after the inner one, others 5 to 8 times. Three lines that allow it, tried on 27 December 2026, left the benchmarks as they were (training 1.001, holdout 1.001).
+- Loops whose closures change variables that lie in slots which a loop, a call or nothing uses at that moment ("v:float loop", "v:dead"): the better version is refused and the region is left at each turn, 1.0 to 1.3 times the time. Seen in random programs only; about ten lines cure it, tried on 27 December 2026, benchmarks level.
 - A loop where ways from other blocks meet inside the scope of a local that they don't have, as the main loop of teal's lexer: the region compiler refuses it ("v:dead" in `LUA_JIT_STATS=1`), and it stays in tier 1. Seen once in 532 benchmark cases and 840 test files; no small program shows it.
 - A closure that is called where the slot of a variable of its own holds something else for the moment ("v:dead", too): that region is refused. Seen in random programs only.
 - Big integers with the library `lua-bint`: secp256k1 alone still takes longer than on `jit-next2`, 13%, and spends that on compiling, as it runs only about 45 ms. risc0 takes 0.89 of the time, rsa2048 0.83, secp521r1 0.97 (86aec184); on 3feed500 all four took 13 to 30% longer. Cured by an operation for `{table.unpack(t)}` (02a6c059) and better guesses for the items of a table that the compiler does not know (86aec184).
-- Functions made by `load` and run once, with loops of about 100 turns, take 2.4 times as long as without the JIT: tier 1 compiles them for a few turns. With 1,000 turns both are level, with 1,600 the JIT loses again (1.2 to 1.3 times, tier 2), with 5,000 it takes 0.6 of the time. Counting a function's size into the threshold may help.
+- Functions made by `load` and run once, with loops of about 100 turns, take 2 to 4 times as long as without the JIT: tier 1 compiles them for a few turns. With 1,000 turns both are level, with 1,600 the JIT loses again (1.2 to 2 times, tier 2), with 5,000 it takes 0.6 to 0.7 of the time. Counting a function's size into the threshold may help.
 - Methods shared by classes whose objects have different layouts: about 1.2 times slower than before 27e84e15, which made arena_game 15 to 33% faster.
 - With the collector stopped, a loop that makes tables which nothing needs until `collectgarbage("count")` has grown: 100 times slower than the interpreter, since those tables are not made and the count hardly grows.
 

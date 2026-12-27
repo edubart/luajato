@@ -21,7 +21,7 @@
 **                         before tier 2 compiles it, and failures of a
 **                         check there before it compiles again (0: at once;
 **                         default 64, 1024 and 256; the last one times the
-**                         size of the region: 'luaJ_h_trdeopt')
+**                         size of the region: 'worthwhile')
 **   LUA_JIT_MAXCODE=n     MB for the code of the state
 **   LUA_JIT_MAXREGION=n   bytecodes of a region, of the functions inlined
 **   LUA_JIT_MAXINLINE=n   into it, and values in it: ljit_limits.h has the
@@ -34,8 +34,8 @@
 **   LUA_JIT_STATS=1       tier 2: a line per region, a summary at exit
 **   LUA_JIT_DUMP=dir      write the code of every compiled function
 **                         (testes-jit/dumpcheck.lua, bench/profile.sh)
-** Test builds have two more: LUA_JIT_MUTATE (ljit_emit.h) and
-** LUA_JIT_T2REGS (ljit_v.c).
+** Test builds have three more: LUA_JIT_MUTATE (ljit_emit.h),
+** LUA_JIT_T2REGS (ljit_v_regs.c) and LUA_JIT_VCHECK (ljit_v_test.c).
 **
 ** CORRECTNESS CONTRACT (compiled code must obey; lvm.c line numbers are
 ** for 5.5.1)

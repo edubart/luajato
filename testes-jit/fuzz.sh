@@ -86,9 +86,9 @@ seed1() {      # seed -> prints one result line
             timeout -k 1 "$t" \
             bash -c 'exec -a lua "$0" "$@"' "$2" $STRIP "$p" \
             > "$OUT/p$s.${3:-$1}" 2>&1; echo "exit=$?" >> "$OUT/p$s.${3:-$1}")
-          # (the sign of a nan is nobody's: JIT_REPORT.md)
+          # (the sign of a nan is nobody's: DIFFERENCES.md)
           ! grep -qa -e '-nan' "$OUT/p$s.${3:-$1}" || sed -i 's/-nan/nan/g' "$OUT/p$s.${3:-$1}"
-          # (dead slots may differ from stock's, see JIT_REPORT.md: seeds that
+          # (dead slots may differ from stock's, see DIFFERENCES.md: seeds that
           # nobody has seen before are compared without them)
           [ -z "${FUZZ_NOTEMPS:-}" ] || sed -i -E 's/\(temporary\)=("[^"]*"|[^ ,]*)//g' "$OUT/p$s.${3:-$1}"; }
   tmo() { grep -q '^exit=\(124\|137\)$' "$OUT/p$s.$1"; }

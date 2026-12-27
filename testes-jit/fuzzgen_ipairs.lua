@@ -7,7 +7,7 @@
 -- function, one that raises or yields) comes and goes, the variable that has it gets
 -- another.  Late, 'ipairs' is another function, by a global, a local or an upvalue,
 -- the state of the loop is changed through the debug library, hooks count what runs.
--- Dead slots are not looked at: they differ (JIT_REPORT.md).
+-- Dead slots are not looked at: they differ (DIFFERENCES.md).
 -- Rules for generators: README.md.
 local seed, R, pick, w, finish, chance = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 local HOOKS = seed % 5 == 0

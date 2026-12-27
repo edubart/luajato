@@ -1,7 +1,7 @@
 -- shared harness for the cases: case(name, f) runs f HOT times (so any
 -- threshold compiles it) and prints the first and the last (hot) result, and a number
 -- made of all (without it if 'dead': dead slots may show older values in some turns,
--- JIT_REPORT.md).
+-- DIFFERENCES.md).
 local HOT = tonumber(os.getenv("JITDIFF_HOT")) or 60
 return function (name, f, dead)
   local first, last

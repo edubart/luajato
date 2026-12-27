@@ -1,6 +1,6 @@
 -- strip.lua FILE: runs FILE without its debug information (fuzz.sh and run.sh --strip).
 -- Then every variable is a "(temporary)", whose value may be an older one once it is
--- dead (JIT_REPORT.md): 'debug.getlocal' does not show it
+-- dead (DIFFERENCES.md): 'debug.getlocal' does not show it
 local f = assert(loadfile(arg[1]))
 local get = debug.getlocal
 debug.getlocal = function (a, b, ...)

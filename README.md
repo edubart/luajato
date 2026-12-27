@@ -1,7 +1,109 @@
-# Lua
+# QLua
 
-This is the repository of Lua development code, as seen by the Lua team. It contains the full history of all commits but is mirrored irregularly. For complete information about Lua, visit [Lua.org](https://www.lua.org/).
+QLua is Lua 5.5 with a just-in-time compiler. It runs the same programs as stock Lua, has the same C API, and compiles the functions and loops that run often to machine code.
 
-Please **do not** send pull requests. To report issues, post a message to the [Lua mailing list](https://www.lua.org/lua-l.html).
+- The interpreter and the libraries are Lua's own, from the [development repository](https://github.com/lua/lua) (commit febad3d2, after 5.5.1). The compiler is in the files `ljit*`.
+- The machine code is put together from small pieces that GCC compiled when Lua was built (copy and patch). There is no assembler, no tracing, no second thread and no library to install.
+- What a program can notice is in [DIFFERENCES.md](DIFFERENCES.md). Everything else is meant to be as in stock Lua: errors, hooks, the debug library, coroutines and the collector.
 
-Download official Lua releases from [Lua.org](https://www.lua.org/download.html).
+## This is a public beta
+
+The compiler is young, and the checks before this version still found programs that it ran wrongly; those are cured. It stays a beta until several rounds of checks in a row find nothing. Until then, do not use it where a wrong result would do harm, or run it there with the JIT off.
+
+- **Turn the JIT off:** `LUA_JIT=0 ./lua program.lua`. This is the interpreter of stock Lua. `make JIT=0` builds it without the compiler.
+- **Report a fault** as an [issue](https://github.com/edubart/qlua/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. Please add the program (as short as you can make it), the output that you expected, `git log -1 --format=%h`, `gcc --version`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
+
+## Speed
+
+<!-- FINAL NUMBERS: fill in after the last measurement; say which commit, machine, compiler and
+     options, and give the interval. Claim nothing that the run did not measure. -->
+
+| 756 cases of [`bench/`](bench/README.md), geometric mean of the time | QLua | LuaJIT 2.1 | stock Lua 5.5 |
+|:--|--:|--:|--:|
+| all cases | _to be measured_ | 1.00 | _to be measured_ |
+| cases that nobody read while working on the JIT | _to be measured_ | 1.00 | _to be measured_ |
+
+Measured on: _machine, compiler, commit and date to be filled in_. Slowest cases against LuaJIT: _to be filled in_.
+
+`bench/experiment.sh full ./lua` repeats the measurement.
+
+## Build
+
+```bash
+make -j            # ./lua and liblua.a
+./lua program.lua
+```
+
+Needed: Linux on x86-64, GNU make, and **GCC 16.2 or newer** as `gcc` (or `make CC=...`). The result runs on every x86-64 CPU (SSE2).
+
+If the compiler cannot build the JIT, `make` builds the plain interpreter **without an error**. This shows which one you have:
+
+```bash
+LUA_JIT_STATS=1 ./lua -e 'local s = 0; for i = 1, 1e6 do s = s + i end'
+```
+
+With the JIT it prints lines that begin with `[jit]`; without it, nothing.
+
+| option | effect |
+|:--|:--|
+| `make JIT=0` | the plain interpreter |
+| `make MARCH=x86-64-v3` | code for CPUs with AVX2 and FMA only (Haswell, Zen and newer) |
+| `make pgo` | a build with a profile, in `pgo/`; takes some minutes on a small machine |
+| `make LTO=0` | without link-time optimization: builds faster, runs slower |
+| `make RPMALLOC=0` | `lua` with the C library's allocator instead of its own (`lrpalloc.c`) |
+| `make JITDEFS='-DLUAJ_MAXCODE=128'` | other limits, see below |
+
+Run `make clean` before you change an option.
+
+### Other platforms
+
+Tested means: the whole test suite, on x86-64 Linux with GCC 16.2. The rest is as far as it says here.
+
+| platform | state |
+|:--|:--|
+| Linux x86-64, clang 23 (`make CC=clang`) | JIT; passed the tests in December 2026, not tested since |
+| Linux arm64 and riscv64 (rv64gc), GCC | JIT; ran under emulation only (qemu), never on real hardware |
+| Linux arm64, clang | JIT; as above |
+| Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | JIT; ran under wine only |
+| macOS, 32-bit machines, other compilers | interpreter only |
+
+A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.
+
+## Use in a C program
+
+Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm -ldl`. C modules built for Lua 5.5 work. `liblua.a` uses the C library's allocator; only the `lua` program has its own.
+
+- For a shared library, or a program linked by a compiler that makes position-independent executables by default (as in most distributions), build with `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
+- A compiler other than the one that built `liblua.a` has to link with `-fno-lto`, since the objects also hold GCC's intermediate code.
+- Lua has to be compiled as C, with `longjmp` for errors. Compiled as C++, or with `LUA_32BITS`, it needs `JIT=0`.
+- Several states in several threads are fine, as in stock Lua: they share nothing.
+- The process must be allowed to map memory and make it executable (`mprotect`). If it is not, the state runs in the interpreter. No page is writable and executable at the same time.
+
+## Settings
+
+Environment variables, read when a state is created:
+
+| variable | default | meaning |
+|:--|--:|:--|
+| `LUA_JIT=0` | on | **turns the JIT off** |
+| `LUA_JIT_TIER=1` | 2 | only the simple first compiler |
+| `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | how often something runs before it is compiled by the first and by the second compiler, and how often a check fails before that compiles again; sets all three |
+| `LUA_JIT_MAXCODE=n` | 64 | megabytes of machine code per state, 1 to 512 |
+| `LUA_JIT_MAXREGION=n` | 2500 | bytecodes compiled as one piece by the second compiler |
+| `LUA_JIT_MAXINLINE=n` | 900 | bytecodes of the functions inlined into it |
+| `LUA_JIT_MAXVALUES=n` | 8000 | size of its tables |
+| `LUA_JIT_STATS=1` | off | prints what was compiled |
+| `LUA_JIT_DUMP=dir` | off | writes the machine code into files |
+
+The defaults are in `ljit_limits.h`, with some limits that only the build can set. No program fails at a limit: what is too large for the second compiler runs in code of the first, and what finds no room for its code runs in the interpreter.
+
+## More
+
+- [DIFFERENCES.md](DIFFERENCES.md): what differs from stock Lua
+- [INTERNALS.md](INTERNALS.md): a tour of the compiler's sources
+- [testes-jit/README.md](testes-jit/README.md): the tests; `testes-jit/check.sh` runs them
+- [bench/README.md](bench/README.md): the benchmarks
+- [JIT_REPORT.md](JIT_REPORT.md): history, measurements, and what was tried and left out
+- [LUA_BUGS.md](LUA_BUGS.md): bugs of stock Lua found on the way; QLua has them, too
+
+Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Please don't bother them with problems of QLua unless they show with stock Lua, too. The license is Lua's (MIT), at the end of `lua.h`.
