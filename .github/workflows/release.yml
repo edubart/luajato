@@ -1,4 +1,4 @@
-# For each tag: 'lua' for Linux on three machines, tested, as a release on GitHub.
+# For each tag: QLua for Linux, Windows and macOS, tested, as a release on GitHub.
 # A tag with a '-' (v1.0-beta, v1.0-rc1) makes a prerelease.
 name: release
 
@@ -11,26 +11,31 @@ permissions:
 
 jobs:
   build:
-    name: linux-${{ matrix.arch }}
+    name: ${{ matrix.target }}
     strategy:
       matrix:
         include:
-          - { arch: amd64, runner: ubuntu-24.04 }
-          - { arch: arm64, runner: ubuntu-24.04-arm }
-          - { arch: riscv64, runner: ubuntu-24.04 }  # (cross-compiled, tested under qemu)
+          - { target: linux-amd64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, container: "debian:forky" }
+          # (cross-compiled, and tested with qemu and wine)
+          - { target: linux-riscv64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: windows-amd64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: macos-arm64, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
-    container: debian:forky
+    container: ${{ matrix.container }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: .github/release.sh ${{ matrix.arch }} "${GITHUB_REF_NAME//\//-}"
+      - run: .github/release.sh ${{ matrix.target }} "${GITHUB_REF_NAME//\//-}"
         shell: bash
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-${{ matrix.arch }}
-          path: qlua-*.tar.gz
+          name: ${{ matrix.target }}
+          path: |
+            qlua-*.tar.gz
+            qlua-*.zip
           if-no-files-found: error
 
   release:
@@ -46,10 +51,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sha256sum qlua-*.tar.gz > SHA256SUMS
+          sha256sum qlua-* > SHA256SUMS
           [[ $GITHUB_REF_NAME != *-* ]] || pre=--prerelease
           # (it is there when the workflow runs again)
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "QLua $GITHUB_REF_NAME" ${pre:-} \
-              --notes 'Programs for Linux with glibc 2.31 or newer: unpack one and run `./qlua program.lua`.'
-          gh release upload "$GITHUB_REF_NAME" qlua-*.tar.gz SHA256SUMS --clobber
+              --notes 'Unpack one and run `./qlua program.lua`. Linux needs glibc 2.31 or newer. The program for macOS is the interpreter, without the JIT.'
+          gh release upload "$GITHUB_REF_NAME" qlua-* SHA256SUMS --clobber

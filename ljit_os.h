@@ -27,6 +27,8 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#undef far	/* (names of variables) */
+#undef near
 
 #define JIT_OS_RW	PAGE_READWRITE
 #define JIT_OS_RX	PAGE_EXECUTE_READ

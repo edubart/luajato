@@ -309,12 +309,14 @@ a:	$(ALL_A)
 
 ifneq ($(LTO_T),)
 # (the allocator of 'lua' is in it to be inlined; only 'lrp_newstate' uses it;
-# objcopy: GCC's own names, 'sort.isra.0', are in a host's LTO, too)
+# objcopy: GCC's own names, 'sort.isra.0', are in a host's LTO, too; MinGW's
+# '.refptr.name' are for the linker)
 ljit_hot.o: $(HOT_O) $(RPMALLOC_O)
 ljit_regions.o: ljit_v.o
 $(LTO_T):
 	$(CC) -r -flinker-output=nolto-rel $(LTO_FLAGS) -Wno-stringop-overflow -o $@ $^
-	$(shell $(CC) -print-prog-name=objcopy) -w --localize-symbol='*.*' $@
+	$(shell $(CC) -print-prog-name=objcopy) -w \
+	  --localize-symbol='!.refptr.*' --localize-symbol='*.*' $@
 endif
 
 $(CORE_T): $(filter-out $(LTO_O),$(CORE_O) $(AUX_O) $(LIB_O)) $(LTO_T)
