@@ -65,8 +65,6 @@ typedef struct JitT2Probe {
 typedef struct JitT2Ref {
   void *entry;            /* region code entry, or NULL */
   int state;              /* T2S_* */
-  int manyturns;          /* when it was compiled, those of the loop were many for each
-                             turn of the loop around it, or call */
   int head, end;          /* first and last pc (loops: the back-edge) */
   int fun;                /* a function body, entered from its prologue
                              (with '...': after OP_VARARGPREP) */

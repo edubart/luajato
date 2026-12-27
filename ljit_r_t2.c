@@ -183,23 +183,8 @@ static void endwait (JitT2Proto *tp) {
   tp->later = NULL;
 }
 
-/* were there at least 32 turns of loop 'r' for each turn of the one around it, or call? */
-static int hasmanyturns (lua_State *L, const JitT2Ref *r) {
-  const JitT2Proto *tp = r->owner;
-  uint32_t n = luaJ_threshold(L, 0), k;
-  int i;
-  for (i = 0; i < tp->n; i++) {
-    const JitT2Ref *a = &tp->r[i];
-    if (a == r || a->head > r->head || r->end > a->end) continue;
-    k = a->state == T2S_NEW ? n - a->nhot : n;
-    if (k * 32 > n) return 0;
-  }
-  return 1;
-}
-
 static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   r->state = T2S_OFF; r->nhot = PROBES;
-  r->manyturns = hasmanyturns(L, r);
   if (luaJ_t2_stats(G(L)->jit)->off ||
       !costof(2, luaJ_tr_compile(L, ci, r, NULL))) {
     luaJ_t2_stats(G(L)->jit)->nrejected++;

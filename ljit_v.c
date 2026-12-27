@@ -89,7 +89,7 @@ static int vworse (VC *V) {
       for (k = 0; tp && k < tp->n; k++) {
         const JitT2Ref *r = &tp->r[k];
         if (r != R->ref && !r->fun && r->state == T2S_ON && r->head <= pc && pc <= r->end &&
-            r->ver->nt1 == 0 && r->manyturns && !luaJ_mutated("t2.val.worse"))
+            r->ver->nt1 == 0 && !luaJ_mutated("t2.val.worse"))
           return !fail(R, "v:worse");
       }
     }
