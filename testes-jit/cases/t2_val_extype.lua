@@ -25,4 +25,8 @@ local function objects (n)
   end
   return O
 end
+-- short loops with new objects at each call reach it at the usual threshold, too
+local s = 0
+for r = 1, 400 do for _, n in ipairs {2, 6, 3, 6, 2, 2} do s = s + f(objects(n), {1}, 5) end end
+print(s)
 for _, n in ipairs {2, 6, 3, 6, 2, 2} do print(f(objects(n), {1}, 150)) end
