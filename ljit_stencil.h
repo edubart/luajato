@@ -414,6 +414,17 @@ unsigned jit_hashmod (const Table *h, unsigned u) {
 }
 
 
+/* is the float of integer 'i' the same number, for sure ('l_intfitsf', lvm.c)? */
+#define JIT_EXACT(i)	(l_castS2U(i) + (1ull << 53) <= (1ull << 54))
+/* is 'o' a number that is the same as the float '*n'?  Large integers count as none */
+static inline __attribute__((always_inline))
+int jit_exact (const TValue *o, lua_Number *n) {
+  if (ttisfloat(o)) { *n = fltvalue(o); return 1; }
+  if (!ttisinteger(o) || !JIT_EXACT(ivalue(o))) return 0;
+  *n = cast_num(ivalue(o));
+  return 1;
+}
+
 /* is 'n' an integer '*i' ('luaV_flttointeger' with F2Ieq)?  (JIT_F2I gives an
    integer that is not 'n' when it is out of range) */
 static inline __attribute__((always_inline))

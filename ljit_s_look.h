@@ -160,9 +160,7 @@ int t_inherited (lua_State *L, const Table *h, const GCObject *key, int isstr,
 ** present item, as after the last item of a stack or queue was removed.
 ** Everything else goes to luaV_objlen.
 */
-#define T_NOLEN(h)  \
-  (jit_likely((h)->metatable == NULL ||  \
-              ((h)->metatable->flags & (1u << TM_LEN))))
+#define T_NOLEN(h)	jit_likely(checknoTM((h)->metatable, TM_LEN))
 
 /* 'use' of the length 'k', or 'slow'; both leave the stencil.  (A 'use' for each
    way, and values that ways don't share: so GCC needs no copies) */

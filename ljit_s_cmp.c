@@ -58,22 +58,12 @@
 #define SRA	s2v(JIT_SLOWSLOT(RA))
 #define SRB	s2v(JIT_SLOWSLOT(RB))
 
-/* the number 'o' as a float, when that is exact for sure (as 'l_intfitsf',
-   lvm.c, without a call for the others) */
-static inline __attribute__((always_inline))
-int cmp_flt (const TValue *o, lua_Number *n) {
-  if (ttisfloat(o)) { *n = fltvalue(o); return 1; }
-  if (!ttisinteger(o) || l_castS2U(ivalue(o)) + (1ull << 53) > (1ull << 54)) return 0;
-  *n = cast_num(ivalue(o));
-  return 1;
-}
-
 #define CMP_ORDER(opi,opf,strs,full,K) {  \
 	int cond;  \
 	lua_Number na, nb;  \
 	if (jit_likely(ttisinteger(JIT_vRA) && ttisinteger(JIT_vRB)))  \
 	  cond = opi(ivalue(JIT_vRA), ivalue(JIT_vRB));  \
-	else if (cmp_flt(SRA, &na) && cmp_flt(SRB, &nb))  \
+	else if (jit_exact(SRA, &na) && jit_exact(SRB, &nb))  \
 	  cond = opf(na, nb);  \
 	else if (ttisstring(SRA) && ttisstring(SRB) && JIT_CALLSOK)  \
 	  cond = strs;  \
@@ -117,8 +107,6 @@ CMP_DEFINE(GTI, BODY_GTI)
 CMP_DEFINE(GEI, BODY_GEI)
 
 
-/* a metatable known to have no '__eq' */
-#define CMP_NOEQ(mt)	((mt) == NULL || ((mt)->flags & (1u << TM_EQ)))
 /* values of one tag compare raw (but tables and userdata with a metatable, and
    long strings); other pairs by the generic code */
 #define EQ_SLOW(K)	CMP_PROTECT(cond, luaV_equalobj(L, SRA, SRB), K)
@@ -135,8 +123,8 @@ CMP_DEFINE(GEI, BODY_GEI)
 	  else if (ta_ & BIT_ISCOLLECTABLE) {  \
 	    if (gcvalue(a_) == gcvalue(b_)) cond = 1;  \
 	    else if (ta_ == ctb(LUA_VSHRSTR)) cond = 0;  \
-	    else if (ta_ == ctb(LUA_VTABLE) && CMP_NOEQ(hvalue(a_)->metatable)  \
-	             && CMP_NOEQ(hvalue(b_)->metatable)) cond = 0;  \
+	    else if (ta_ == ctb(LUA_VTABLE) && checknoTM(hvalue(a_)->metatable, TM_EQ)  \
+	             && checknoTM(hvalue(b_)->metatable, TM_EQ)) cond = 0;  \
 	    else EQ_SLOW(K);  \
 	  }  \
 	  else if (ta_ == LUA_VNIL || ta_ == LUA_VFALSE || ta_ == LUA_VTRUE)  \
@@ -145,7 +133,7 @@ CMP_DEFINE(GEI, BODY_GEI)
 	}  \
 	else if (novariant(ta_) != novariant(tb_) ||  \
 	         novariant(ta_) == LUA_TBOOLEAN) cond = 0;  \
-	else if (cmp_flt(a_, &na) && cmp_flt(b_, &nb)) cond = luai_numeq(na, nb);  \
+	else if (jit_exact(a_, &na) && jit_exact(b_, &nb)) cond = luai_numeq(na, nb);  \
 	else EQ_SLOW(K);  \
 	CMP_JUMP(cond, K); }
 CMP_DEFINE(EQ, BODY_EQ)

@@ -546,8 +546,7 @@ JIT_STENCIL(LEN) {
         slot_->value_ = vv_; jit_setkvtags(slot_, vt_);  \
         T_BARRIERNEXT(h_, vt_, vv_)  \
       }  \
-      else if (ttisnil(slot_) && (h_->metatable == NULL ||  \
-               (h_->metatable->flags & (1u << TM_NEWINDEX)))) {  \
+      else if (ttisnil(slot_) && checknoTM(h_->metatable, TM_NEWINDEX)) {  \
         /* key present with no value and no __newindex: a nil value  \
            is luaH_psetshortstr's "nothing to do"; any other the  \
            luaH_finishset path of luaV_finishset, which anchors 't'  \
@@ -596,7 +595,7 @@ JIT_STENCIL(LEN) {
         jit_likely(!isdummy(h)) &&  \
         jit_likely(!isblack(h)) &&  \
         jit_likely(!ttisnil(v_)) &&  \
-        (jit_likely(mt_ == NULL) || (mt_->flags & (1u << TM_NEWINDEX)))) {  \
+        jit_likely(checknoTM(mt_, TM_NEWINDEX))) {  \
       mp_->u.key_val.gc = obj2gco(key);  /* setnodekey */  \
       mp_->u.key_tt = tt;  \
       (h)->node->u.lid = 0;  \
@@ -604,7 +603,7 @@ JIT_STENCIL(LEN) {
       invalidateTMcache(h);  \
       JIT_NEXT();  \
     }  \
-    if (ttisnil(v_) && (mt_ == NULL || (mt_->flags & (1u << TM_NEWINDEX))))  \
+    if (ttisnil(v_) && checknoTM(mt_, TM_NEWINDEX))  \
       JIT_NEXT();  /* (no new key) */  \
   }
 

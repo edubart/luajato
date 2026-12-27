@@ -155,8 +155,7 @@ JIT_STENCIL(TFORPREP) {
       if (jit_likely(u < tab->asize))  \
         tag = *(cast(lu_byte*, arr) + sizeof(unsigned) + u);  \
       else if (!isdummy(tab)) goto slow;  \
-      if (jit_unlikely(tagisempty(tag)) && mt != NULL &&  \
-          !(mt->flags & (1u << TM_INDEX)))  \
+      if (jit_unlikely(tagisempty(tag)) && !checknoTM(mt, TM_INDEX))  \
         goto slow;  /* (luaV_finishget: '__index') */  \
       if (jit_likely(!tagisempty(tag))) {  /* two results: k, v */  \
         Value v = arr[(lua_Integer)~u];  \

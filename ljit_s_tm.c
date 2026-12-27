@@ -97,7 +97,7 @@ JIT_STENCIL(vise) {
 JIT_STENCIL(vslotn) {
   const TValue *v = JIT_vRA;
   if (ttisinteger(v)) {
-    T2_X0IF(l_castS2U(ivalue(v)) + (1ull << 53) > (1ull << 54))
+    T2_X0IF(!JIT_EXACT(ivalue(v)))
     F(7) = cast_num(ivalue(v));
   }
   else {
@@ -146,13 +146,10 @@ JIT_STENCIL(vsame_5) {
   if (rawtt(a) == rawtt(b) && !ttisfloat(a) &&
       (a->value_.i == b->value_.i || ttisnil(a) || ttisboolean(a))) same = 1;
   else if (ttypetag(a) != ttypetag(b)) {
-    same = ttisnumber(a) && ttisnumber(b) &&
-           (ttisfloat(a) ? luai_numeq(fltvalue(a), cast_num(ivalue(b))) &&
-                           l_castS2U(ivalue(b)) + (1ull << 53) <= (1ull << 54)
-                         : luai_numeq(fltvalue(b), cast_num(ivalue(a))) &&
-                           l_castS2U(ivalue(a)) + (1ull << 53) <= (1ull << 54));
-    T2_X0IF(ttisnumber(a) && ttisnumber(b) && !same &&
-            l_castS2U(ttisfloat(a) ? ivalue(b) : ivalue(a)) + (1ull << 53) > (1ull << 54))
+    lua_Number na, nb;
+    int exact = jit_exact(a, &na) && jit_exact(b, &nb);
+    same = exact && luai_numeq(na, nb);
+    T2_X0IF(ttisnumber(a) && ttisnumber(b) && !exact)
     T2_X0IF(ttisstring(a) && ttisstring(b) &&  /* (one of 'lua_pushexternalstring' may be as short) */
             tsslen(tsvalue(a)) == tsslen(tsvalue(b)))
   }
@@ -372,8 +369,7 @@ JIT_STENCIL(nm##_5_##t) {  \
     if (v != NULL &&  \
         NOBARRIER(h, JIT_vRA) &&  \
         !(h->flags & WATCHED) &&  \
-        (!isempty(v) || h->metatable == NULL ||  \
-         h->metatable->flags & (1u << TM_NEWINDEX))) {  \
+        (!isempty(v) || checknoTM(h->metatable, TM_NEWINDEX))) {  \
       if (isempty(v)) invalidateTMcache(h);  \
       v->value_ = JIT_vRA->value_; settt_(v, rawtt(JIT_vRA)); JIT_NEXT();  \
     }  \
@@ -675,7 +671,7 @@ JIT_STENCIL(nm##_5_##t) {  \
     v = t_hgetint(h, l_castU2S(u + 1u));  \
     T2_X0IF(v != NULL && !isempty(v))  \
   }  \
-  if (h->metatable != NULL && !(h->metatable->flags & (1u << TM_INDEX))) {  \
+  if (!checknoTM(h->metatable, TM_INDEX)) {  \
     int r;  \
     T_COLDREGS();  \
     INHERITS  \
@@ -742,7 +738,7 @@ T2_IR(VITEMS)
    the tag of one; slot RA becomes nil if In is 0 */
 #define VFITI(n)  \
 JIT_STENCIL(vfiti_##n) {  \
-  T2_X0IF(l_castS2U(I(n)) + (1ull << 53) > (1ull << 54))  \
+  T2_X0IF(!JIT_EXACT(I(n)))  \
   JIT_NEXT(); }  \
 JIT_STENCIL(vint_##n) {  \
   if (I(n) == LUA_VNUMINT) setivalue(JIT_vRA, (lua_Integer)fltvalue(JIT_vRA));  \
