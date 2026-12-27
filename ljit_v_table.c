@@ -43,9 +43,8 @@ static void vchanges (VC *V, int which, VSet m) {
 
 /* one that changes something: here, and no exit from before it is good after it */
 static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
-  VBlock *B = vblock(V, V->st.block);
-  VR before = B->last, r = append(V, op, ty, a, b, c, k, V->st.block);
-  if (B->store == 0) { B->store = r; B->before = before; B->osnap = V->st.snap; }
+  VR r = append(V, op, ty, a, b, c, k, V->st.block);
+  vstored(V, r, V->st.snap);
   V->st.snap = 0;
   return r;
 }

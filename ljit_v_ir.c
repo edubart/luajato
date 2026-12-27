@@ -208,6 +208,12 @@ static VR appendx (VC *V, int op, int ty, int a, int b, int c, int k, int block,
   return r;
 }
 
+/* 'r' is a store, to a table or a slot: 'snap' is the exit that was good up to it, or 0 */
+static void vstored (VC *V, VR r, VR snap) {
+  VBlock *B = vblock(V, VI(r)->block);
+  if (B->store == 0) { B->store = r; B->osnap = snap; }
+}
+
 VR vconstbits (VC *V, int ty, uint64_t b) {
   VR r;
   for (r = V->chain[VO_MAX + VKHASH(b)]; r; r = VI(r)->prev)
@@ -612,7 +618,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   int sk = (op != VO_LOAD && k >= VFIELD) ? k - VFIELD : k;  /* (as a store has it) */
   int early;
   VBlock *B = &V->blocks[blk];
-  VR r, m = 0, snap = 0, last, from = V->eras[B->era].from;
+  VR r, m = 0, snap = 0, from = V->eras[B->era].from;
   if (V->R->why) return 1;
   if (mem >= 0) m = V->st.v[mem];
   for (;;) {
@@ -636,21 +642,20 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   /* a check goes before the first store: then all share one exit.  (Not what that
      store or a later one made of the world: 'm'; nor what needs a check behind it) */
   early = isc && op != VO_LEN &&  /* (the hint again) */
-          blk == V->st.block && B->store && EARLY(a) && EARLY(b) && EARLY(c) &&
+          blk == V->st.block && B->osnap && EARLY(a) && EARLY(b) && EARLY(c) &&
           EARLY(m) && (EARLY(guard) || VI(guard)->op == VO_NOP ||
                        (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap));
   if (early) snap = B->osnap;
   else if (isc) snap = (blk == V->st.block) ? vsnapnow(V) : V->blocks[blk].snap;
-  last = B->last;
   r = appendx(V, op, ty, a, b, c, k, blk, snap);
   VNEW(r)->mem = m;
   if (op == VO_LOAD || op == VO_ITEMN) VNEW(r)->d = guard;  /* ('vcarry') */
   vprove(V, r, guard);
-  if (early) {
+  if (early && V->R->why == NULL) {  /* (full: there is no 'r') */
+    VR last = vprevious(V, B, r), before = vprevious(V, B, B->store);
     VOLD(last)->next = 0; B->last = last;  /* ('appendx' kept 'B', too) */
-    if (B->before) { VNEW(r)->next = VI(B->before)->next; VOLD(B->before)->next = r; }
-    else { VNEW(r)->next = B->first; B->first = r; }
-    B->before = r;
+    VNEW(r)->next = B->store;
+    if (before) VOLD(before)->next = r; else B->first = r;
     return r;
   }
   return VERIFY(r, blk == V->st.block ? VCLOADED : VCMOVED);

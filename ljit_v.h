@@ -406,8 +406,7 @@ typedef struct VBlock {
   VR era;
   VR phi, last, first; /* its instructions */
   VR snap;             /* of what is put here later; VT_EXIT: its exit */
-  VR store, before, osnap;  /* its first store, what is before it, and the exit
-                               that is good there */
+  VR store, osnap;     /* its first store, and the exit that is good there, or 0 */
   VR succ[2], pred[2];
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */

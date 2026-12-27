@@ -117,7 +117,6 @@ VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
 /* all values that 'pc' needs go to their slots, at the end of the block of 'q'; 'all':
    objects that no code reads again too, as they are not collected before that */
 void vstoreall (VC *V, VState *q, int pc, int all) {
-  VBlock *B = vblock(V, q->block);
   VSet set = 0;  /* slots below VSETBITS that have another value now */
   unsigned char on[VFLD];
   int s;
@@ -125,7 +124,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
   for (s = 0; s < V->top; s++)  /* (first: it may leave) */
     if (on[s] && VOBNAME(q->s[s])) vrealinstate(V, q, q->s[s]);
   for (s = 0; s < V->top; s++) {
-    VR r = q->s[s], before = B->last;
+    VR r = q->s[s];
     int any = VKNOWN(r) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && VKNOWN(r) && (any || (ISPTR(VI(r)->ty) && !VISFNEW(r))))) continue;
@@ -133,8 +132,10 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
         V->blocks[VI(r)->block].era == VERA(q)) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
+      vstored(V, r, q->snap);
       VNEW(r)->d = (VR)VI(q->s[s])->k;
-      goto stored;
+      if (s < VSETBITS) set |= VSBIT(s);
+      continue;
     }
     r = vread(V, q, s);
     if (VISFNEW(r)) {  /* and all that come after */
@@ -144,16 +145,11 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     }
     if (vinslot(V, r, s)) continue;
     if (VPAIR(r)) {
-      append(V, VO_PUT, 0, VI(r)->a, 0, 0, s, q->block);
+      vstored(V, append(V, VO_PUT, 0, VI(r)->a, 0, 0, s, q->block), q->snap);
       append(V, VO_PUT, 0, VI(r)->b, 0, 0, VPAIR(r) | s, q->block);
     }
-    else append(V, VO_PUT, 0, r, 0, 0, s, q->block);
-   stored:
+    else vstored(V, append(V, VO_PUT, 0, r, 0, 0, s, q->block), q->snap);
     if (s < VSETBITS) set |= VSBIT(s);
-    if (B->store == 0) {
-      B->store = before ? VI(before)->next : B->first;
-      B->before = before; B->osnap = q->snap;
-    }
   }
 }
 
@@ -234,14 +230,10 @@ static int visfn (VC *V, int a) {
 
 /* a VO_T1 of 'kind' for the instruction at 'pc', at the end of the current block */
 static VR vputt1 (VC *V, int pc, int kind) {
-  VBlock *B = vblock(V, V->st.block);
-  VR r;
   vstoreall(V, &V->st, pc, 1);
-  r = append(V, VO_T1, kind, 0, 0,
-             vtakes(VF->code[pc]) && V->st.open != VOPENMEM ? V->st.open : 0,
-             V->frame << 25 | pc, V->st.block);
-  if (B->store == 0) { B->store = B->last; B->osnap = 0; }
-  return r;
+  return append(V, VO_T1, kind, 0, 0,
+                vtakes(VF->code[pc]) && V->st.open != VOPENMEM ? V->st.open : 0,
+                V->frame << 25 | pc, V->st.block);
 }
 
 /* The two ways on from the VO_T1 at 'pc', to '*n' and to where it jumps: that is done, and

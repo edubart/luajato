@@ -339,7 +339,6 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   p = vprevious(V, B, r);
   if (p) VOLD(p)->next = i->next; else B->first = i->next;
   if (B->last == r) B->last = p;
-  if (B->before == r) B->before = p;
   for (p = 0, x = V->chain[VO_PHI]; x > r; x = VI(x)->prev) p = x;  /* (in order) */
   i->prev = x;
   if (p) VOLD(p)->prev = r; else V->chain[VO_PHI] = r;
