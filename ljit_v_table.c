@@ -859,6 +859,7 @@ static void vallturns (VC *V, VR t, const TString *key, int b) {
   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || f == NULL ||
       !(f->failed & FAILED_EARLY) || luaJ_mutated("t2.val.again")) return;
   if (istab && f->inherits <= 0) f->inherits = vinherits(V, hvalue(o), key);
+  if (f->inherits <= 0) return;  /* (a field of its own: no better example is needed) */
   if (istab && !isnew) vexis(V, t, hvalue(o));
   V->like = (Table *)V->example[t];
   V->again = f->inherits - vinherits(V, V->like, key);
