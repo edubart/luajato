@@ -890,7 +890,12 @@ static VR vunpack (VC *V, const VLibCall *c) {
   }
   else {
     if (u || x < 1 || x > 8 || h == NULL || VFACT) return (VR)fail(V->R, "v:list");
-    n = want >= 0 ? want : l_castU2S(luaH_getn(V->R->L, h)) - x + 1;
+    n = want;
+    if (n < 0) {  /* (that must not move where the program's next '#' begins) */
+      unsigned hint = h->asize > 0 ? *lenhint(h) : 0;
+      n = l_castU2S(luaH_getn(V->R->L, h)) - x + 1;
+      if (h->asize > 0) *lenhint(h) = hint;
+    }
     if (n < 0 || n > 8) return (VR)fail(V->R, "v:list");
     y = n + x - 1;
     if (luaJ_mutated("t2.val.unpack")) ;

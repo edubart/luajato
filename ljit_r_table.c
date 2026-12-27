@@ -116,8 +116,7 @@ static int hashstays (const Table *t) {
 /* do all 'n' tags stand for values?  (Eight at a time: with the lower half
    of each byte, one that is 0 borrows from the bit at its top.  Alone, since
    the vectors that GCC makes of it need a frame.) */
-static __attribute__((noinline, hot)) int manyfull (const lu_byte *tag,
-                                                    unsigned n) {
+__attribute__((noinline, hot)) int luaJ_manyfull (const lu_byte *tag, unsigned n) {
   unsigned long long w, bad = 0;
   unsigned i;
   for (i = 0; i < n / 8; i++) {
@@ -158,7 +157,7 @@ __attribute__((noinline, hot)) int luaJ_append (lua_State *L,
     return 0;
   /* with holes (t[n] ~= nil does not exclude them) 'computesizes' may
      choose a smaller array and put the key in a hash part */
-  if (n > 4) { if (!ok("hole", manyfull(getArrTag(t, 0), n))) return 0; }
+  if (n > 4) { if (!ok("hole", luaJ_manyfull(getArrTag(t, 0), n))) return 0; }
   else for (i = 0; i < n; i++)
     if (!ok("hole", !tagisempty(*getArrTag(t, i)))) return 0;
   size = (n == 0) ? 1u : 2u << (31 - __builtin_clz(n));  /* > n */
@@ -876,7 +875,7 @@ static int newarray (lua_State *L, Table *t, unsigned na) {
    'f' are stored there one by one: false if that is not simple */
 int luaJ_newlist (lua_State *L, Table *t, const Table *from, lua_Unsigned f, lua_Unsigned n) {
   return (isdummy(t) || luaJ_mutated("t1.newlist.dummy")) && n <= (1u << 24) &&
-         (manyfull(getArrTag(from, f), (unsigned)n) || luaJ_mutated("t1.newlist.nils")) &&
+         (luaJ_manyfull(getArrTag(from, f), (unsigned)n) || luaJ_mutated("t1.newlist.nils")) &&
          newarray(L, t, 1u << luaO_ceillog2((unsigned)n));
 }
 
@@ -977,7 +976,7 @@ int luaJ_f_copylist (lua_State *L, StkId a, int n) {
   if (!okl("size", size <= t->asize) ||  /* (some are in the hash part) */
       !okl("many", size < 100000)) return -1;  /* ("too many results to unpack") */
   if (size > 0) {
-    if (!manyfull(getArrTag(t, 0), size) && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
+    if (!luaJ_manyfull(getArrTag(t, 0), size) && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
     d.t.asize = size; d.abytes = (unsigned)ARRBYTES(size); d.total += d.abytes;
   }
   if ((c = luaJ_h_newtpl(L, &d)) == NULL) {

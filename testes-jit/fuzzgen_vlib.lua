@@ -11,6 +11,9 @@ local function all (t) local r = {} for i = 1, #t do r[i] = type(t[i]) == "table
 local function word (s, p) return s:match(p) end
 local function at (s, p) return s:find(p, 1, true) end
 local O = {__tostring = function (o) return 'o' .. (o[1] or '') end}
+local asked = 0
+local List = {__index = function (_, k) asked = asked + 1 return type(k) == 'number' and k % 3 == 0 and k or nil end}
+local function class (t) return setmetatable(t, List) end
 local function add (t, v) table.insert(t, v) return #t end
 local function top (t) return table.remove(t) end
 ]]
@@ -92,11 +95,11 @@ end
 w "local f1, f2, f3"
 for f = 1, 3 do gen(f) end
 for f = 1, 3 do
-  w(("do local A, B, P, Q = %s, %s, %s, '%%0-' for turn = 1, %d do"):format(pick{"str(9)", "mix(9)", "{}"},
-     pick{"str(4)", "mix(4)", "{}"}, pick{"'%d'", "'b'", "'(b)(c)'", "'.-'"}, R(4, 9)))
+  w(("do local A, B, P, Q = %s, %s, %s, '%%0-' for turn = 1, %d do"):format(pick{"str(9)", "mix(9)", "{}", "class(mix(9))"},
+     pick{"str(4)", "mix(4)", "{}", "class(str(4))"}, pick{"'%d'", "'b'", "'(b)(c)'", "'.-'"}, R(4, 9)))
   if percent(40) then w("if turn == " .. R(3, 6) .. " then " .. pick{"P = '('", "P = '()'", "Q = '%2'", "Q = {b = 'B', a = false}",
     "A = setmetatable({5, 6, 7}, {__index = function (_, k) return k < 9 and k or nil end})", "B = str(3)", "A = mix(3)", "W[3] = 5", "A[2] = setmetatable({}, {__tostring = function () return 'obj' end})",
     "Q = function (x) if x == 'b' then return 'BB' end end", "string.match = string.find", "table.insert = function (t, v) t[1] = v end"} .. " end") end
-  w(("print(turn, pcall(f%d, A, B, P, Q, %d)) print(pcall(all, A)) print(pcall(all, B)) end end"):format(f, R(20, 120)))
+  w(("print(turn, asked, pcall(f%d, A, B, P, Q, %d)) print(pcall(all, A)) print(pcall(all, B)) end end"):format(f, R(20, 120)))
 end
 finish()

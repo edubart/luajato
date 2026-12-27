@@ -372,12 +372,17 @@ static int pushresult (lua_State *L, const char *s, size_t l) {
 }
 
 
-/* first argument: a table without metatable, or NULL */
-static Table *rawtable (StkId a, int n) {
+/* first argument: a table whose length and new items are its own, or NULL */
+static Table *listarg (lua_State *L, StkId a, int n) {
   Table *t;
   if (!ok("tab.n", n >= 1) || !ok("tab.type", ttistable(s2v(a)))) return NULL;
   t = hvalue(s2v(a));
-  return ok("tab.meta", t->metatable == NULL) ? t : NULL;
+  return ok("tab.meta", luaJ_ownlist(L, t)) ? t : NULL;
+}
+
+/* would no '__index' be called for the 'n' items after the first 'i' (in the array)? */
+static int readable (const Table *t, lua_Unsigned i, lua_Unsigned n) {
+  return t->metatable == NULL || luaJ_manyfull(getArrTag(t, i), (unsigned)n);
 }
 
 
@@ -391,11 +396,11 @@ static Table *rawtable (StkId a, int n) {
 static int f_remove (lua_State *L, StkId a, int n) {
   lua_Integer size, pos;
   size_t nmove;
-  Table *t = rawtable(a, n);
+  Table *t = listarg(L, a, n);
   if (t == NULL) return REFUSE;
   size = l_castU2S(luaH_getn(L, t));
   optint("remove.pos", 1, size, pos);
-  if (pos > size && pos - 1 == size) {  /* nothing there, nothing to do */
+  if (pos > size && pos - 1 == size && t->metatable == NULL) {  /* nothing there, nothing to do */
     setnilvalue(s2v(L->top.p)); L->top.p++;
     return 1;
   }
@@ -403,6 +408,7 @@ static int f_remove (lua_State *L, StkId a, int n) {
       !ok("remove.range", l_castS2U(pos) - 1u < l_castS2U(size)))
     return REFUSE;
   pos--;  /* C index */
+  if (!ok("remove.index", readable(t, l_castS2U(pos), l_castS2U(size - pos)))) return REFUSE;
   arr2obj(t, pos, s2v(L->top.p));  /* the result */
   if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));  /* not 'empty' */
   nmove = cast_sizet(size - 1 - pos);
@@ -420,7 +426,7 @@ static int f_remove (lua_State *L, StkId a, int n) {
 static int f_insert (lua_State *L, StkId a, int n) {
   lua_Unsigned e, pos;  /* C indices */
   TValue *v = s2v(a + n - 1);
-  Table *t = rawtable(a, n);
+  Table *t = listarg(L, a, n);
   if (t == NULL || !ok("insert.n", n == 2 || n == 3)) return REFUSE;
   pos = e = luaH_getn(L, t);  /* first empty element */
   if (n == 3) {
@@ -429,11 +435,12 @@ static int f_insert (lua_State *L, StkId a, int n) {
     pos = l_castS2U(p) - 1u;
     if (!ok("insert.range", pos <= e)) return REFUSE;
   }
+  if (!ok("insert.room", e <= t->asize) || !ok("insert.index", readable(t, pos, e - pos)))
+    return REFUSE;
   if (e == t->asize) {  /* a full array grows (the dead slot is left alone) */
     if (!luaJ_append(L, s2v(a), l_castU2S(e) + 1, v, 0)) return REFUSE;
     if (pos == e) return 0;
   }
-  else if (!ok("insert.room", e < t->asize)) return REFUSE;
   if (!luaJ_mutated("t1.lib.dead.len"))  /* (what 'luaL_len' leaves) */
     setivalue(s2v(L->top.p), l_castU2S(e));
   if (pos < e) {
@@ -454,11 +461,13 @@ static int f_insert (lua_State *L, StkId a, int n) {
 
 /* table.move (a1, f, e, t [, a2]) inside of the array parts, or to a new table */
 static int f_move (lua_State *L, StkId a, int n) {
-  Table *from = rawtable(a, n), *to = from;
+  Table *from = listarg(L, a, n), *to = from;
   lua_Integer f, e;
   lua_Unsigned p, m;  /* C index in 'to', number of values */
   if (from == NULL || !ok("move.n", n == 4 || n == 5) ||
-      (n == 5 && (to = rawtable(a + 4, 1)) == NULL) ||
+      (n == 5 && (to = listarg(L, a + 4, 1)) == NULL) ||
+      (to != from && !ok("move.eq", fasttm(L, from->metatable, TM_EQ) == NULL &&
+                                    fasttm(L, to->metatable, TM_EQ) == NULL)) ||
       !ok("move.int", ttisinteger(s2v(a + 1)) && ttisinteger(s2v(a + 2)) &&
                       ttisinteger(s2v(a + 3)))) return REFUSE;
   f = ivalue(s2v(a + 1)); e = ivalue(s2v(a + 2));
@@ -466,6 +475,7 @@ static int f_move (lua_State *L, StkId a, int n) {
   if (e >= f) {
     m = l_castS2U(e) - l_castS2U(f) + 1u;
     if (!ok("move.from", f >= 1 && e <= (lua_Integer)from->asize) ||
+        !ok("move.index", readable(from, l_castS2U(f) - 1u, m)) ||
         !(ok("move.to", p < to->asize && m <= to->asize - p) ||
           (to->asize == 0 && p == 0 && luaJ_newlist(L, to, from, l_castS2U(f) - 1u, m))))
       return REFUSE;
@@ -505,7 +515,7 @@ static int f_next (lua_State *L, StkId a, int n) {
 
 /* table.unpack (t [, i [, j]]) inside of the array part */
 static int f_unpack (lua_State *L, StkId a, int n) {
-  Table *t = rawtable(a, n);
+  Table *t = listarg(L, a, n);
   lua_Integer i, e, len;
   lua_Unsigned k, m;
   if (t == NULL) return REFUSE;
@@ -517,7 +527,8 @@ static int f_unpack (lua_State *L, StkId a, int n) {
   if (i > e) return 0;
   if (!ok("unpack.range", i >= 1 && e <= (lua_Integer)t->asize)) return REFUSE;
   m = l_castS2U(e) - l_castS2U(i) + 1u;
-  if (!ok("unpack.stack", (lua_Unsigned)(L->stack_last.p - L->top.p) > m))
+  if (!ok("unpack.index", readable(t, l_castS2U(i) - 1u, m)) ||
+      !ok("unpack.stack", (lua_Unsigned)(L->stack_last.p - L->top.p) > m))
     return REFUSE;
   for (k = l_castS2U(i) - 1u; k < l_castS2U(e); k++, L->top.p++) {
     lu_byte tag = *getArrTag(t, k);

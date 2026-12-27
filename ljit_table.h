@@ -226,8 +226,7 @@ SORTER(sortcalls, S_CALL)
 
 static int fast_sort (lua_State *L) {
   const TValue *t = s2v(L->ci->func.p + 1);
-  if (lua_isnoneornil(L, 2) && lua_istable(L, 1) &&
-      hvalue(t)->metatable == NULL) {
+  if (lua_isnoneornil(L, 2) && lua_istable(L, 1) && luaJ_ownlist(L, hvalue(t))) {
     Table *h = hvalue(t);
     lua_Unsigned n = luaH_getn(L, h), i;
     if (n <= 1) return 0;
@@ -246,7 +245,7 @@ static int fast_sort (lua_State *L) {
     }
   }
   else if (lua_isfunction(L, 2)) {
-    lua_Integer n = (ttistable(t) && hvalue(t)->metatable == NULL)
+    lua_Integer n = (ttistable(t) && luaJ_ownlist(L, hvalue(t)))
                     ? l_castU2S(luaH_getn(L, hvalue(t)))
                     : aux_getn(L, 1, TAB_RW);
     if (n > 1) {

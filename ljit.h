@@ -323,6 +323,11 @@ LUAI_FUNC void luaJ_mmunwind (lua_State *L);
 	((k) == (g)->tmname[TM_INDEX] || ISNAME(k, "math") ||  \
 	 ISNAME(k, "string") || ISNAME(k, "table"))
 #define NEVERSEEN	(~(uint64_t)0)    /* in place of a count: there is no room for one */
+/* may 't' take its length and get new items without a metamethod? */
+#define luaJ_ownlist(L,t)  \
+  (fasttm(L, (t)->metatable, TM_LEN) == NULL &&  \
+   fasttm(L, (t)->metatable, TM_NEWINDEX) == NULL)
+
 #define luaJ_changes(g)	(((JitHint *)(void *)(g)->jit)->changes)
 #define luaJ_ifwatched(g,t)  \
 	{ if (l_unlikely((t)->flags & WATCHED)) {  \
