@@ -373,14 +373,11 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
   return c;
 }
 
-/* how often guard 'g' fails before the region gets a version for it.  A compile takes time
-   by its size.  Twice as long as in the version before: then a version learns from
-   several of them.  Not so long for a call: the function that it met may be collected */
-static uint64_t worthwhile (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
-  uint64_t n = luaJ_threshold(L, 1), size = n * g->v->size;
-  int call = GET_OPCODE(*g->v->checks[r->failed].at.pc) == OP_CALL;
-  size = (size << (r->nver < 7 ? r->nver - 1 : 6)) >> (call ? 19 : 17);
-  return size > n / 8 ? size : n / 8;
+/* how often a guard of region 'r' fails before the region gets a version for it: the more
+   code was made for the region, the longer, so that it learns from several of them at once */
+static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
+  uint64_t n = luaJ_threshold(L, 1), bycode = (n * r->size) >> 15;
+  return bycode > n / 8 ? bycode : n / 8;
 }
 
 /* a check failed (all registers are in their slots); it goes on in tier 1.  When it keeps
@@ -390,7 +387,7 @@ void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   r->ndeopt++;
   if (g->tried) return;
   notefailed(ci, g);
-  if (++g->n < worthwhile(L, r, g) || g->n * 32 < r->nentry || r->state != T2S_ON ||
+  if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
       (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
   g->tried = 1;
   (void)costof(2, luaJ_tr_compile(L, ci, r, g));

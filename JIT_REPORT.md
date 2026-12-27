@@ -37,7 +37,7 @@ So on everyday programs that it was not tuned on, `jit-next3` is about 5% slower
 Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 times stock's, 1.2 times LuaJIT's). The programs of the tables were in `bench/` until 2026-12-26 (commit d5700c87); most are now cases of the present suite (bench/README.md), in smaller sizes, so new numbers do not compare with these.
 
 - **Size**: 24,156 lines (1eeac5aa) in `ljit*.c` and `ljit*.h`, without the generated `ljit_stencils.h` and what only test builds contain (`ljit_v_test.c`, `ljit_r_mutate.c`). Lua's core (without the libraries, `lauxlib`, `ltests` and `lua.c`) has 22,429, `jit-next2` 23,724, and this branch had 32,200 while it held both region compilers (82faec23). The limit is twice Lua's core, 44,858. The generator has 1,428 lines of Lua more.
-- **Compiling**: tier 1 compiles a function after 64 calls or loop turns, tier 2 a loop or function after 1024 more. A region gets a new version when one check has failed once for each 512 bytes of its code, twice as often with each version before it, 32 times at least, and in one of 32 entries (`worthwhile` in `ljit_v_learn.c`).
+- **Compiling**: tier 1 compiles a function after 64 calls or loop turns, tier 2 a loop or function after 1024 more. A region gets a new version when one check has failed once for each 128 bytes of code in all its versions so far, 32 times at least, and in one of 32 entries (`worthwhile` in `ljit_v_learn.c`).
 
 ## Goal and rules
 

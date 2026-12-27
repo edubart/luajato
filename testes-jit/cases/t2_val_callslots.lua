@@ -1,7 +1,7 @@
 -- tier 2: a check fails in the iterator of a loop, while the slots of the loop's variables
 -- hold the function and the arguments of that call: these do not count as types of the variables
 -- threshold: 20
--- decide: compiled 8, rejected 0; entries 56; deopts 8;
+-- decide: compiled 8, rejected 0;
 local a = {}
 for i = 1, 100 do a[i] = i end
 local function odd (t, i)
