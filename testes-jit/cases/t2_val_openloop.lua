@@ -1,6 +1,6 @@
 -- tier 2: a loop over a function that ends with nil and else gives two values, all passed on:
 -- it stays in its region (t2_val_openways.lua has the other forms)
--- decide: rejected 0; entries 889; deopts 0;
+-- decide: rejected 0; entries 3; deopts 0;
 local function gen (stop, i)
   i = i + 1
   if i > stop then return nil end
