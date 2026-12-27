@@ -204,7 +204,6 @@ OP(EXTRA,   V_DO,           U_AB,   "tm_vextra_5", H_A5 | H_SLOT)
                nil */
 OP(TAILED,  V_DO,           0,      "tr_tailed", 0)
             /* the region's function has called itself in the place of a return */
-OP(LATE,    V_DO,           0,      "t2_late", 0)   /* a RETURN comes: see LATEHOOK */
 OP(T1,      V_DO,           0)      /* the instruction k (VT1PC, in the frame VT1FR) as in
                                        tier 1: all is in the slots. c: L->top before it, or
                                        0. ty: 1: the function is known, 2: it is the

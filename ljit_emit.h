@@ -451,9 +451,6 @@ LUAJ_HELPER lua_Number luaJ_h_numpow (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_numidiv (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_nummod (lua_Number a, lua_Number b);
 /* call */
-/* 'trap' of a frame whose region ran a loop: a hook that came since then, from a signal, counts
-   as one that came after the RETURN, which would show it variables that are not stored */
-#define LATEHOOK	2
 LUAJ_HELPER void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                                    l_uint32 fsize);
 LUAJ_HELPER JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci,

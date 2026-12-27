@@ -333,6 +333,9 @@ static int vtier1code (VC *V, int k, int to, int open, int kind, const Proto *q)
   t = &R->items[it];
   if (kind) vcallitem(t, F->code + pc, q);
   else { t->t1 = p; t->t1pc = pc; }
+  if (op >= OP_RETURN && op <= OP_RETURN1 && !luaJ_mutated("t2.count.late") &&
+      (V->nloops || V->chain[VO_FAST] || V->chain[VO_CHANGE]))
+    t->pc0 = ADDR(p->code);  /* for 'luaJ_h_rethook': no RETURN, so a hook comes too late */
   t->x0 = ATPC(pc, EX_INTERP);
   t->x1 = ATPC(n == pc + 2 ? pc + 1 : n, EX_INTERP);
   t->x2 = ATPC(VISCMP(op) ? pc + 2 : n, EX_INTERP);

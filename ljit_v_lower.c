@@ -312,13 +312,9 @@ VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
   return r;
 }
 
-/* the return or tail call at 'pc' of the region's function, as in tier 1.  A hook that
-   came in a loop or library call comes after it: what is not used any more is not stored */
+/* the return or tail call at 'pc' of the region's function, as in tier 1 */
 static int vlast (VC *V, int pc) {
   VBlock *B = &V->blocks[V->st.block];
-  if ((V->nloops || V->chain[VO_FAST] || V->chain[VO_CHANGE]) &&
-      GET_OPCODE(VF->code[pc]) != OP_TAILCALL && !luaJ_mutated("t2.count.late"))
-    append(V, VO_LATE, 0, 0, 0, 0, 0, V->st.block);
   vputt1(V, pc, 0);
   B->term = VT_LAST; B->snap = vempty(V, pc);
   V->dead = 1;

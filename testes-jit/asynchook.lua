@@ -576,9 +576,8 @@ do
 end
 
 -- a hook that comes in the last 65,536 turns of a loop, or while a library function runs:
--- the RETURN after it must not show it locals that the region did not store.  (A signal
--- can come between the two looks at the hook, in about 1 of 4,000 cases; without the first
--- one 1 of 3 is wrong)
+-- the RETURN after it must not show it locals that the region did not store (1 of 3 would
+-- be wrong)
 local function late (name, f, calls)
   local bad = 0  -- ('call' has too many variables for a region, so 'f' is not inlined)
   local call = load("local f, n, k" .. (", _"):rep(130) .. " = ... return (f(n, k))")
@@ -596,7 +595,7 @@ local function late (name, f, calls)
   for i = 1, calls do call(f, 60000, 50000 + i % 2 * 20000) end
   tick(0)
   debug.sethook()
-  print(name, bad < 10 or bad)
+  print(name, "bad", bad)
 end
 late("t2-count-late", function (n, k)
   local p, q = 0, 0.0

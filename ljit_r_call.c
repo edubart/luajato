@@ -370,10 +370,14 @@ static void doreturn (lua_State *L, CallInfo *ci, StkId ra, int n,
 ** with 'n' results (it runs the return hook), then its label 'ret':
 ** leave the driver for a fresh frame, else go on in the caller in the
 ** interpreter (J_CONT with hooks on: trap = 1).
+** In a region with loops or library calls 'savedpc' is not after a RETURN ('vtier1code'):
+** the hook came from a signal since the region looked for hooks last, and variables that
+** are not used any more are not stored.  So it counts as one that came after the return.
 */
 uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                           int n, int nparams1) {
-  int late = (ci->u.l.trap == LATEHOOK), mask = L->hookmask;
+  OpCode op = GET_OPCODE(ci->u.l.savedpc[-1]);
+  int late = (op < OP_RETURN || op > OP_RETURN1), mask = L->hookmask;
   UNUSED(base);
   if (late) L->hookmask = mask & ~LUA_MASKRET;
   doreturn(L, ci, ra, n, nparams1, 0);

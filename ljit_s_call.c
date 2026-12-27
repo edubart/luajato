@@ -211,10 +211,11 @@ TAILCALLN(v, top, top - ra, "t1.tailv.stack", func,
 ** with the trap set.
 ** RET_WITHHOOK(n,nparams1): the hook path ('n' results; never
 ** open upvalues), TAIL-called (luaJ_h_rethook, ljit_r_call.c) so that they
-** need no stack frame on their hot path.
+** need no stack frame on their hot path.  It saves the address of the RETURN + 1; that
+** in a region may give another instruction, see there.
 */
 #define RET_WITHHOOK(n,nparams1)  \
-  { JIT_SAVEPC();  \
+  { ci->u.l.savedpc = (const Instruction *)JIT_U64(PC0) + 1;  \
     JIT_TAILHELPER(luaJ_h_rethook)(L, ci, base, JIT_RA, (n), (nparams1)); }
 
 
