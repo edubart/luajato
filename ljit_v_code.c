@@ -208,8 +208,8 @@ static int vexitvalues (VC *V, const VSnap *s, int first) {
   return 1;
 }
 
-/* the exit 'x' of a check counts, and may lead to a region that begins there */
-static int vdeoptcode (VC *V, const Exit *x, const VSnap *s, const Instruction *u) {
+/* the exit of a check counts, and may lead to a region that begins there */
+static int vdeoptcode (VC *V, const VSnap *s, const Instruction *u) {
   TR *R = V->R;
   Item *t;
   const VFrame *F;
@@ -217,10 +217,9 @@ static int vdeoptcode (VC *V, const Exit *x, const VSnap *s, const Instruction *
   if (g == NULL) return fail(R, "out of memory");
   g->r = R->ref; g->v = R->ver; g->next = R->ver->guards; R->ver->guards = g;
   g->pc = u;
-  g->fslot = x->pushed ? V->frames[s->frame].off : 0;  /* (where the slots of 'ci' begin) */
   for (F = &V->frames[s->frame]; F->parent > 0; F = &V->frames[F->parent]) ;
   g->call = F->parent < 0 ? VFLD : VFUNC(F) - (F->pcall == 1);
-  g->slot = V->frames[s->frame].off - g->fslot;  /* (R[0] of the function of 'pc' from there) */
+  g->slot = V->frames[s->frame].off;
   if (!(t = item(R, JIT_ST_tr_deopt))) return 0;
   t->pc1 = ADDR(g);
   t->target = ref(K_ITEM, R->nitems);
@@ -276,7 +275,8 @@ static int vexitcode (VC *V, Exit *x) {
   while (first < s->n && V->snapslots[s->at + first].s != VS_OBJ) first++;
   if (!vexitvalues(V, s, first)) return 0;
   if (R->usesci && newitem(R, JIT_ST_tr_ci) < 0) return 0;
-  if (x->kind == EX_GUARD && !vdeoptcode(V, x, s, u)) return 0;
+  lua_assert(x->kind != EX_GUARD || !x->pushed);  /* ('ci' is that of the region) */
+  if (x->kind == EX_GUARD && !vdeoptcode(V, s, u)) return 0;
   if (!x->pushed && !vpush(V, s->frame, VOPENEND(s->open))) return 0;
   if (s->open && slotitem(R, JIT_ST_tr_settop, VOPENEND(s->open) - F->off) < 0) return 0;
   if (F->pcall) {  /* the rest of it, in C and with a handler */

@@ -110,7 +110,7 @@ static void notefailed (CallInfo *ci, const TRGuard *g) {
   if (i == MAXFAILED) v->failed[--i].n = 0;  /* (the last one is the newest) */
   else if (i == v->nfailed) v->nfailed++;
   v->failed[i].check = k; v->failed[i].n++;
-  v->failed[i].tag = c->slot < 0 ? -1 : rawtt(s2v(ci->func.p + 1 + c->slot - g->fslot));
+  v->failed[i].tag = c->slot < 0 ? -1 : rawtt(s2v(ci->func.p + 1 + c->slot));
 }
 
 /* the first version 'v' of region 'r' begins with what other regions of the function

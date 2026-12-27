@@ -215,8 +215,7 @@ typedef struct TRGuard {
   JitT2Ref *r;
   TRVer *v;
   const Instruction *pc;  /* where tier 1 goes on */
-  int fslot, slot;     /* its frame in the region's: where the slots of the running
-                          function begin, and R[0] of that of 'pc' from there */
+  int slot;            /* R[0] of the function of 'pc', in the region's frame */
   int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
