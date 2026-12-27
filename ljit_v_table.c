@@ -23,8 +23,10 @@
 
 static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
   VR neg = b && ty != TY_BOOL ? PURE(VO_NEG, TY_INT, b, 0, 0) : 0;
+  int n = V->nir;
   VR r = vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
-  if (VI(r)->op == VO_LOAD) VI(r)->d = guard;  /* ('vcarry') */
+  if (r >= n || (VI(r)->op == VO_LOAD && luaJ_mutated("t2.val.loadguard")))
+    VI(r)->d = guard;  /* ('vcarry'; an older one may be of another place, stored here) */
   return r;
 }
 
