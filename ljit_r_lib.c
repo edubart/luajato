@@ -490,16 +490,6 @@ static int f_move (lua_State *L, StkId a, int n) {
 }
 
 
-/* rawget (t, k): the value replaces the key */
-static int f_rawget (lua_State *L, StkId a, int n) {
-  TValue *k = s2v(a + 1);
-  if (!ok("rawget.n", n == 2) || !ok("rawget.table", ttistable(s2v(a))))
-    return REFUSE;
-  UNUSED(L);
-  if (tagisempty(luaH_get(hvalue(s2v(a)), k, k))) setnilvalue(k);
-  return 1;
-}
-
 /* next (t [, k]) */
 static int f_next (lua_State *L, StkId a, int n) {
   int more;
@@ -1015,7 +1005,7 @@ static const struct { char lib; const char *name; JitLibFn f; } fasts[] = {
   {'t', "unpack", f_unpack},
   {'s', "char", f_char}, {'s', "rep", f_rep}, {'s', "reverse", f_reverse},
   {'s', "lower", f_lower}, {'s', "upper", f_upper}, {'s', "format", f_format},
-  {'b', "tostring", f_tostring}, {'b', "next", f_next}, {'b', "rawget", f_rawget},
+  {'b', "tostring", f_tostring}, {'b', "next", f_next},
 };
 #define NFASTS	(sizeof(fasts) / sizeof(fasts[0]))
 

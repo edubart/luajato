@@ -31,8 +31,6 @@ case("ipairs", function () local t = {} local f, s, i, x = ipairs(t, 5) return f
 case("ipairs.one", function () local f = ipairs({}) local r = {} for i, v in ipairs({7, 8, nil, 9}) do r[i] = v end return f({5}, 0), #r end)
 case("n0.type", function () do local a, b, c = 1, 2, 3 end local s = type() return s end)
 case("n0.getmetatable", function () do local a, b, c = "x", "y", "z" end local s = getmetatable() return type(s) end)
-case("n1.rawget", function () do local a, b, c = {7}, {7}, {7} end local s = rawget({5}) return s end)
-case("n3.rawget", function () local s = rawget({5, 6}, 1, 2) return s end)
 case("n0.next", function () do local a, b, c = {7}, {7}, nil end local s = next() return s end)
 case("n3.next", function () local k, v = next({5, 6}, 1, 2) return k, v end)
 case("key.next", function () local k, v = next({5, 6}, "x") return k, v end)
