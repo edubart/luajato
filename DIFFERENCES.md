@@ -40,6 +40,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 - The `lua` program's allocator is for one thread. A C module that takes it with `lua_getallocf` must not call it from another. (`make RPMALLOC=0`, or a host that links `liblua.a`, has the C library's.) **(build)**
 - Under a limit of address space (`ulimit -v`), a program that fills its memory and goes on after "not enough memory" can meet that error again at once, outside of the `pcall` that caught the first: that allocator uses a freed block again only for the same size until its whole slot is empty. `make RPMALLOC=0` helps. **(build)**
 - A recursion that ends in "stack overflow" can come one instruction further.
+- A chain by `__index` of exactly 1,999 or 2,000 tables that ends in a string gives what that string gives, where stock raises "'__index' chain too long". Longer chains and loops raise it as in stock.
 - If a process gives up the right to make memory executable (`PR_SET_MDWE`, a seccomp filter), what is compiled stays in use and nothing more is compiled.
 - C++ exceptions cannot pass through compiled code. A host that needs them compiles Lua as C++, with `JIT=0`.
 
