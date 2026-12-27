@@ -807,13 +807,12 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
 
 /* the metamethod of a comparison returns 'r': its way goes on where that leads */
 static int vcompared (VC *V, VR r) {
-  int k, f = V->frame, ok;
+  int k, f = V->frame, at = V->pc, ok;
   for (k = VFUNC(VF); k < V->top; k++) V->st.s[k] = VDEAD;
   if (V->R->why) return 0;
-  k = VF->callpc;
-  V->frame = VF->parent;
-  ok = vtest(V, k, r, vkbool(V, 1), VC_EQ);
-  V->frame = f;
+  V->pc = VF->callpc; V->frame = VF->parent;
+  ok = vtest(V, V->pc, r, vkbool(V, 1), VC_EQ);
+  V->frame = f; V->pc = at;
   return ok;
 }
 
@@ -824,7 +823,7 @@ static int vreturn (VC *V, int pc) {
   Instruction i = F->code[pc];
   OpCode op = GET_OPCODE(i);
   int a = GETARG_A(i), n = (op == OP_RETURN0) ? 0 : (op == OP_RETURN1) ? 1 : GETARG_B(i) - 1;
-  int k, f = V->frame, func = VFUNC(F), to = F->result, want = F->want;
+  int k, f = V->frame, at = V->pc, func = VFUNC(F), to = F->result, want = F->want;
   if (n < 0) n = vtakeopen(V, a);
   if (F->pcall == 1 && want > 0) { V->st.s[to++] = vkbool(V, 1); want--; }
   if (want < 0) {
@@ -838,9 +837,9 @@ static int vreturn (VC *V, int pc) {
   k = to == func ? to + k : func;
   for (; k < V->top; k++) V->st.s[k] = VDEAD;
   if (V->R->why) return 0;
-  V->frame = F->parent;
-  vgoto(V, F->callpc + 1, 0);
-  V->frame = f;
+  V->pc = F->callpc; V->frame = F->parent;
+  vgoto(V, V->pc + 1, 0);
+  V->frame = f; V->pc = at;
   return V->R->why == NULL;
 }
 
