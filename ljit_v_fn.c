@@ -153,7 +153,7 @@ static void vfnsclosed (VC *V, int pc, int s) {
    ('vafter' only changes those in slots) */
 void vfnafter (VC *V, const VLoop *L, VR r) {
   int j;
-  if ((r & VLAZY) || r < L->nir || !VISFNEW(r)) return;
+  if ((r & VLAZY) || r < L->was.nir || !VISFNEW(r)) return;
   for (j = 0; j < FNOF(r)->n; j++)
     if (FNOF(r)->up[j].frame >= 0 && !vthere(V, FNOF(r)->up[j].frame) &&
         !luaJ_mutated("t2.fn.after")) { vfnreal(V, r); return; }

@@ -407,6 +407,18 @@ typedef struct VEra {
   VR old[VFLD];        /* what slots had before (0: see 'up'), VDEAD: new ones */
 } VEra;
 
+/* how much of all tables is used, and what grows with them: all that is so far of the region.
+   What goes back to an earlier place ('vcut') gets these back at once: a new table needs its
+   size here */
+#define VSIZES  \
+	int nir, nblocks, nsnaps, nsnapslots, nconsts, npend, nframes, nfns; \
+	int nloops;  /* (0: the last instruction of the region's function) */ \
+	int neras;  /* (the last one) */ \
+	int nobjs, nobnames;  /* objects; names */ \
+	int room;  /* the slots that stock Lua would ask for */ \
+	int tmp;  /* spare slots after the frames: one of VO_GET, and of VO_ANY */
+typedef struct VSizes { VSIZES } VSizes;
+
 typedef struct VLoop {
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
   int run;             /* over 'ipairs': the type of the items, else 0 */
@@ -425,8 +437,7 @@ typedef struct VLoop {
   VState in;
   VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
   VR slots[VNAMES]; int nphi;
-  int nir, nblocks, nsnaps, nsnapslots, nconsts, npend, nframes, nobjs, nobnames, neras, nloops,
-      room, tmp, nfns;  /* the sizes of all tables before it */
+  VSizes was;          /* before it */
 } VLoop;
 
 typedef struct VSnap { int frame, pc, at, n; int x, open; } VSnap;
@@ -527,8 +538,10 @@ typedef struct VC {
   TR *R;
 
   /* the table of values */
-  VIns *ir; int nir, max;  /* max: the room for them */
-  uint64_t *consts; int nconsts;  /* constants */
+  union { VSizes size; struct { VSIZES }; };  /* (V->size.nir is V->nir) */
+
+  VIns *ir; int max;   /* max: the room for them */
+  uint64_t *consts;    /* constants */
   const void *const *example;  /* [nir] of a pointer: the object that was seen there; of a
                           number in an outer variable: the variable.  Set by 'vexis' */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
@@ -538,31 +551,30 @@ typedef struct VC {
   unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
 
   /* where they are, and the exits */
-  VBlock *blocks; int nblocks;
-  VLoop *loops; int nloops;  /* (0: the last instruction of the region's function) */
-  VEra *eras; int neras;  /* (the last one) */
-  VSnap *snaps; int nsnaps;
-  VSlot *snapslots; int nsnapslots;
+  VBlock *blocks;
+  VLoop *loops;
+  VEra *eras;
+  VSnap *snaps;
+  VSlot *snapslots;
 
   /* the functions, and tables and closures that are not made */
   VScan scans[VMAXFR]; int nscans;
-  VFrame frames[VMAXFR]; int nframes;
+  VFrame frames[VMAXFR];
   int top;             /* the slots of all frames */
   int level;           /* is a function inlined in itself? */
-  int room, mm;        /* the slots that stock Lua would ask for; is a metamethod inlined? */
+  int mm;              /* is a metamethod inlined? */
   int calltop;         /* where the arguments of all calls of C functions end */
   int nargs;           /* the most of a VO_FAST */
-  int tmp;             /* spare slots after the frames: one of VO_GET, and of VO_ANY */
   int alias;           /* 'valiases' */
-  VOb *objs; int nobjs, nobnames;  /* objects; names */
-  VFn fns[VMAXFNS]; int nfns;  /* closures */
+  VOb *objs;           /* objects */
+  VFn fns[VMAXFNS];    /* closures */
   int maxob;           /* the most slots that an exit needs to make objects */
 
   /* where 'vbuild' is, and what it knows there */
   int frame, pc;
   int loop;            /* the loop */
   VState st; int dead;
-  VPend *pend; int npend;  /* ways to later instructions */
+  VPend *pend;         /* ways to later instructions */
   uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
   VSet written;        /* slots */
   unsigned char *tier1;  /* [pc - head] of the region's function: is a VO_T1 */
@@ -595,6 +607,8 @@ typedef struct VC {
 ** Short names, where 'V' is the compiler.  Instructions of Lua:
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
+/* in 'loops': where that instruction begins, for when it is refused */
+#define VTHISINSTR	(V->frame == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth)
 /* where the program is when 'vbuild' is at 'pc': after the loop 'self' at its start */
 #define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]

@@ -121,14 +121,9 @@ static int varrive (VC *V, int pc) {
   return V->R->why == NULL;
 }
 
-/* the state and the size of the table, for 'vcut' */
+/* the state and the sizes, for 'vcut' */
 static void vremember (VC *V, VLoop *L) {
-  L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop;
-  L->nir = V->nir; L->nblocks = V->nblocks; L->nsnaps = V->nsnaps;
-  L->nsnapslots = V->nsnapslots; L->nconsts = V->nconsts;
-  L->npend = V->npend; L->nframes = V->nframes; L->neras = V->neras;
-  L->room = V->room; L->nobjs = V->nobjs; L->nobnames = V->nobnames; L->tmp = V->tmp; L->nfns = V->nfns;
-  if (L == V->loops || L >= V->loops + LUAJ_MAXLOOPS) L->nloops = V->nloops;
+  L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop; L->was = V->size;
 }
 
 /* the step of the counted loop from 'head' on, in slot 'a': as the constant of the
@@ -250,7 +245,7 @@ static int vopen (VC *V, int head, int a, int run) {
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
   if (run) { if (VISOBJ(RD(a + 1))) vreal(V, RD(a + 1)); RD(a + 3); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
-  l = ++V->nloops; L = &V->loops[l]; L->nloops = l - 1;
+  l = V->nloops + 1; L = &V->loops[l];
   L->mem = mem;
   L->head = head; L->end = S->lend[head - S->head];
   L->a = a < 0 ? -1 : off + a; L->frame = V->frame;
@@ -266,6 +261,7 @@ static int vopen (VC *V, int head, int a, int run) {
   }
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);
+  V->nloops = l;
   if (L->mem) vstoreall(V, &V->st, head, 0);
   V->loop = l;
   if ((L->first = (VR)newblock(V, pre)) == 0) return 0;
@@ -284,41 +280,35 @@ static int vopen (VC *V, int head, int a, int run) {
 static void vcut (VC *V, int l) {
   VLoop *L = &V->loops[l];
   int i, b;
-  for (i = V->nir - 1; i >= L->nir; i--) {
+  for (i = V->nir - 1; i >= L->was.nir; i--) {
     *vchain(V, (VR)i) = VI(i)->prev;
     V->same[V->hash[i]] = V->sib[i];
     V->blocks[VI(i)->block].cut = 1;
   }
-  V->nir = L->nir;
-  for (b = 0; b < L->nblocks; b++) {
+  for (b = 0; b < L->was.nblocks; b++) {
     VBlock *B = &V->blocks[b];
     VR r, last = 0;
-    while (B->phi >= L->nir) B->phi = VI(B->phi)->next;
-    if (B->store >= L->nir) B->store = 0;
-    if (B->snap >= L->nsnaps) B->snap = 0;
+    while (B->phi >= L->was.nir) B->phi = VI(B->phi)->next;
+    if (B->store >= L->was.nir) B->store = 0;
+    if (B->snap >= L->was.nsnaps) B->snap = 0;
     if (!B->cut) continue;
     B->cut = 0;
     for (r = B->first; r; r = VI(r)->next)
-      if (r < L->nir) {
+      if (r < L->was.nir) {
         if (r == B->store) B->before = last;
         if (last) VOLD(last)->next = r; else B->first = r;
         last = r;
       }
     if (last) { VOLD(last)->next = 0; B->last = last; }
-    else if (B->first >= L->nir) B->first = B->last = 0;
+    else if (B->first >= L->was.nir) B->first = B->last = 0;
   }
-  for (i = 1; i <= L->nloops; i++) {
+  for (i = 1; i <= L->was.nloops; i++) {
     VLoop *M = &V->loops[i];
-    while (M->nphi > 0 && M->phiof[M->slots[M->nphi - 1]] >= L->nir)
+    while (M->nphi > 0 && M->phiof[M->slots[M->nphi - 1]] >= L->was.nir)
       M->phiof[M->slots[--M->nphi]] = 0;
   }
   V->blocks[L->pre].term = 0;
-  V->nblocks = L->nblocks; V->nsnaps = L->nsnaps; V->nsnapslots = L->nsnapslots;
-  V->nconsts = L->nconsts; V->npend = L->npend;
-  V->nframes = L->nframes; V->neras = L->neras; V->room = L->room;
-  V->nobjs = L->nobjs; V->nobnames = L->nobnames; V->nfns = L->nfns;
-  V->tmp = L->tmp;
-  V->st = L->in; V->loop = L->outer; V->nloops = L->nloops; V->dead = 0;
+  V->size = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
   for (i = 0; i < V->nobjs; i++)  /* keys that objects got since then */
     while (V->objs[i].n > 0 && V->objs[i].f[V->objs[i].n - 1].name >= V->nobnames) V->objs[i].n--;
@@ -366,12 +356,12 @@ static void vcarry (VC *V, int l, int m) {
     if (vinduct(V, b, &inv, &sub) != l) return;
     k += 8 * sub * L->step;
   }
-  for (r = V->chain[VO_LOAD]; r >= L->nir; r = i->prev) {
+  for (r = V->chain[VO_LOAD]; r >= L->was.nir; r = i->prev) {
     i = VI(r);
     if (i->a == S->a && i->b == b && i->mem == L->mark && i->ty == ty &&
         (i->k == k || luaJ_mutated("t2.val.carry"))) break;
   }
-  if (r < L->nir || i->d == 0 ||
+  if (r < L->was.nir || i->d == 0 ||
       (!vdom(V, VI(i->d)->block, L->pre) && !luaJ_mutated("t2.val.carrychk"))) return;
   if (vmanyphis(V, L, ty)) return;
   {
@@ -405,12 +395,12 @@ static void vcarrynum (VC *V, int l, int m, VR poll) {
     if (vinduct(V, b, &inv, &sub) != l) return;
     k -= sub * L->step;
   }
-  for (t = V->chain[VO_ITEMT]; t >= L->nir; t = VI(t)->prev) {
+  for (t = V->chain[VO_ITEMT]; t >= L->was.nir; t = VI(t)->prev) {
     const VIns *i = VI(r = VI(t)->d);
     if (i->a == S->a && i->b == b && i->mem == L->mark &&
         (i->k == k || luaJ_mutated("t2.val.carrynum"))) break;
   }
-  if (t < L->nir || VI(r)->d == 0 || !vdom(V, VI(VI(r)->d)->block, L->pre) ||
+  if (t < L->was.nir || VI(r)->d == 0 || !vdom(V, VI(VI(r)->d)->block, L->pre) ||
       vmanyphis(V, L, TY_FLT) || vmanyphis(V, L, TY_INT)) return;
   V->st.snap = poll;
   if (put && !luaJ_mutated("t2.val.carryfit"))  /* (as an item: see 'vlargest') */
@@ -737,7 +727,7 @@ static int vinlist (VC *V, int a, int nvars) {
    (or worse) with each loop around */
 static int vfirstloop (VC *V, int l) {
   int o;
-  while ((o = V->loops[l].outer) != 0 && V->bad < V->loops[o].nir &&
+  while ((o = V->loops[l].outer) != 0 && V->bad < V->loops[o].was.nir &&
          !luaJ_mutated("t2.obj.outermost")) l = o;
   return l;
 }
@@ -1091,27 +1081,25 @@ int vunseen (const VC *V, int pc) {
          vfactat(V, siteof(&VF->code[pc], AT_WAY)) == NULL;  /* (one that yields was taken) */
 }
 
+/* what was wrong is dealt with */
+static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->refused = V->bad = 0; }
+
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
    function, as when it is in a loop of that, or in a metamethod: what is called may
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
 static int vrefused (VC *V, int pc, int *isnew) {
-  int l, g, q, p = -1, f = V->frame;
+  int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
   if (V->refused && (vunseen(V, pc) || (vtooearly(V) && !VNEEDST1(GET_OPCODE(VF->code[pc])) &&
-                                          V->R->why != RECURSION))) {
-    V->R->why = NULL; V->redo = V->refused = V->bad = 0;
+                                          V->R->why != RECURSION))) out = EX_GUARD;
+  else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
+    out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
+  if (out >= 0) {
+    vforgive(V);
     vdropway(V, pc, f);
-    vcut(V, f == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
-    vexit(V, pc, EX_GUARD); V->dead = 1;
-    return pc + 1;
-  }
-  if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head]) {
-    V->R->why = NULL; V->redo = V->refused = V->bad = 0;  /* a last call of many: the rest is
-                                                    not worth a loop whose values are in slots */
-    vdropway(V, pc, f);
-    vcut(V, 0);
-    vexit(V, pc, EX_T1); V->dead = 1;
+    vcut(V, VTHISINSTR);
+    vexit(V, pc, out); V->dead = 1;
     return pc + 1;
   }
   if (luaJ_statson(V->R->L))
@@ -1128,13 +1116,13 @@ static int vrefused (VC *V, int pc, int *isnew) {
   }
   if (V->frame == 0 && VISMMBIN(GET_OPCODE(VF->code[pc]))) pc--;  /* (the operator) */
   for (g = V->frame, q = pc; g > 0; g = V->frames[g].parent) q = V->frames[g].callpc;
-  V->R->why = NULL; V->redo = V->refused = V->bad = 0; V->pc = pc; V->R->pc = q;
+  vforgive(V); V->pc = pc; V->R->pc = q;
   vsettier1(V, q, V->frame == 0 && !real);
   for (l = V->loop; l; l = V->loops[l].outer)
     if (V->loops[l].frame == 0 && !V->loops[l].mem) p = l;
   vdropway(V, pc, p < 0 ? V->frame : 0);
   if (p < 0) {
-    vcut(V, V->frame == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth);
+    vcut(V, VTHISINSTR);
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }

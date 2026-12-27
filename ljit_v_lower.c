@@ -968,7 +968,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
       F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
   /* (for when it is refused later) */
-  vremember(V, &V->loops[V->frame == 0 ? 0 : LUAJ_MAXLOOPS + F->depth]);
+  vremember(V, &V->loops[VTHISINSTR]);
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
   if ((p = viserror(V, pc) || vnilop(V, pc)) || vneverread(V, pc)) {  /* (the last learns) */
     vexit(V, pc, p ? EX_T1 : EX_GUARD); V->dead = 1;
