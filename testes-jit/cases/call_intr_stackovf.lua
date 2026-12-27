@@ -1,3 +1,4 @@
+-- no hooks
 -- The CALL intrinsics (ljit_r_lib.c: the math builtins and
 -- string.byte(s, i)) compute the builtin inline only when the real C call
 -- would neither grow the stack nor extend the CallInfo list: precallC

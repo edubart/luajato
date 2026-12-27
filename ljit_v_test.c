@@ -869,18 +869,44 @@ static Ref *forceable (TR *R, Item *t, int *st) {
   return res;
 }
 
-int force (TR *R) {
-  static int on = -1, hooks;
-  static uint64_t seed;
-  int it, k, n = R->nitems, *map;
-  Item *old = R->items;
-  if (on < 0) {
+/* LUA_JIT_FORCE=SEED: checks fail on purpose ('force') and, if SEED is odd, instructions are
+   refused ('vunlucky').  With '-' after it: only what changes no sizes of memory */
+static struct { int on, all; uint64_t seed; } forcing = {-1, 0, 0};
+
+static int forces (void) {
+  if (forcing.on < 0) {
     const char *s = getenv("LUA_JIT_FORCE");
     char *e = NULL;
-    on = (s != NULL); seed = on ? strtoull(s, &e, 10) : 0;
-    hooks = (on && *e != '-');
+    forcing.on = (s != NULL);
+    if (s) { forcing.seed = strtoull(s, &e, 10); forcing.all = (*e != '-'); }
   }
-  if (!on) return 1;
+  return forcing.on;
+}
+
+/* Is the instruction at 'pc', just compiled, one of about 16 that are refused?  All that it did
+   has to be undone, and it runs as in tier 1 then.  Not one that the compiler never refuses.
+   'head': or the loop that begins there */
+int vunlucky (const VC *V, int frame, int pc, int head) {
+  const TR *R = V->R;
+  const VFrame *F = &V->frames[frame];
+  Instruction i = F->code[pc];
+  OpCode op = GET_OPCODE(i);
+  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why || V->redo) return 0;
+  if (!head &&
+      (op == OP_LFALSESKIP || op == OP_EXTRAARG || VISMMBIN(op) ||
+       (op == OP_SETLIST && VISCOPY(V->st.s[F->off + GETARG_A(i)])) ||  /* ('vcopylist') */
+       (frame == 0 && (op == OP_FORLOOP || op == OP_JMP || (op >= OP_RETURN && op <= OP_RETURN1) ||
+                       V->tier1[pc - F->scan->head]))))
+    return 0;
+  return mixbits(mixbits(forcing.seed << 32 | (uint32_t)F->scan->p->linedefined) +
+                 ((uint64_t)pc << 32 | (uint64_t)R->ref->nver << 16 | (uint64_t)frame << 1 |
+                  (uint64_t)head)) >> 60 == 0;
+}
+
+int force (TR *R) {
+  int it, k, n = R->nitems, *map;
+  Item *old = R->items;
+  if (!forces()) return 1;
   if ((map = (int *)tmem(R, (size_t)(n + 1) * sizeof(int))) == NULL) return 0;
   for (it = 0; it < R->nexits; it++) map[R->exits[it].item] = it + 1;
   R->items = NULL; R->nitems = R->maxitems = 0;
@@ -888,14 +914,14 @@ int force (TR *R) {
     Item *t = &old[it];
     int st, x = map[it] - 1;
     /* (by the place, so that a seed does the same again) */
-    uint64_t h = mixbits(mixbits(seed << 32 | (uint32_t)R->p->linedefined) +
+    uint64_t h = mixbits(mixbits(forcing.seed << 32 | (uint32_t)R->p->linedefined) +
                          ((uint64_t)R->head << 40 | (uint64_t)R->ref->nver << 20 |
                           (uint64_t)it));
     Ref *r = forceable(R, t, &st);
     map[it] = R->nitems;
     if (x >= 0 && forceitem(R, JIT_ST_tr_exit, &R->exits[x], t, h) < 0) break;
     /* (half of the checks, and fewer in later versions: they lead to more) */
-    if (r != NULL && seed != 0 && (hooks || st != JIT_ST_tr_hook) &&
+    if (r != NULL && forcing.seed != 0 && (forcing.all || st != JIT_ST_tr_hook) &&
         (h >> 60) < (R->ref->nver > 2 ? 1u : 8u >> R->ref->nver)) {
       if ((k = forceitem(R, st, &R->exits[r->v], t, h)) < 0) break;
       R->items[k].x0 = *r;

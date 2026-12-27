@@ -951,6 +951,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
       F->seen[pc - F->scan->head].at.peel != PEEL_NOW) {
     vremember(V, &V->loops[VTHISINSTR]);  /* (it may find no room for its values) */
     if (!vloophead(V, pc)) return -1;
+    if (V->frame > 0 && vunlucky(V, V->frame, pc, 1)) { V->R->why = "v:unlucky"; return -1; }
   }
   *isnew = V->refused = 0;
   V->alt = V->st.alt; V->st.alt = 0;
@@ -1103,7 +1104,10 @@ int vbuild (VC *V) {
     if (V->st.dead) { vunreached(V, pc++); continue; }
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */
     f = V->frame;
-    if (at == pc) s = vinstr(V, pc, &isnew);
+    if (at == pc) {
+      s = vinstr(V, pc, &isnew);
+      if (vunlucky(V, f, pc, 0)) s = vrefuse(V, "v:unlucky");
+    }
     else {  /* 'vselfturn' leads here */
       s = vback(V, at, at, pc, -1, 0);
       isnew = (s == at); pc = at;

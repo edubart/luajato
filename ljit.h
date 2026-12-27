@@ -29,7 +29,8 @@
 **   LUA_JIT_STRESS=exit   leave to the driver before every instruction
 **                         (re-enter through the pcmap; with a hook set
 **                         since the last poll, go on): tests only
-**   LUA_JIT_FORCE=seed    checks of regions fail on purpose (test builds
+**   LUA_JIT_FORCE=seed    checks of regions fail on purpose, and with an
+**                         odd seed instructions are refused (test builds
 **                         only: ljit_v_test.c)
 **   LUA_JIT_STATS=1       tier 2: a line per region, a summary at exit
 **   LUA_JIT_COUNT=n       tier 2 (tier 1 if it is the only one) compiles n

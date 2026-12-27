@@ -1011,11 +1011,13 @@ V_FUNC unsigned char *finish (TR *R);
    fewer registers; VDUMP prints them */
 #if defined(TR_CHECK)
 V_FUNC int force (TR *R);
+V_FUNC int vunlucky (const VC *V, int frame, int pc, int head);
 V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
 V_FUNC uint64_t vlintsum (const VC *V);
 #define VCHECKSUM(x)	x
 #else
 #define force(R)	1
+#define vunlucky(V,f,pc,head)	0
 #define vmust(V,ok,r,what)	((void)0)  /* the compiler stops unless 'ok': value 'r' 'what' */
 #define VCHECKSUM(x)	((void)0)
 #endif
