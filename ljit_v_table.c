@@ -706,13 +706,15 @@ static int vnametypes (VC *V, const void *key, int types) {
   return V->names[i].types |= types;
 }
 
-/* Is this in a loop that has not begun, as the function of the region just begins?  Then what
-   is in the slots was left there by earlier calls, or others, and may be no example.  An
-   instruction that would have to do without one ends its way, once: the version for that
-   failure is made when all slots have their values.  RECURSION: no value changes that */
+/* Is this in or before a loop that has not begun, as the function of the region just begins?
+   Then what is in the slots was left there by earlier calls, or others, and may be no
+   example.  An instruction that would have to do without one ends its way, once: the version
+   for that failure is made when all slots have their values.  RECURSION: no value changes
+   that */
 static const char RECURSION[] = "v:recursion";
 static int vtooearly (const VC *V) {
-  return V->loop && V->R->early && luaJ_threshold(V->R->L, 0) > 1;
+  return (V->loop || GET_OPCODE(VF->code[V->pc]) == OP_TFORPREP) && V->R->early &&
+         luaJ_threshold(V->R->L, 0) > 1;
 }
 
 /* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table

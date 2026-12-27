@@ -151,12 +151,12 @@ static unsigned char *vregion (TR *R) {
   return finish(R);
 }
 
-/* is 'pc' in the function of region 'r' before all of its loops? */
+/* is 'pc' in the function of region 'r' before all of its loops, and what begins them? */
 static int beforeloops (const JitT2Ref *r, const Instruction *pc) {
   const JitT2Proto *tp = r->owner;
   int i, n = tp->p->sizecode;
   for (i = 1; i < tp->n; i++) if (tp->r[i].head < n) n = tp->r[i].head;
-  return n < tp->p->sizecode && pc >= tp->p->code && pc < tp->p->code + n;
+  return n < tp->p->sizecode && pc >= tp->p->code && pc + 1 < tp->p->code + n;
 }
 
 /* compile region 'r' for the live frame 'ci', whose registers are in their slots: the
