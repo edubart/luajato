@@ -104,6 +104,8 @@ static VR vkname (VC *V, const TString *key) {
 
 static VR vconstint (VC *V, lua_Integer i) { return vconstbits(V, TY_INT, (uint64_t)i); }
 
+static VR vconstptr (VC *V, const void *p) { return vconstbits(V, TY_INT, ADDR(p)); }
+
 static VR vconstflt (VC *V, lua_Number x) {
   uint64_t b; memcpy(&b, &x, 8); return vconstbits(V, TY_FLT, b);
 }
@@ -198,7 +200,7 @@ static VR vanyof (const VC *V, VR r) {
 /* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0 */
 static VR vunsettle (const VC *V, VR u, VR v) {
   VR r;
-  if (u == 0 || v == 0 || u == VDEAD || v == VDEAD || ((u | v) & VLAZY)) return 0;
+  if (!VKNOWN(u) || !VKNOWN(v)) return 0;
   if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
   if (VI(u)->op == VO_NONE) { VR t = u; u = v; v = t; }
   if (VI(v)->op != VO_NONE) return 0;
@@ -637,13 +639,12 @@ static VR vonlyflt (VC *V, VR r) {
    ('want'), after a check before the loops; then it is one elsewhere, too */
 static VR vouter (VC *V, VR r, int want) {
   const TValue *o = (const TValue *)V->example[r];
-  const TRFact *f = want ? vfact(V, VF->code + V->pc) : NULL;
   VR k;
   if (ISK(r) || VI(r)->ty != TY_INT || o == NULL) return r;
   for (k = V->chain[VO_IS]; k; k = VI(k)->prev)
     if (VI(k)->a == r && VI(k)->k == 0 && vdom(V, VI(k)->block, V->st.block)) return VI(k)->b;
   if (!want || !V->loop || V->blocks[VI(r)->block].loop || !ttisinteger(o) || ivalue(o) <= 0 ||
-      (f && (f->failed & FAILED_OTHER))) return r;
+      (VFAILED & FAILED_OTHER)) return r;
   k = vconstint(V, ivalue(o));
   if (!luaJ_mutated("t2.val.outer")) PURE(VO_IS, TY_INT, r, k, 0);
   return k;

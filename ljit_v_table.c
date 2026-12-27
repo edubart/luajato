@@ -171,7 +171,7 @@ static int vlayout (VC *V, VR t, VR *guard) {
     return fail(V->R, "v:layout");
   if (id) *guard = WORLDG(VO_LID, 0, t, 0, id, *guard);
   else *guard = PURE(VO_IS, 0, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, node), *guard),
-                     vconstint(V, (lua_Integer)(uintptr_t)h->node), 0);
+                     vconstptr(V, h->node), 0);
   return 1;
 }
 
@@ -312,10 +312,9 @@ static VR vfirst (VC *V, const VLoop *L, VR inv, int sub, lua_Integer k, int *kf
 static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   VR inv, b = P->index;
   lua_Integer k = -P->off / 8;
-  const TRFact *far = VFACT;
   int ty = *pty, sub, l = b ? vinduct(V, b, &inv, &sub) : 0;
   VR in;
-  if (far && far->failed & FAILED_EARLY) l = 0;
+  if (VFAILED & FAILED_EARLY) l = 0;
   if (l && vdom(V, VI(t)->block, V->loops[l].pre) &&
       (!vkills(V, l, VK_TAG(ty)) || luaJ_mutated("t2.val.all"))) {  /* all of the loop at once */
     VLoop *L = &V->loops[l];
@@ -492,10 +491,9 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
    it may be the item after the last one */
 static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
   int vt = VI(v)->ty;
-  const TRFact *f = VFACT;
   VPlace P;
   VR sn;
-  if (f && (f->failed & (FAILED_PLACE | FAILED_AGAIN))) {
+  if (VFAILED & (FAILED_PLACE | FAILED_AGAIN)) {
     vsetany(V, t, b, 0, (int)k, v);
     return;
   }
@@ -913,12 +911,11 @@ static VR vinherit (VC *V, VR t, const TString *key) {
 /* '*P': the place of field 'key' in 't', by the table that was seen, and a check that it is
    that; the absent key as 'P->seen': 't' does not have it.  'guard': what 't' needs */
 static int vfieldplace (VC *V, VR t, const TString *key, VR guard, VPlace *P) {
-  const TRFact *f = VFACT;
   Table *h = vtable(V, t);
   const TValue *o;
   if (h != NULL && !isabstkey(o = vseenkey(V, h, key)) && !ISFRESH(t) &&
       (const char *)o - (const char *)h->node < 1 << 24 &&  /* ('nodenc') */
-      (VI(t)->moved || (f && (f->failed & FAILED_EARLY)) || luaJ_givelid(V->R->L, h) == 0))
+      (VI(t)->moved || (VFAILED & FAILED_EARLY) || luaJ_givelid(V->R->L, h) == 0))
     guard = WORLDG(VO_KEY, 0, t, vkname(V, key), (int)BARE(nodenc(h, o)), guard);
   else if (!vlayout(V, t, &guard)) return 0;
   else o = vseenkey(V, h, key);
@@ -1005,10 +1002,9 @@ static VR vrawnamed (VC *V, VR t, const TString *key) {
    that of the turn before has its own variables) */
 static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
-  const TRFact *f = VFACT;
   const TValue *base = s2v(V->R->base);
   int i = 0;
-  if (f && (f->failed & FAILED_OTHER) && q->upvalues[n].instack)
+  if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) return q->upvalues[n].idx;
   return (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
          (int)((const StackValue *)o - V->R->base) : -1;

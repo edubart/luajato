@@ -444,7 +444,7 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
   else {  /* of an object: that is a table before the loop */
     for (k = 0; k < V->nobnames; k++) {
       VR r = L->start[k];
-      if (r == VDEAD || (r & VLAZY) || !VISOBJ(r)) continue;
+      if (!VISOBJ(r)) continue;
       for (j = 0; j < OB(r)->n; j++)
         if (OB(r)->f[j].name == s) V->bad = OB(r)->loop == L - V->loops ? OB(r)->from : r;
     }
@@ -480,7 +480,7 @@ static int vcopies (VC *V, const VLoop *L) {
   int i, j, res = 0;
   for (i = 0; i < L->nphi; i++) {
     VR p = L->phiof[L->slots[i]], *v = &V->st.s[L->slots[i]], u;
-    if (VI(p)->ty != TY_WAYS || *v == VDEAD || (*v & VLAZY) || VISOBJ(*v) ||
+    if (VI(p)->ty != TY_WAYS || !VKNOWN(*v) || VISOBJ(*v) ||
         (u = vanyof(V, *v)) == 0 || u == p) continue;
     for (j = 0; j < L->nphi && L->phiof[L->slots[j]] != u; j++) ;
     if (j == L->nphi) continue;
@@ -498,7 +498,7 @@ static int vfieldcopies (VC *V, const VLoop *L) {
   for (s = VFLD; s < V->nobnames; s++) {
     VR v = V->st.s[s];
     if (v == (VLAZY | V->loop)) v = L->phiof[s];
-    if (v == 0 || (v & VLAZY) || VI(v)->op != VO_ANY || VI(v)->block != L->first ||
+    if (!VKNOWN(v) || VI(v)->op != VO_ANY || VI(v)->block != L->first ||
         luaJ_mutated("t2.val.fieldcopy")) continue;
     res = vtospare(V, v, V->st.block);
     V->st.s[s] = append(V, VO_ANY, TY_WAYS, 0, 0, 0, res, V->st.block);
@@ -816,7 +816,7 @@ static int vturn (VC *V, int pc) {
 int ventries (VC *V, VR t, int *ty, TValue *o) {
   const Table *h = vtable(V, t);
   unsigned i, n;
-  if (vfact(V, VF->code + V->pc)) ty[0] = ty[1] = TY_WAYS;  /* (others had other types) */
+  if (VFACT) ty[0] = ty[1] = TY_WAYS;  /* (others had other types) */
   else ty[0] = ty[1] = 0;
   setnilvalue(&o[0]); setnilvalue(&o[1]);
   if (h == NULL) { ty[0] = ty[1] = TY_WAYS; return V->R->why == NULL; }
@@ -865,12 +865,6 @@ static VR ventry (VC *V, VR q, int key, const TValue *o) {
   r = append(V, VO_COPY, 0, q, 0, 0, VSPARE | k, V->st.block);
   VI(r)->d = (VR)key;
   return vspare(V, k, o);
-}
-
-/* did a table at 'pc' have the other part, too? */
-static int vfailed (VC *V, const Instruction *pc) {
-  const TRFact *f = vfact(V, pc);
-  return f && (f->failed & FAILED_PLACE);
 }
 
 /* Another turn of the generic loop with its TFORCALL at 'call', in register 'a'?  Not if
@@ -958,7 +952,7 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   if (R->why || !ISTAB(t) || !ventries(V, t, ty, o)) return -1;
   hash = VHASHED(t);
   whole = (F->scan->kill[head - F->scan->head] == ~(uint64_t)0 ||
-           vfailed(V, &F->code[call]) || vfailed(V, &F->code[V->pc]) ||
+           ((vfailed(V, &F->code[call]) | vfailed(V, &F->code[V->pc])) & FAILED_PLACE) ||
            (V->example[t] && !hash && !isdummy(vtable(V, t))));
   if (first) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)) ||

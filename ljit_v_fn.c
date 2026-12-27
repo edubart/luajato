@@ -129,7 +129,7 @@ VR vnewfn (VC *V, int pc) {
 /* does 'r' have a variable of the current frame from slot 's' on? */
 static int vfnhas (const VC *V, VR r, int s) {
   int j;
-  if (r == 0 || r == VDEAD || (r & VLAZY) || !VISFNEW(r)) return 0;
+  if (!VKNOWN(r) || !VISFNEW(r)) return 0;
   for (j = 0; j < FNOF(r)->n; j++)
     if ((FNOF(r)->up[j].frame == V->frame && FNOF(r)->up[j].at >= s) ||
         vfnhas(V, FNOF(r)->up[j].v, s)) return 1;

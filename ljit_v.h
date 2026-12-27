@@ -320,6 +320,7 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VMAXSPARE	64	/* slots of VO_ANY */
 #define VDEAD	0xffff	/* a slot that is not read any more */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
+#define VKNOWN(r)	((r) != 0 && !((r) & VLAZY))	/* has the slot a value by now? */
 #define VOPENMEM	0xffff	/* the end of open values is only in L->top */
 
 enum {
@@ -607,6 +608,7 @@ typedef struct VC {
 #define VI(r)	(&V->ir[r])
 #define ISK(r)	(VI(r)->op == VO_K)
 #define KINT(r)	((lua_Integer)V->consts[VI(r)->k])
+#define KPTR(r)	((void *)(uintptr_t)KINT(r))
 #define ISNUMTY(ty)	((ty) == TY_INT || (ty) == TY_FLT)
 #define ISPTR(ty)	((ty) == TY_TAB || ((ty) >= TY_STR && (ty) < TY_BOOL))
 #define ISNUM(r)	(VI(r)->ty <= TY_FLT || VI(r)->ty == TY_MIX)
@@ -625,7 +627,7 @@ typedef struct VC {
 
 /* objects: tables that are not made */
 #define VISOBJ(r)  \
-	((r) != 0 && (r) != VDEAD && !((r) & VLAZY) && VI(r)->ty == TY_OBJ)
+	(VKNOWN(r) && VI(r)->ty == TY_OBJ)
 #define OB(r)	(&V->objs[VI(r)->k])
 static const char vmt = 0;
 #define VMT	((const TString *)&vmt)  /* the 'key' of its metatable */
@@ -760,7 +762,9 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 V_FUNC void freever (struct JitState *js, TRVer *v);
 V_FUNC TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g);
 V_FUNC TRFact *vfact (const VC *V, const Instruction *pc);
+V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
+#define VFAILED	vfailed(V, VF->code + V->pc)
 V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
 
 

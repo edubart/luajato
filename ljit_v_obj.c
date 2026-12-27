@@ -676,7 +676,7 @@ static int vobclose (VC *V, VLoop *L) {
 static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
   const VOb *o;
   int j;
-  if (r == 0 || r == VDEAD || (r & VLAZY)) return;
+  if (!VKNOWN(r)) return;
   if (VISFNEW(r)) { vsnapfn(V, q, r, done); return; }
   if (!VISOBJ(r) || done[VI(r)->k]) return;
   done[VI(r)->k] = 1;

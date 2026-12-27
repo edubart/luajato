@@ -333,11 +333,10 @@ static VR vrem (VC *V, const VLibCall *c) {
    an integer division (the float is too near to an integer above it only for larger
    ones) */
 static VR vfloor (VC *V, const VLibCall *c) {
-  const TRFact *f = vfact(V, VF->code + V->pc);
   const VIns *i = VI(c->arg[0]), *b = VI(i->b);
   VR y, a;
   lua_Integer n;
-  if (i->op != VO_DIV || VI(i->a)->op != VO_I2F || (f && (f->failed & FAILED_OTHER)))
+  if (i->op != VO_DIV || VI(i->a)->op != VO_I2F || (VFAILED & FAILED_OTHER))
     return voperation(V, c);
   a = VI(i->a)->a;
   if (b->op == VO_K && lua_numbertointeger(knum(V, i->b), &n) && n > 0 && fitsf(n) &&
@@ -425,11 +424,10 @@ static VR vbyte (VC *V, VR s, VR i);
 static VR vbyteofsub (VC *V, VR x, lua_Integer k) {
   VIns s = *VI(x);
   VR r = s.next, now = V->st.snap;
-  const TRFact *f;
   lua_Integer from, to;
   if (!VISSUB(&s) || s.block != V->st.block) return 0;
-  f = vfact(V, V->frames[V->snaps[s.exit].frame].code + V->snaps[s.exit].pc);
-  if (f && (f->failed & FAILED_OTHER)) return 0;
+  if (vfailed(V, V->frames[V->snaps[s.exit].frame].code + V->snaps[s.exit].pc) & FAILED_OTHER)
+    return 0;
   while (r && !VISEFF(VI(r)->op) && VI(r)->op < VO_PUT) r = VI(r)->next;
   if (r && !luaJ_mutated("t2.val.subeffect")) return 0;  /* (it would be done twice) */
   if (s.c != vconstint(V, -1)) {
@@ -465,9 +463,8 @@ static VR vbyte (VC *V, VR s, VR i) {
 /* the same where the string was too short once: maybe nil.  The byte after the last is
    there, too, and is taken for all that lie behind it */
 static VR vbyteopt (VC *V, const VLibCall *c, VR i) {
-  const TRFact *f = vfact(V, VF->code + V->pc);
   VR s = c->arg[0], len = vstrlen(V, s), p, is;
-  if (f == NULL || !(f->failed & FAILED_OTHER) || c->want < 0)
+  if (!(VFAILED & FAILED_OTHER) || c->want < 0)
     return vbyte(V, s, i);  /* (if all results are wanted, it would give none) */
   i = ISK(i) && KINT(i) < 0 ? varith(V, VO_ADD, len, i) : vaddk(V, i, -1);
   PURE(VO_GE, 0, i, vconstint(V, 0), 0);
@@ -617,7 +614,7 @@ static VR vtype (VC *V, const VLibCall *c) {
 static VR vmathtype (VC *V, const VLibCall *c) {
   VR x = c->arg[0], tag = VI(x)->ty == TY_MIX ? VI(x)->b : 0;
   if (VI(x)->ty == TY_WAYS) {  /* a number, unless that failed */
-    if (vfact(V, VF->code + V->pc)) return (VR)fail(V->R, "v:failed");
+    if (VFACT) return (VR)fail(V->R, "v:failed");
     tag = PURE(VO_TMPI, TY_INT, x, 0, 0);
     x = vintarith(V, VO_BAND, tag, vconstint(V, 15));
     if (!luaJ_mutated("t2.val.mathtype")) PURE(VO_IS, TY_INT, x, vconstint(V, LUA_TNUMBER), 0);
@@ -631,7 +628,7 @@ static VR vmathtype (VC *V, const VLibCall *c) {
 
 /* math.tointeger of a float that is one; or, when that failed, nil otherwise */
 static VR vtointeger (VC *V, const VLibCall *c) {
-  return (vfact(V, VF->code + V->pc) ? vresults : voperation)(V, c);
+  return (VFACT ? vresults : voperation)(V, c);
 }
 
 /* the MOVEs from 'pc' to 'end' */
@@ -679,8 +676,7 @@ static VR vresults (VC *V, const VLibCall *c) {
   int j, k, fork, at = to, test = c->pc + 1;
   Instruction next;
   VR a[10], r, sn;
-  const TRFact *b = vfact(V, VF->code + c->pc);
-  int any = *t == '.' || (b && (b->failed & FAILED_TYPE)), saw;
+  int any = *t == '.' || (vfailed(V, VF->code + c->pc) & FAILED_TYPE), saw;
   for (j = 0; j < n; j++) {  /* a number of either type has no slot of its own */
     int ty = VI(c->arg[j])->ty;
     if (ty == TY_MIX || (ty >= TY_FN && ty <= TY_CCL)) return (VR)fail(V->R, "v:arguments");
@@ -772,7 +768,7 @@ static VR vanymeta (VC *V, VR x, const TRFact *f) {
 /* getmetatable(t): that of a class without '__metatable', by its layout, or after that failed
    (it was of another class) as for a value of any type */
 static VR vgetmeta (VC *V, const VLibCall *c) {
-  const TRFact *f = vfact(V, VF->code + V->pc);
+  const TRFact *f = VFACT;
   VR t = c->arg[0], guard, m;
   if (VISOBJ(t)) t = vreal(V, t);
   if (V->R->why) return 0;
@@ -825,7 +821,7 @@ static VR vfieldof (VC *V, const VLibCall *c) {
   VR t = c->arg[0], key = c->arg[1], guard = 0;
   Table *h = vtable(V, t);
   const TString *s = (const TString *)V->example[key];
-  int first = (vfact(V, VF->code + V->pc) == NULL);
+  int first = (VFACT == NULL);
   TValue item;
   if (first && VI(key)->ty == TY_INT && vseen(V, t, 1, &item)) {  /* a list */
     V->raw = 1; key = vitem(V, t, key, 0); V->raw = 0;
@@ -919,7 +915,7 @@ static VR vsizeof (VC *V, const VLibCall *c) {
 /* rawset(t, k, v) */
 static VR vrawset (VC *V, const VLibCall *c) {
   VR t = c->arg[0], k = c->arg[1];
-  if (VI(k)->ty == TY_INT && vfact(V, VF->code + V->pc) == NULL) {
+  if (VI(k)->ty == TY_INT && VFACT == NULL) {
     V->raw = 1; (void)vitem(V, t, k, c->arg[2]); V->raw = 0;
   }
   else vsetany(V, t, 0, vways(V, k), VRAW, c->arg[2]);
@@ -1063,7 +1059,7 @@ static int vlibcall (VC *V, int pc, int n) {
   c.want = (GET_OPCODE(i) == OP_TAILCALL ? 0 : GETARG_C(i)) - 1;
   if (VI(c.fn)->ty == TY_CFN) {
     c.fn = vconstfn(V, c.fn);
-    name = luaJ_libname((lua_CFunction)(uintptr_t)KINT(c.fn), &lib);
+    name = luaJ_libname((lua_CFunction)KPTR(c.fn), &lib);
   }
   else if (V->example[c.fn] == NULL || ((CClosure *)V->example[c.fn])->f != luaJ_libfn('r', ""))
     return fail(R, "v:function");

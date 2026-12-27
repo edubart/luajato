@@ -169,6 +169,12 @@ TRFact *vfact (const VC *V, const Instruction *pc) {
   return vfactat(V, siteof(pc, AT_VALUE));
 }
 
+/* and which checks of that failed (FAILED_*) */
+int vfailed (const VC *V, const Instruction *pc) {
+  const TRFact *f = vfact(V, pc);
+  return f ? f->failed : 0;
+}
+
 /* the type to expect when 'ty' was seen: a number of either type if a check for
    that one failed before, or for floats: integers among them seldom are all */
 static int vexpect (const TRFact *f, int ty) {
@@ -288,7 +294,7 @@ static int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt
   }
   else {
     ty = VI(r)->ty;
-    *ex = ty == TY_CFN && ISK(r) ? (void *)(uintptr_t)KINT(r) : V->example[r];
+    *ex = ty == TY_CFN && ISK(r) ? KPTR(r) : V->example[r];
     if (ty == TY_OPT) {
       ty = o && ttisnil(o) ? TY_NIL : VI(VI(r)->a)->ty; *ex = V->example[VI(r)->a];
     }

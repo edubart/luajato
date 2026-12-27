@@ -34,9 +34,9 @@ static int vknown (const VC *V, int pc) {
   r = V->st.s[F->off + GETARG_A(i)];
   if (GET_OPCODE(t) == OP_TFORLOOP) return visnil(V, r);
   if (VISCMP(GET_OPCODE(P->code[F->callpc])))
-    return r < VDEAD && !(r & VLAZY) && vtruth(V, r) >= 0;
+    return VKNOWN(r) && vtruth(V, r) >= 0;
   if (F->want != 1 || GET_OPCODE(t) != OP_TEST || P->off + GETARG_A(t) != F->result) return 0;
-  return r < VDEAD && !(r & VLAZY) && r != 0 && ISK(r) && vtruth(V, r) >= 0;
+  return VKNOWN(r) && ISK(r) && vtruth(V, r) >= 0;
 }
 
 /* where a way to 'pc' really goes: over tests whose result is known */
@@ -51,7 +51,7 @@ static int vthread (VC *V, int pc) {
     Instruction i = F->code[pc];
     VR r = V->st.s[F->off + GETARG_A(i)];
     int to = pc + 2;
-    if (r == 0 || (r & VLAZY) || !ISK(r)) break;
+    if (!VKNOWN(r) || !ISK(r)) break;
     if (vtruth(V, r) == GETARG_k(i)) to += GETARG_sJ(F->code[pc + 1]);
     if (to <= pc) break;
     pc = to;
@@ -89,7 +89,7 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   if (!isdummy(h) && (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id))
     any = 1;  /* (too large for a layout, or it is there with nil) */
   if ((o = vmethodof(V, h->metatable, key, n)) == NULL) return (VR)!fail(V->R, "v:method");
-  f = vconstint(V, (lua_Integer)(uintptr_t)clLvalue(o));
+  f = vconstptr(V, clLvalue(o));
   if (any) {
     r = vkname(V, key);
     vnewspare(V, 0);  /* (as in 'vfound') */
@@ -100,10 +100,10 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
     if (id) guard = WORLD(VO_LID, 0, t, 0, id);
     else if (!vlayout(V, t, &guard)) return 1;
   }
-  r = vconstint(V, (lua_Integer)(uintptr_t)h->metatable);
+  r = vconstptr(V, h->metatable);
   guard = PURE(VO_IS, TY_INT, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, metatable), guard),
                r, 0);
-  guard = vemit(V, VO_LEADS, 0, r, vconstint(V, (lua_Integer)(uintptr_t)key), f, 0,
+  guard = vemit(V, VO_LEADS, 0, r, vconstptr(V, key), f, 0,
                 VK_FIELD(key), guard);  /* (such a store may change it) */
   r = PUREG(VO_FUN, TY_FN, f, 0, 0, guard);
   V->example[r] = clLvalue(o);
@@ -150,9 +150,9 @@ static VR vmethod (VC *V, VR t, const TString *key) {
 /* (code) */
 static Item *vleads (VC *V, const VIns *i) {
   TR *R = V->R;
-  const LClosure *cl = (const LClosure *)(uintptr_t)KINT(i->c);
-  const Table *mt = (const Table *)(uintptr_t)KINT(i->a);
-  const TString *key = (const TString *)(uintptr_t)KINT(i->b);
+  const LClosure *cl = (const LClosure *)KPTR(i->c);
+  const Table *mt = (const Table *)KPTR(i->a);
+  const TString *key = (const TString *)KPTR(i->b);
   uint64_t k[7] = {ADDR(cl->p), ADDR(G(R->L)->tmname[TM_INDEX]), ADDR(mt), seenat(R)};
   uint32_t n[3];
   Item *t;
@@ -214,7 +214,7 @@ static VR visproto (VC *V, VR fn, const LClosure *cl, VR guard) {
   if (cl == V->R->cl) return PUREG(VO_SELF, 0, fn, 0, 0, guard);
   if (VI(fn)->op == VO_FUN || VISFNEW(fn)) return guard;
   return PUREG(VO_IS, TY_INT, PUREG(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p), guard),
-               vconstint(V, (lua_Integer)(uintptr_t)cl->p), 0, guard);
+               vconstptr(V, cl->p), 0, guard);
 }
 
 /* there is room for the frames of this era: known before the loops, or else only
@@ -240,8 +240,7 @@ static int vdirect (VC *V, int pc, const Proto **q) {
   VR fn = V->st.s[VF->off + a];
   const LClosure *cl;
   const TRFact *f = vfact(V, VF->code + pc);
-  if ((f != NULL && vnolearn(f)) || b == 0 || fn == 0 || fn == VDEAD ||
-      (fn & VLAZY) || VI(fn)->ty != TY_FN ||
+  if ((f != NULL && vnolearn(f)) || b == 0 || !VKNOWN(fn) || VI(fn)->ty != TY_FN ||
       (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= LUAJ_MAXDEPTH ||
       R->nfn == TR_MAXFN || luaJ_t2_depsof(R->L, cl->p) == NULL) return 0;
   *q = cl->p;
@@ -595,7 +594,7 @@ static int vchoose (VC *V, int pc, VR fn) {
     return luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;
   }
   vbranch(V, VC_EQ, PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p)),
-          vconstint(V, (lua_Integer)(uintptr_t)((LClosure *)V->example[fn])->p), &yes, &no);
+          vconstptr(V, ((LClosure *)V->example[fn])->p), &yes, &no);
   if ((p = vpend(V, V->frame, pc, 0)) == NULL) return 0;
   p->st.block = (VR)no;
   V->st.block = (VR)yes;
@@ -714,7 +713,7 @@ static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
 static VR vbinevent (VC *V, VR x, VR y, TMS e) {
   VDECIDED(x);
   if (ISNUM(x)) {  /* (numbers have none) */
-    VR g = vconstint(V, (lua_Integer)(uintptr_t)&G(V->R->L)->mt[LUA_TNUMBER]);
+    VR g = vconstptr(V, &G(V->R->L)->mt[LUA_TNUMBER]);
     PURE(VO_IS, TY_INT, WORLD(VO_PTR, TY_INT, g, 0, 0), vconstint(V, 0), 0);
     x = y;
   }

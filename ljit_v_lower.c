@@ -21,7 +21,7 @@ int vtruth (const VC *V, VR r) {
 }
 
 int visnil (const VC *V, VR r) {
-  if (r >= VDEAD || (r & VLAZY)) return 0;
+  if (!VKNOWN(r)) return 0;
   VDECIDED(r);
   return VI(r)->ty == TY_NIL;
 }
@@ -113,7 +113,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     if (on[s] && VISOBJ(q->s[s])) vrealinstate(V, q, q->s[s]);
   for (s = 0; s < V->top; s++) {
     VR r = q->s[s], before = B->last;
-    int any = r != VDEAD && !(r & VLAZY) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
+    int any = VKNOWN(r) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && !(r & VLAZY) && (any || (ISPTR(VI(r)->ty) && !VISFNEW(r))))) continue;
     if (any && VI(r)->k < VSETBITS && !(set >> VI(r)->k & 1) &&
@@ -126,7 +126,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
     r = vread(V, q, s);
     if (VISFNEW(r)) {  /* and all that come after */
       for (vfnreal(V, r); s < V->top; s++)
-        if (on[s] && !(q->s[s] & VLAZY) && VISFNEW(q->s[s])) vfnreal(V, q->s[s]);
+        if (on[s] && VKNOWN(q->s[s]) && VISFNEW(q->s[s])) vfnreal(V, q->s[s]);
       return;
     }
     if (vinslot(V, r, s)) continue;
@@ -200,7 +200,7 @@ void vsettier1 (VC *V, int pc, int how) {
 
 /* is the C function 'f' expected in 'r', maybe with 'ex'? */
 static int viscfn (const VC *V, VR r, const void *ex, lua_CFunction f) {
-  if (r) ex = ISK(r) ? (void *)(uintptr_t)KINT(r) : V->example[r];
+  if (r) ex = ISK(r) ? KPTR(r) : V->example[r];
   return (r == 0 || VI(r)->ty == TY_CFN) && ADDR(ex) == ADDR(f);
 }
 
@@ -585,10 +585,9 @@ int vclassed (const VC *V, VR t) {
    VO_RUNM) */
 unsigned char veach (VC *V, int pc, int end, VR t) {
   const Instruction *code = VF->code;
-  const TRFact *f = vfact(V, code + pc), *g = vfact(V, code + end);
   int all = vclassed(V, t) ? ~FAILED_PLACE : ~0;
   TValue o;
-  return vseen(V, t, 1, &o) == 0 || (f && (f->failed & all)) || (g && (g->failed & all)) ||
+  return vseen(V, t, 1, &o) == 0 || ((vfailed(V, code + pc) | vfailed(V, code + end)) & all) ||
          VF->scan->kill[end + 2 - GETARG_Bx(code[end + 1]) - VF->scan->head] == ~(uint64_t)0;
 }
 
