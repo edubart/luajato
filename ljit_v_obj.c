@@ -210,13 +210,7 @@ VR vreal (VC *V, VR r) {
   VNEW(t)->moved = 1;  /* (it may get more keys) */
   VNEW(t)->mem = V->st.v[VK_TAGS]; VNEW(t)->d = V->st.v[VK_WORLD];  /* (of 'c') */
   if (m) vsetmeta(V, t, m, 1);
-  for (j = 0; j < o->n; j++) {
-    const VObField *f = &o->f[j];
-    if (V->st.s[f->name] == 0 || f->key == VMT) continue;
-    x = vread(V, &V->st, f->name);
-    if (VI(x)->ty == TY_NIL) continue;
-    vrealfield(V, t, o, d, j, x);
-  }
+  for (j = 0; j < n; j++) vrealfield(V, t, o, d, on[j], vread(V, &V->st, o->f[on[j]].name));
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == r) V->st.s[s] = t;
   return vob(V, r)->real = t;
@@ -461,18 +455,18 @@ static int vlateorder (const VOb *o, int j, int i, int *last) {
   return 1;
 }
 
-/* have 'r' in the state 'q' and 'p' in 'z' the same keys?  (Of one template) */
-static int vsameob (VC *V, const VState *q, VR r, const VState *z, VR p) {
+/* have 'r' with the names 'q' and 'p' with the names 'z' the same keys?  (Of one template) */
+static int vsameob (const VC *V, const VR *q, VR r, const VR *z, VR p) {
   const VOb *o = OB(r), *w = OB(p);
   int j, i, n = 0, last = -1;
   if (!vsametpl(o->tpl, w->tpl) || o->bare != w->bare) return 0;
-  for (j = 0; j < w->n; j++) n += (z->s[w->f[j].name] != 0);
+  for (j = 0; j < w->n; j++) n += (z[w->f[j].name] != 0);
   for (j = 0; j < o->n; j++) {
-    if (q->s[o->f[j].name] == 0) continue;
+    if (q[o->f[j].name] == 0) continue;
     i = vobname(w, &o->f[j]);
-    if (i < 0 || z->s[i] == 0) return 0;
+    if (i < 0 || z[i] == 0) return 0;
     if (!vlateorder(o, j, vobkey(w, o->f[j].key, o->f[j].i), &last)) return 0;
-    if (o->f[j].key == VMT && q->s[o->f[j].name] != z->s[i]) return 0;
+    if (o->f[j].key == VMT && q[o->f[j].name] != z[i]) return 0;
     n--;
   }
   return n == 0;
@@ -506,7 +500,7 @@ static int vobmeet (VC *V, VState *x, VState *y, int pc) {
     VR u = x->s[s], v = y->s[s];
     if (!hx.on[s] || !hy.on[s]) continue;
     if (!VOBNAME(u) && !VOBNAME(v)) continue;
-    if (VOBNAME(u) && VOBNAME(v) && vsameob(V, x, u, y, v)) {
+    if (VOBNAME(u) && VOBNAME(v) && vsameob(V, x->s, u, y->s, v)) {
       VR p;
       if (u == v) continue;
       if (hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) {
@@ -586,22 +580,8 @@ static void vobopen (VC *V, int l, VHeld *h, unsigned char *w) {
 
 /* may 'v', in a slot at the end of a turn of 'L', be the object 'h' of the next one? */
 static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
-  const VOb *o = OB(h), *w;
-  int j, last = -1;
-  if (v != h && !(VISOBJ(v) && o->loop == (int)(L - V->loops) &&
-                  held->n[VI(v)->k] == 1)) return 0;
-  w = OB(v);
-  if (!vsametpl(o->tpl, w->tpl) || o->bare != w->bare) return 0;
-  for (j = 0; j < w->n; j++)
-    if (V->st.s[w->f[j].name] != 0 && vobname(o, &w->f[j]) < 0) return 0;
-  for (j = 0; j < o->n; j++) {
-    VR start = L->start[o->f[j].name];
-    int m = vobname(w, &o->f[j]);
-    if (m < 0 || (start == 0) != (V->st.s[m] == 0)) return 0;
-    if (!vlateorder(o, j, vobkey(w, o->f[j].key, o->f[j].i), &last)) return 0;
-    if (o->f[j].key == VMT && V->st.s[m] != start) return 0;
-  }
-  return 1;
+  return (v == h || (VISOBJ(v) && OB(h)->loop == (int)(L - V->loops) &&
+                     held->n[VI(v)->k] == 1)) && vsameob(V, L->start, h, V->st.s, v);
 }
 
 /* The end of a turn: what was an object at the start of the loop must be one with
