@@ -1089,6 +1089,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
+  *isnew = 0;  /* (also if that was it: what follows may begin a loop of its own) */
   vcut(V, VTHISINSTR);  /* (first: it may have ended a loop, or begun one) */
   if (V->refused && vunseen(V, pc)) out = EX_GUARD;
   else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])

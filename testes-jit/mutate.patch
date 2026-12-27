@@ -2618,6 +2618,10 @@
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
+@@ -1088,2 +1095,3 @@
+   if ((f == 0 && !V->refused) || V->full) return -1;
++  if (!luaJ_mutated("t2.val.refusednew"))
+   *isnew = 0;  /* (also if that was it: what follows may begin a loop of its own) */
 --- a/ljit_v_lower.c
 +++ b/ljit_v_lower.c
 @@ -265,3 +265,3 @@
