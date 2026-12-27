@@ -286,23 +286,8 @@ int t_selfmt (lua_State *L, Table *mt, const TString *key, int hk, TValue *res) 
   T_SLOW()
 
 
-/*
-** The same for an object that is no string (a table, a function, ...), with the
-** main position of 'hashpointer'.
-*/
+/* a key that is an object, but no string ('t_hgetobj') */
 #define T_ISOBJKEY(k)	(iscollectable(k) && !ttisstring(k))
-#define T_OBJPOS(h,key)  \
-	gnode(h, jit_hashmod(h, point2uint(gcvalue(key))))
-static inline __attribute__((always_inline))
-TValue *t_hgetobj (const Table *h, const TValue *key) {
-  Node *n = T_OBJPOS(h, key);
-  while (keyval(n).gc != gcvalue(key) || keytt(n) != rawtt(key)) {
-    int nx = gnext(n);
-    if (nx == 0) return NULL;
-    n += nx;
-  }
-  return gval(n);
-}
 
 /* the C index 'u' of key 'k'.  The values grow down from 'array': value u
    is array[~u], and '~u' is one 'not' of the register the bounds check has;
@@ -456,7 +441,7 @@ JIT_STENCIL_STRAIGHT(GETTABLE) {
   else if (jit_likely(ttisshrstring(rc)) && jit_likely(ttistable(rb)))
     T_HASHGET(t_hgetstr(h, tsvalue(rc)))
   else if (T_ISOBJKEY(rc) && jit_likely(ttistable(rb)))
-    T_HASHGET(t_hgetobj(h, rc))
+    T_HASHGET(t_hgetobj(h, gcvalue(rc), rawtt(rc)))
   T_SLOW()
 }
 
@@ -646,7 +631,7 @@ JIT_STENCIL_STRAIGHT(name) {  \
   else if (jit_likely(ttisshrstring(rb)) && jit_likely(ttistable(s2v(ra))))  \
     T_HASHSET(t_hgetstr(h_, tsvalue(rb)), MAINPOS(h_, tsvalue(rb)->hash))  \
   else if (T_ISOBJKEY(rb) && jit_likely(ttistable(s2v(ra))))  \
-    T_HASHSET(t_hgetobj(h_, rb), T_OBJPOS(h_, rb))  \
+    T_HASHSET(t_hgetobj(h_, gcvalue(rb), rawtt(rb)), T_OBJPOS(h_, gcvalue(rb)))  \
   T_SLOW()  \
 }
 

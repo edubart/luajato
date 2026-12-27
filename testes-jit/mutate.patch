@@ -1204,18 +1204,24 @@
 +    if ((keyisinteger(n) || JIT_MUTATED("t1.hashint.keytag")) &&
 +        keyival(n) == key)
        return gval(n);
-@@ -146,3 +147,4 @@
+@@ -126,3 +127,4 @@
+   Node *n = T_OBJPOS(h, key);
+-  while (keyval(n).gc != key || keytt(n) != tt) {
++  while (keyval(n).gc != key ||
++         (keytt(n) != tt && !JIT_MUTATED("t1.objkey.tag"))) {
+     int nx = gnext(n);
+@@ -148,3 +150,4 @@
        return 0;
 -    if (jit_unlikely(!ttistable(tm) || --left == 0)) return -1;
 +    if (jit_unlikely((!ttistable(tm) && !JIT_MUTATED("t1.class.parenttab")) || --left == 0))
 +      return -1;
      h = hvalue(tm);
-@@ -162,3 +164,3 @@
+@@ -164,3 +167,3 @@
  */
 -#define T_NOLEN(h)	jit_likely(checknoTM((h)->metatable, TM_LEN))
 +#define T_NOLEN(h)	jit_likely(checknoTM((h)->metatable, TM_LEN) || JIT_MUTATED("t1.len.mt"))
  
-@@ -173,6 +175,6 @@
+@@ -175,6 +178,6 @@
        k = *(const unsigned *)tag;  \
 -      if (jit_likely(!tagisempty(tag[k + TAG0]))) {  \
 +      if (jit_likely(!tagisempty(tag[k + TAG0])) || JIT_MUTATED("t1.len.present")) {  \
@@ -1224,19 +1230,19 @@
 -        if (jit_likely(tagisempty(tag[k + TAG0 + 1])))  \
 +        if (jit_likely(tagisempty(tag[k + TAG0 + 1])) || JIT_MUTATED("t1.len.next"))  \
            use  \
-@@ -180,4 +182,4 @@
+@@ -182,4 +185,4 @@
            if (jit_unlikely(m_ == (h)->asize)) {  \
 -            if (!isdummy(h)) goto slow_; }  \
 -          else if (!tagisempty(tag[m_ + TAG0 + 1]))  \
 +            if (!isdummy(h) && !JIT_MUTATED("t1.len.hash")) goto slow_; }  \
 +          else if (!tagisempty(tag[m_ + TAG0 + 1]) && !JIT_MUTATED("t1.len.next2"))  \
              goto slow_;  \
-@@ -188,3 +190,3 @@
+@@ -190,3 +193,3 @@
        { size_t m_ = k - 1; T_OWN(m_)  \
 -        if (m_ > 0 && tagisempty(tag[m_ + TAG0]))  \
 +        if (m_ > 0 && tagisempty(tag[m_ + TAG0]) && !JIT_MUTATED("t1.len.prev"))  \
            goto slow_;  \
-@@ -194,3 +196,3 @@
+@@ -196,3 +199,3 @@
     full_:  /* no array part, or no empty item there */  \
 -    if (jit_likely(isdummy(h))) use  \
 +    if (jit_likely(isdummy(h)) || JIT_MUTATED("t1.len.hash")) use  \
@@ -1586,77 +1592,71 @@
 +  else if (t_selfmt(L, jit_likely(novariant(tt) == LUA_TSTRING ||  \
 +                                  JIT_MUTATED("t1.strself.isstr"))  \
                           ? G(L)->mt[LUA_TSTRING] :  \
-@@ -292,3 +304,4 @@
- */
+@@ -289,3 +301,4 @@
+ /* a key that is an object, but no string ('t_hgetobj') */
 -#define T_ISOBJKEY(k)	(iscollectable(k) && !ttisstring(k))
 +#define T_ISOBJKEY(k)	(iscollectable(k) &&  \
 +	(!ttisstring(k) || JIT_MUTATED("t1.objkey.long")))
- #define T_OBJPOS(h,key)  \
-@@ -298,3 +311,4 @@
-   Node *n = T_OBJPOS(h, key);
--  while (keyval(n).gc != gcvalue(key) || keytt(n) != rawtt(key)) {
-+  while (keyval(n).gc != gcvalue(key) ||
-+         (keytt(n) != rawtt(key) && !JIT_MUTATED("t1.objkey.tag"))) {
-     int nx = gnext(n);
-@@ -345,3 +359,3 @@
+ 
+@@ -330,3 +343,3 @@
      T_ARRIDX(u_, key)  \
 -    if (jit_likely(u_ < h_->asize)) {  \
 +    if (jit_likely(u_ < h_->asize || JIT_MUTATED("t1.arrget.bound"))) {  \
        Value *arr_ = h_->array;  \
-@@ -350,3 +364,3 @@
+@@ -335,3 +348,3 @@
        TValue *res_ = (res);  \
 -      if (jit_likely(!tagisempty(tag_))) {  \
 +      if (jit_likely(!tagisempty(tag_) || JIT_MUTATED("t1.arrget.empty"))) {  \
          res_->value_ = v_; settt_(res_, tag_);  \
-@@ -354,3 +368,3 @@
+@@ -339,3 +352,3 @@
        }  \
 -      if (h_->metatable == NULL) {  \
 +      if (h_->metatable == NULL || JIT_MUTATED("t1.arrget.nomt")) {  \
          setnilvalue(res_);  \
-@@ -360,3 +374,3 @@
+@@ -345,3 +358,3 @@
      else if (isdummy(h_)) {  \
 -      if (h_->metatable == NULL) {  \
 +      if (h_->metatable == NULL || JIT_MUTATED("t1.arrget.dummynomt")) {  \
          /* outside the array, no hash part (e.g. an empty '{}'): absent,  \
-@@ -371,3 +385,4 @@
+@@ -356,3 +369,4 @@
        TValue *res_ = (res);  \
 -      if (jit_likely(hs_ != NULL) && jit_likely(!isempty(hs_))) {  \
 +      if (jit_likely(hs_ != NULL) && (jit_likely(!isempty(hs_)) ||  \
 +                                      JIT_MUTATED("t1.hashint.nonempty"))) {  \
          setobj(L, res_, hs_);  \
-@@ -375,3 +390,3 @@
+@@ -360,3 +374,3 @@
        }  \
 -      if (g_->metatable == NULL) {  \
 +      if (g_->metatable == NULL || JIT_MUTATED("t1.hashint.nomt")) {  \
          setnilvalue(res_);  /* absent, no metatable: nil */  \
-@@ -386,3 +401,3 @@
+@@ -371,3 +385,3 @@
      T_ARRIDX(u_, key)  \
 -    if (jit_likely(u_ < h_->asize)) {  \
 +    if (jit_likely(u_ < h_->asize || JIT_MUTATED("t1.arrset.bound"))) {  \
        Value *arr_ = h_->array;  \
-@@ -394,2 +409,3 @@
+@@ -379,2 +393,3 @@
        if (jit_likely(!JIT_ISNZ(h_->metatable)) ||  \
 +          JIT_MUTATED("t1.arrset.newindex") ||  \
            T_ARRSETOK(h_, arr_, u_)) {  \
-@@ -406,3 +422,4 @@
+@@ -391,3 +406,4 @@
        TValue *hs_ = t_hgetint(g_, T_ARRKEY(u_));  \
 -      if (hs_ != NULL && jit_likely(!isempty(hs_))) {  \
 +      if (hs_ != NULL && (jit_likely(!isempty(hs_)) ||  \
 +                          JIT_MUTATED("t1.hashint.setnonempty"))) {  \
          const TValue *val_ = (val);  \
-@@ -544,3 +561,4 @@
+@@ -529,3 +545,4 @@
                   (tg_ == ctb(LUA_VTABLE) &&  \
 -                  !TABLENAME(G(L), tsvalue(JIT_KB))))) {  \
 +                  !TABLENAME(G(L), tsvalue(JIT_KB))),  \
 +                 "t1.setstr.nonnil")) {  \
          slot_->value_ = vv_; jit_setkvtags(slot_, vt_);  \
-@@ -555,3 +573,4 @@
+@@ -540,3 +557,4 @@
             (cases/table_deadslot_anchor.lua) */  \
 -        if (jit_unlikely(novariant(vt_) == LUA_TNIL))  \
 +        if (jit_unlikely(novariant(vt_) == LUA_TNIL) &&  \
 +            !JIT_MUTATED("t1.setstr.nilval"))  \
            JIT_NEXT();  \
-@@ -593,10 +612,11 @@
+@@ -578,10 +596,11 @@
      if (T_NEWKEYON &&  \
 -        jit_likely(isempty(gval(mp_))) &&  \
 -        jit_likely(!isdummy(h)) &&  \
@@ -1674,24 +1674,24 @@
 -      (h)->node->u.lid = 0;  \
 +      if (!JIT_MUTATED("t1.newkey.lid")) (h)->node->u.lid = 0;  \
        gval(mp_)->value_ = nv_; settt_(gval(mp_), nt_);  \
-@@ -605,3 +625,4 @@
+@@ -590,3 +609,4 @@
      }  \
 -    if (ttisnil(v_) && checknoTM(mt_, TM_NEWINDEX))  \
 +    if (ttisnil(v_) && (checknoTM(mt_, TM_NEWINDEX) ||  \
 +                        JIT_MUTATED("t1.newkey.nilindex")))  \
        JIT_NEXT();  /* (no new key) */  \
-@@ -626,3 +647,3 @@
+@@ -611,3 +631,3 @@
      if (jit_likely(slot_ != NULL) &&  \
 -        T_OVER(h_, rawtt(slot_), 0)) {  \
 +        T_OVER(h_, rawtt(slot_), 0, "t1.settable.nonnil")) {  \
        lu_byte vt_ = rawtt(rc);  \
-@@ -660,3 +681,4 @@
+@@ -645,3 +665,4 @@
    TValue *rc = T_RKC(isk);  \
 -  if (istpl && !isk && jit_unlikely(ttisnil(rc)) && jit_likely(ttistable(s2v(ra))))  \
 +  if (istpl && !isk && jit_unlikely(ttisnil(rc)) && !JIT_MUTATED("t1.setstr.niltpl") &&  \
 +      (jit_likely(ttistable(s2v(ra))) || JIT_MUTATED("t1.setstr.niltab")))  \
      T_NILFIELD()  \
-@@ -711,3 +733,3 @@
+@@ -696,3 +717,3 @@
      JIT_RELOADBASE();  \
 -    if (jit_unlikely(gc_))  \
 +    if (jit_unlikely(gc_) || JIT_MUTATED("t1.newtable.gconly"))  \
@@ -1810,7 +1810,7 @@
    VGETS_(vgets, t, (uintptr_t)I(5), VSHORT, 0)  \
 -  VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, 1)  \
 +  VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, !JIT_MUTATED("t2.val.getraws"))  \
-   VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetgco(h, key), 0)
+   VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetobj(h, key, ctb(key->tt)), 0)
 @@ -369,6 +370,7 @@
      if (v != NULL &&  \
 -        NOBARRIER(h, JIT_vRA) &&  \

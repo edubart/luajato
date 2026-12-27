@@ -354,7 +354,7 @@ JIT_STENCIL(nm##_5_##t) {  \
   VGETS_(vgetf, t, JIT_U64(PC0), , 0)  VGETS_(vgetfr, t, JIT_U64(PC0), , 1)  \
   VGETS_(vgets, t, (uintptr_t)I(5), VSHORT, 0)  \
   VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, 1)  \
-  VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetgco(h, key), 0)
+  VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetobj(h, key, ctb(key->tt)), 0)
 /* needs a store of 'r' to 'h' no barrier? */
 #define NOBARRIER(h,r)	(!isblack(obj2gco(h)) || !iscollectable(r) || !iswhite(gcvalue(r)))
 /* the field I5, as in 'vgets' and 'vgetv', becomes slot RA; or X1: tier 1 does it */
@@ -396,7 +396,7 @@ JIT_STENCIL(vsetw##r##_##t) {  \
 T2_IR(VANYKEY)
 #define VSETV(t)  \
   VSETV_(vsets, t, (TValue *)(uintptr_t)t_hgetstr(h, (const TString *)(const void *)key))  \
-  VSETV_(vsetv, t, t_hgetgco(h, key))
+  VSETV_(vsetv, t, t_hgetobj(h, key, ctb(key->tt)))
 /* the item becomes slot RA, wherever it is; or X1: tier 1 does it */
 #define VSET(x,t)  \
 JIT_STENCIL(vset_##x##_##t) {  \
@@ -506,7 +506,7 @@ JIT_STENCIL(nm##_5_##t) {  \
   JIT_NEXT(); }
 #define VFINDS(t)  \
   VFIND(vfind, t, MAINPOS(h, ((const TString *)key)->hash), keyisshrstr(n))  \
-  VFIND(vfindp, t, gnode(h, jit_hashmod(h, point2uint(key))), keytt(n) == JIT_U32(B))
+  VFIND(vfindp, t, T_OBJPOS(h, key), keytt(n) == JIT_U32(B))
 T2_IR(VFINDS)
 /* the same for the short string PC0 with the hash KI */
 #define VFINDK(t)  \

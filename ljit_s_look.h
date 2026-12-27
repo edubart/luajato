@@ -118,16 +118,18 @@ TValue *t_hgetint (const Table *h, lua_Integer key) {
   }
 }
 
-/* the value that 'h' has for an object that is no string, or NULL */
+/* the value that 'h' has for the object 'key' with tag 'tt', which is no string (a table, a
+   function, ...), or NULL.  T_OBJPOS: as 'hashpointer' */
+#define T_OBJPOS(h,key)	gnode(h, jit_hashmod(h, point2uint(key)))
 static inline __attribute__((always_inline))
-TValue *t_hgetgco (const Table *h, const GCObject *key) {
-  const Node *n = gnode(h, jit_hashmod(h, point2uint(key)));
-  for (;;) {
+TValue *t_hgetobj (const Table *h, const GCObject *key, lu_byte tt) {
+  Node *n = T_OBJPOS(h, key);
+  while (keyval(n).gc != key || keytt(n) != tt) {
     int nx = gnext(n);
-    if (keyval(n).gc == key && keytt(n) == ctb(key->tt)) return gval((Node *)(uintptr_t)n);
     if (nx == 0) return NULL;
     n += nx;
   }
+  return gval(n);
 }
 
 /*
@@ -146,7 +148,7 @@ int t_inherited (lua_State *L, const Table *h, const GCObject *key, int isstr,
       return 0;
     if (jit_unlikely(!ttistable(tm) || --left == 0)) return -1;
     h = hvalue(tm);
-    *v = isstr ? t_hgetstr(h, (const TString *)(const void *)key) : t_hgetgco(h, key);
+    *v = isstr ? t_hgetstr(h, (const TString *)(const void *)key) : t_hgetobj(h, key, ctb(key->tt));
   } while (*v == NULL || isempty(*v));
   return 1;
 }
