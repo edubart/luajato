@@ -320,7 +320,7 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
       }
     }
   }
-  for (l = V->loop; l; l = V->loops[l].outer)  /* an older one? */
+  for (l = VLOOP; l; l = V->loops[l].outer)  /* an older one? */
     if (f->name < V->loops[l].was.nobnames) { vchanges(V, 0, VKEYS(f)); break; }
   V->st.s[f->name] = v;
   return 1;

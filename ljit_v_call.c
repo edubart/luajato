@@ -208,7 +208,7 @@ static VR visproto (VC *V, VR fn, const LClosure *cl, VR guard) {
 /* there is room for the frames of this era: known before the loops, or else only
    where a call comes (the last ones of a recursion make none) */
 static void vframeroom (VC *V) {
-  PUREG(VO_FROOM, 0, 0, 0, 0, V->loop ? 0 : vhere(V, V->st.block));
+  PUREG(VO_FROOM, 0, 0, 0, 0, VLOOP ? 0 : vhere(V, V->st.block));
 }
 
 /* that is for the slots before 'end', and in this era for 'depth' frames */

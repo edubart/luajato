@@ -17,7 +17,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
   vheld(V, x, pc, &h);
   while (a != b)
     if (V->blocks[a].depth >= V->blocks[b].depth) a = V->blocks[a].idom; else b = V->blocks[b].idom;
-  if ((j = newblock(V, a)) == 0) return 0;
+  if ((j = newblock(V, a, V->blocks[x->block].loop)) == 0) return 0;
   vfall(V, x->block, j); vfall(V, y->block, j);
   if (x->era != y->era) return vnewera(V, j, pc, 0, 0);
   for (s = 0; s < V->nobnames; s = VNEXT(s)) {
@@ -80,11 +80,29 @@ static VPend *vway (const VC *V, int pc) {
   return i >= 0 ? &V->pend[i] : NULL;
 }
 
+/* is loop 'l' left on a way to 'pc' of the frame? */
+static int vleaves (const VC *V, int l, int pc) {
+  const VLoop *L = &V->loops[l];
+  return L->frame > V->frame || (L->frame == V->frame && L->end < pc);
+}
+
+/* the current way goes on at 'pc', in a block of the innermost loop there: another one if it
+   left a loop, or if 'other' */
+static int vwayon (VC *V, int pc, int other) {
+  int b = V->st.block, l = VLOOP;
+  while (l && vleaves(V, l, pc)) l = V->loops[l].outer;
+  if (l == VLOOP && !other) return 1;
+  if ((V->st.block = (VR)newblock(V, b, l)) == 0) return 0;
+  vfall(V, b, V->st.block);
+  return 1;
+}
+
 /* All ways to 'pc'.  Those with other open values, or another function to call ('vchoose'),
    wait: 'vbuild' comes back for them when the instruction is done for this one */
 static int varrive (VC *V, int pc) {
   int i, pass, at = VAT(VF->scan, pc);
   VPend *last = vway(V, pc);
+  if (!V->dead && !vwayon(V, pc, 0)) return 0;
   if (last == NULL) return 1;
   if (at == pc && VF->seen[pc - VF->scan->head].alt) last->cold = -1;
   for (pass = -1; pass < 2; pass++)  /* (first the usual ones) */
@@ -95,12 +113,8 @@ static int varrive (VC *V, int pc) {
           p->st.open != VOPENMEM) continue;
       p->pc = -1;
       if (V->dead) {
-        int b = p->st.block;
         V->st = p->st; V->dead = 0;
-        if (b != V->nblocks - 1 || V->blocks[b].loop != V->loop) {
-          if ((V->st.block = (VR)newblock(V, b)) == 0) return 0;
-          vfall(V, b, V->st.block);
-        }
+        if (!vwayon(V, pc, V->st.block != V->nblocks - 1)) return 0;
       }
       else if (V->st.open != p->st.open || (p->cold && vclash(V, &V->st, &p->st, at) &&
                !vfactat(V, siteof(VF->code + at, AT_WAY)))) {
@@ -117,7 +131,7 @@ static int varrive (VC *V, int pc) {
 
 /* a mark: the state and the sizes, for 'vcut' */
 static void vremember (VC *V, VLoop *L) {
-  L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop; L->was = V->mark = V->size;
+  L->in = V->st; L->pre = V->st.block; L->outer = VLOOP; L->was = V->mark = V->size;
   L->heads = V->heads;
   V->marks++;
   VCHECKSUM(L->sum = V->nir < 500 || V->marks % 16 == 0 ? vlintsum(V) : 0);  /* (it takes long) */
@@ -246,7 +260,7 @@ static int vopen (VC *V, int head, int a, int run) {
   L->mem = mem;
   L->head = head; L->end = S->lend[head - S->head];
   L->a = a < 0 ? -1 : off + a; L->frame = V->frame;
-  L->pre = (VR)pre; L->outer = (VR)V->loop; L->nphi = 0; L->last = 0;
+  L->pre = (VR)pre; L->outer = VLOOP; L->nphi = 0; L->last = 0;
   L->left = vleft(VF->code, L->head, L->end);
   L->set = set; L->up = S->up[head - S->head]; L->kill = S->kill[head - S->head];
   memset(L->phiof, 0, sizeof(L->phiof));
@@ -258,10 +272,10 @@ static int vopen (VC *V, int head, int a, int run) {
   }
   if (!L->mem) vobwritten(V, l, set, &h, w);
   vremember(V, L);
+  L->in.snap = V->blocks[pre].snap;
   V->nloops = l;
   if (L->mem) vstoreall(V, &V->st, head, 0);
-  V->loop = l;
-  if ((L->first = (VR)newblock(V, pre)) == 0) return 0;
+  if ((L->first = (VR)newblock(V, pre, l)) == 0) return 0;
   vfall(V, pre, L->first);
   if (L->mem) return vnewera(V, L->first, head, 0, 0);
   V->st.block = L->first; V->st.snap = 0;
@@ -281,7 +295,7 @@ static void vcut (VC *V, int l) {
   vmust(V, !V->full, 0, "is maybe not in the log");
   vundo(V, L->was.nlog);
   V->heads = L->heads;
-  V->size = V->mark = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
+  V->size = V->mark = L->was; V->st = L->in; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
   VCHECKSUM(vmust(V, L->sum == 0 || L->sum == vlintsum(V), 0, "changed in a part that was cut off"));
 }
@@ -341,10 +355,10 @@ static void vcarry (VC *V, int l, int m) {
   if (vmanyphis(V, L, ty)) return;
   {
     VState st = V->st;
-    V->st = L->in; V->loop = L->outer; V->st.block = L->pre;
+    V->st = L->in;
     if (sub) { b = vfirst(V, L, inv, sub, -k / 8, &k); k *= -8; }
     from = vload(V, ty, S->a, b, k, m, i->d);
-    V->loop = l; V->st = st;
+    V->st = st;
     if (VI(from)->ty != ty) return;  /* (stored there before the loop: its check fails) */
     vtophi(V, L, r, from, S->c);
   }
@@ -360,8 +374,7 @@ static void vcarrynum (VC *V, int l, int m, VR poll) {
   int k = put ? S->k : item ? S->k / -8 : S->k + VFIELD;
   VR r, t, inv = 0, b = S->b, v = put ? S->d : S->c, x;
   VR to = put ? S->c : vconstint(V, LUA_VNUMFLT);
-  int pc = V->pc;
-  VState st = V->st;
+  VState st;
   VPlace P;
   if (!(put ? S->ty == TY_MIX : S->op == VO_STORE && S->ty == TY_FLT) ||
       (item ? !put && V->st.v[VK_ITEM(TY_INT)] > V->st.v[m] : m < VK_FIELD0) ||
@@ -379,13 +392,12 @@ static void vcarrynum (VC *V, int l, int m, VR poll) {
   V->st.snap = poll;
   if (put)  /* (as an item: see 'vlargest') */
     PURE(VO_FIT, TY_FLT, v, to, 0);
-  st.snap = V->st.snap;
-  V->st = L->in; V->loop = L->outer; V->st.block = L->pre; V->pc = L->head;
+  st = V->st; V->st = L->in;
   if (sub) b = vfirst(V, L, inv, sub, k, &k);
   P = item ? vitemat(S->a, b, k, NULL) : vfieldat(S->a, k - VFIELD, m, NULL);
   P.guard = VI(r)->d;  /* (behind that check) */
   x = vloadnum(V, &P);
-  V->loop = l; V->st = st; V->pc = pc;
+  V->st = st;
   if (V->R->why) return;
   vtophi(V, L, r, VI(x)->a, v);
   vtophi(V, L, t, VI(x)->b, to);
@@ -454,7 +466,7 @@ static int vfieldcopies (VC *V, const VLoop *L) {
   int s, res = 0;
   for (s = VFLD; s < V->nobnames; s++) {
     VR v = V->st.s[s];
-    if (v == (VLAZY | V->loop)) v = L->phiof[s];
+    if (v == (VLAZY | VLOOP)) v = L->phiof[s];
     if (!VKNOWN(v) || VI(v)->op != VO_ANY || VI(v)->block != L->first) continue;
     res = vtospare(V, v, V->st.block);
     V->st.s[s] = vanyin(V, res, V->itemty[v], V->st.block);
@@ -490,7 +502,7 @@ static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
 
 /* the way out of the counted loop 'L', whose last block is 'b' */
 static int vafter (VC *V, const VLoop *L, int b) {
-  int s = newblock(V, b);
+  int s = newblock(V, b, L->outer);
   if (s == 0) return 0;
   vblock(V, b)->succ[1] = (VR)s; vblock(V, b)->likely = 1;
   vblock(V, s)->pred[0] = (VR)b; vblock(V, s)->np = 1;
@@ -514,7 +526,7 @@ static int vafter (VC *V, const VLoop *L, int b) {
    of its start, or an object ('V->bad') has to be a table before it: 'vreopen' */
 static int vclose (VC *V, int pc) {
   TR *R = V->R;
-  VLoop *L = &V->loops[V->loop];
+  VLoop *L = &V->loops[VLOOP];
   int i, s, to = L->run ? pc + 2 : pc + 1, b;
   VR poll, r;
   if (L->mem) {
@@ -531,7 +543,7 @@ static int vclose (VC *V, int pc) {
     VHeld h;
     vheld(V, &V->st, to, &h);
     for (s = 0; s < V->nobnames; s++) {
-      if (V->st.s[s] != VDEAD && (V->st.s[s] & 0x80ff) == (VLAZY | V->loop))
+      if (V->st.s[s] != VDEAD && (V->st.s[s] & 0x80ff) == (VLAZY | VLOOP))
         V->st.s[s] = h.on[s] && !VOWN(L, s) ? RDSLOT(s) : VDEAD;
       if (h.on[s]) vfnafter(V, L, V->st.s[s]);
     }
@@ -544,7 +556,7 @@ static int vclose (VC *V, int pc) {
   if ((i = vnextvals(V, L, pc, poll)) <= 0) return i;
   if (!L->mem) {
     for (i = 0; i < 64; i++) if (L->kill >> i & 1) {
-      vcarry(V, V->loop, i); vcarrynum(V, V->loop, i, poll);
+      vcarry(V, VLOOP, i); vcarrynum(V, VLOOP, i, poll);
     }
     if (R->why) return 0;
   }
@@ -557,12 +569,11 @@ static int vclose (VC *V, int pc) {
   if (L->a >= 0) {
     append(V, VO_LOOP, 0, L->counter, L->index, 0, L->step, b);
     vblock(V, b)->term = VT_LOOP;
-    V->loop = L->outer;
     if (!vafter(V, L, b)) return 0;
   }
   else {
     vblock(V, b)->term = VT_FALL;
-    V->loop = L->outer; V->dead = 1;
+    V->dead = 1;
   }
   if (L->run) vlistend(V, pc, L->a - VF->off, PURE(VO_LAST, TY_INT, L->index, vconstint(V, -1), 0),
                       &VF->seen[L->head - VF->scan->head]);
@@ -714,14 +725,14 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
   if (seen->peel == PEEL_NOW || seen->peel == PEEL_CALL) {  /* here the loop begins */
     seen->peel = seen->peel == PEEL_NOW ? PEEL_DONE : PEEL_NONE;
     if (a < 0) {
-      int b = newblock(V, V->st.block);
+      int b = newblock(V, V->st.block, VLOOP);
       if (b == 0) return -1;
       vfall(V, V->st.block, b); V->st.block = (VR)b; V->st.snap = 0;
     }
     return vopen(V, head, a, run) ? head : -1;
   }
   if ((res = vclose(V, pc)) < 0) {
-    V->redo = V->bad ? vfirstloop(V, V->loop) : V->loop;
+    V->redo = V->bad ? vfirstloop(V, VLOOP) : VLOOP;
     return -1;
   }
   seen->peel = PEEL_NONE;
@@ -737,8 +748,8 @@ static int vturn (VC *V, int pc) {
   int run = (GET_OPCODE(i) == OP_TFORCALL), a = GETARG_A(i), last = pc + run, no;
   int head = luaJ_target(F->code, last);
   VSeen *seen = &F->seen[head - F->scan->head];
-  const VLoop *L = &V->loops[V->loop];
-  int mem = V->loop && L->mem && L->head == head && L->frame == V->frame;
+  const VLoop *L = &V->loops[VLOOP];
+  int mem = VLOOP && L->mem && L->head == head && L->frame == V->frame;
   if (seen->peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
     VR c = run ? seen->count : RD(a), iv = RD(a + (run ? 3 : 2));
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
@@ -1039,7 +1050,7 @@ static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->refused = V->bad =
 /* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
 static int valone (const VC *V, int pc) {
   int l, g;
-  for (l = V->loop; l; l = V->loops[l].outer)
+  for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) return 0;
   for (g = V->frame; g > 0; g = V->frames[g].parent)
     if (V->frames[g].mm || V->frames[g].way) return 0;
@@ -1072,7 +1083,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
   for (g = V->frame, q = pc; g > 0; g = V->frames[g].parent) q = V->frames[g].callpc;
   vforgive(V); V->pc = pc; V->R->pc = q;
   vsettier1(V, q, V->frame == 0 && !real);
-  for (l = V->loop; l; l = V->loops[l].outer)
+  for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].frame == 0 && !V->loops[l].mem) p = l;
   vdropway(V, pc, p < 0 ? V->frame : 0);
   if (p < 0) {

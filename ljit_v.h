@@ -607,7 +607,6 @@ typedef struct VC {
 
   /* where 'vbuild' is, and what it knows there */
   int frame, pc;
-  int loop;            /* the loop */
   VState st; int dead;
   VPend *pend;         /* ways to later instructions */
   uint64_t ways;       /* the bits of the pcs of these, modulo 64 */
@@ -647,6 +646,8 @@ typedef struct VC {
 ** Short names, where 'V' is the compiler.  Instructions of Lua:
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
+#define VLOOP	(V->blocks[V->st.block].loop)  /* the innermost loop there, or 0.  So what goes
+                             before a loop 'L' has 'L->in' for the state, and nothing else */
 /* in 'loops': where that instruction begins, for when it is refused */
 #define VTHISINSTR	(V->frame == 0 ? 0 : LUAJ_MAXLOOPS + VF->depth)
 /* where the program is when 'vbuild' is at 'pc': after the loop 'self' at its start */

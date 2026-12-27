@@ -302,7 +302,7 @@ static VAt vplacein (const VC *V, VR r) {
 static int vofall (const VC *V, const VIns *u, uint64_t at, const VAt *P) {
   int l;
   if (P->at == at) return 1;
-  for (l = V->loop; l; l = V->loops[l].outer) {
+  for (l = VLOOP; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
     uint64_t by = vsum(V, P->index, L->index, 1) - vsum(V, P->index, L->index, 0);
     if (L->index && u->c == L->count &&
@@ -316,7 +316,7 @@ static int vofall (const VC *V, const VIns *u, uint64_t at, const VAt *P) {
    where comparisons say that they are 1, 2 and so on */
 static int vofrun (const VC *V, VR u, uint64_t at, const VAt *P) {
   int l, j;
-  for (l = V->loop; l; l = V->loops[l].outer)
+  for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].run && V->loops[l].tab == P->o &&
         vsum(V, V->loops[l].index, 0, 0) - 1 == P->at) return 1;
   for (j = 0; j < 64 && vsaysnot0(V, u, j); j++)

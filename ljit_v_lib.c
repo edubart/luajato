@@ -764,7 +764,7 @@ static VR vresults (VC *V, VLibCall *c) {
 /* getmetatable of a value of any type: that or nil */
 static VR vanymeta (VC *V, VR x, const TRFact *f) {
   VR m;
-  if (!V->loop) PUREG(VO_NODUE, 0, 0, 0, 0, vhere(V, V->st.block));  /* (see 'vlibcall') */
+  if (!VLOOP) PUREG(VO_NODUE, 0, 0, 0, 0, vhere(V, V->st.block));  /* (see 'vlibcall') */
   if (f && (f->failed & FAILED_PLACE))  /* (one has a '__metatable') */
     return (VR)fail(V->R, "v:metatable");
   x = vways(V, x);
@@ -1089,7 +1089,7 @@ static int vlibcall (VC *V, int pc, int n) {
     if ((c.k = vrow(V, lib, name, c.arg, n)) == 0) return fail(R, "v:library function");
   }
   vccall(V, a + 1 + n);
-  if (!V->loop && vlib[c.k].res == TY_STR) {  /* its string may be one that is there, but a
+  if (!VLOOP && vlib[c.k].res == TY_STR) {  /* its string may be one that is there, but a
                                                 collection runs (a loop makes more) */
     PUREG(VO_NODUE, 0, 0, 0, 0, vhere(V, V->st.block));
   }

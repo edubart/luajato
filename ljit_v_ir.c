@@ -63,11 +63,11 @@ static VBlock *vblock (VC *V, int b) {
   return B;
 }
 
-static int newblock (VC *V, int idom) {
+static int newblock (VC *V, int idom, int loop) {
   VBlock *b = &V->blocks[V->nblocks];
   if (V->nblocks >= VMAXBL - 1) return vfull(V, "v:blocks");
   memset(b, 0, sizeof(*b));
-  b->idom = (VR)idom; b->loop = (VR)V->loop; b->era = V->st.era;
+  b->idom = (VR)idom; b->loop = (VR)loop; b->era = V->st.era;
   b->depth = (VR)(V->nblocks > 0 ? V->blocks[idom].depth + 1 : 0);
   return V->nblocks++;
 }
@@ -390,10 +390,10 @@ static VR vloopphi (VC *V, VLoop *L, int s) {
     r = vanyin(V, vtospare(V, in, L->pre), VI(in)->ty == TY_WAYS ? V->itemty[in] : TY_NIL,
                L->first);
   else {
-    int f = V->frame, cur = V->loop;
-    V->frame = L->frame; V->loop = L->outer;
+    int f = V->frame;
+    V->frame = L->frame;
     x = vpartof(V, in, ty, &L->in, L->head, &tag);
-    V->frame = f; V->loop = cur;
+    V->frame = f;
     r = vphiof(V, ty, x, tag, 0, 0, V->example[in], L->first);
   }
   vexis(V, r, V->example[in]);
@@ -582,7 +582,7 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
   o[0] = (VR)a; o[1] = (VR)b; o[2] = (VR)c; o[3] = guard; o[4] = VF->guard;
   for (k = 0; k < 5; k++) if (VI(o[k])->block > from) from = VI(o[k])->block;
   lua_assert(from > blk || vdom(V, from, blk));
-  for (l = V->loop; l; l = V->loops[l].outer) {
+  for (l = VLOOP; l; l = V->loops[l].outer) {
     int pre = V->loops[l].pre;
     if (from > pre ||
         (op == VO_LEN && vmayleave(V, &V->loops[l], blk)) ||  /* (it writes the table's hint) */
@@ -767,7 +767,7 @@ static VR vouter (VC *V, VR r, int want) {
   if (ISK(r) || VI(r)->ty != TY_INT || o == NULL) return r;
   for (k = V->chain[VO_IS]; k; k = VI(k)->prev)
     if (VI(k)->a == r && VI(k)->k == 0 && vdom(V, VI(k)->block, V->st.block)) return VI(k)->b;
-  if (!want || !V->loop || V->blocks[VI(r)->block].loop || !ttisinteger(o) || ivalue(o) <= 0 ||
+  if (!want || !VLOOP || V->blocks[VI(r)->block].loop || !ttisinteger(o) || ivalue(o) <= 0 ||
       (VFAILED & FAILED_OTHER)) return r;
   k = vconstint(V, ivalue(o));
   PURE(VO_IS, TY_INT, r, k, 0);

@@ -26,12 +26,6 @@ int visnil (VC *V, VR r) {
   return VI(r)->ty == TY_NIL;
 }
 
-/* is loop 'l' left on a way to 'pc' of the frame? */
-static int vleaves (const VC *V, int l, int pc) {
-  const VLoop *L = &V->loops[l];
-  return L->frame > V->frame || (L->frame == V->frame && L->end < pc);
-}
-
 /* 'to', where the instruction at 'pc' goes; or if that is back, but not as the end of
    the loop there, the end of it */
 static int vahead (const VC *V, int to, int pc) {
@@ -65,7 +59,7 @@ static int vfork (VC *V, int b, int term) {
   int k;
   vblock(V, b)->term = (unsigned char)term;
   for (k = 0; k < 2; k++) {
-    int to = newblock(V, b);
+    int to = newblock(V, b, V->blocks[b].loop);
     vblock(V, b)->succ[k] = (VR)to;
     if (to == 0) return 0;
     vblock(V, to)->pred[0] = (VR)b; vblock(V, to)->np = 1;
@@ -83,7 +77,7 @@ void vbranch (VC *V, int cond, VR a, VR b, VWays *w) {
   }
   w->to[0] = w->to[1] = 0;
   if (res >= 0) {
-    w->to[res] = newblock(V, at);
+    w->to[res] = newblock(V, at, VLOOP);
     vfall(V, at, w->to[res]);
   }
   else {
@@ -291,7 +285,7 @@ int vtier1 (VC *V, int pc) {
   V->st.open = 0;
   n = VISCMP(op) ? pc + 2 : two ? pc + 1 :
       luaJ_t1target(VF->scan->p, pc, op == OP_TFORPREP ? JIT_HOLE_TARGET : JIT_HOLE_CONT);
-  if ((c = two ? vt1fork(V, pc, &n) : newblock(V, b)) == 0) return 0;
+  if ((c = two ? vt1fork(V, pc, &n) : newblock(V, b, VLOOP)) == 0) return 0;
   if (!two) vfall(V, b, c);
   if (!vnewera(V, c, n, !open, vsets(i))) return 0;
   if (open) V->st.open = VOPENMEM;
@@ -782,7 +776,7 @@ static int vrefuse (VC *V, const char *why) {
 static int vloophead (VC *V, int pc) {
   int b = V->st.block;
   if ((V->blocks[b].snap || b == 0) && (V->nblocks > 1 || pc != VF->scan->head || V->frame > 0)) {
-    if ((V->st.block = (VR)newblock(V, b)) == 0) return 0;  /* (what is put before it has
+    if ((V->st.block = (VR)newblock(V, b, VLOOP)) == 0) return 0;  /* (what is put before it has
                                                                 its exit) */
     vfall(V, b, V->st.block);
   }
@@ -854,7 +848,7 @@ static int vnextloop (VC *V, int pc, int *isnew) {
   if (!turn) {
     const VSeen *seen = &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head];
     if (viscfn(V, RD(a), NULL, luaJ_next)) p = vnextturn(V, pc, a, 0);
-    else if (!seen->each && (V->loops[V->loop].run || seen->peel == PEEL_NOW)) turn = 1;
+    else if (!seen->each && (V->loops[VLOOP].run || seen->peel == PEEL_NOW)) turn = 1;
     else p = vlistturn(V, pc, a, 0);
   }
   if (turn) p = vturn(V, pc);
@@ -984,7 +978,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   }
   if (V->frame == 0 && vist1(V, pc)) return vast1(V, pc, isnew);
   if ((fact = vfact(V, F->code + pc)) != NULL && vnolearn(fact) &&
-      !(V->frame == 0 && VISEND(op) && V->loops[V->loop].mem)) {
+      !(V->frame == 0 && VISEND(op) && V->loops[VLOOP].mem)) {
     p = vrefuse(V, "v:failed");
     if (op == OP_FORLOOP) V->refused = 0;
     return p;
@@ -1100,7 +1094,7 @@ int vbuild (VC *V) {
   memset(V->ir, 0, 2 * sizeof(VIns)); vexis(V, 0, NULL); vexis(V, 1, NULL);
   for (s = V->top; s < VFLD; s++) V->st.s[s] = VDEAD;
   V->nobnames = VFLD;
-  (void)newblock(V, 0);
+  (void)newblock(V, 0, 0);
   (void)vsnap(V, pc, &V->st);  /* (number 1: at the entry) */
   V->st.snap = vblock(V, 0)->snap = 1;
   (void)appendx(V, VO_LITTER, 0, 0, 0, 0, -1, 0, 1);
@@ -1118,8 +1112,6 @@ int vbuild (VC *V) {
       return fail(R, "v:steps");
     V->pc = at;
     if (V->frame == 0) R->pc = at;
-    while (V->loop && vleaves(V, V->loop, pc)) V->loop = V->loops[V->loop].outer;  /* (no
-                                                               way reached its end) */
     if (!varrive(V, pc)) return 0;
     if (V->dead) { vunreached(V, pc++); continue; }
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */

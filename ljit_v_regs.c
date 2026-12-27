@@ -119,7 +119,7 @@ static int vlasts (VC *V) {
     const VLoop *L = &V->loops[l];
     const VIns *c;
     if (L->index == 0 || L->mem || !L->last || L->step != 1) continue;
-    V->loop = L->outer; V->st.block = L->pre;
+    V->st.block = L->pre;
     c = VI(L->count);
     r = c->op == VO_SUB && c->b == L->init ? c->a : vintarith(V, VO_ADD, L->count, L->init);
     VOLD(L->index)->c = r; VOLD(L->index)->d = L->counter;
@@ -152,7 +152,7 @@ static void vbycount (VC *V, VR r) {
   int l = V->blocks[VI(iv)->block].loop;
   lua_Integer k;
   VR a = i->a, x = VI(iv)->c;
-  V->loop = V->loops[l].outer; V->st.block = V->loops[l].pre;
+  V->st.block = V->loops[l].pre;
   if (i->b) x = vintarith(V, VO_ADD, x, i->b);
   x = vbase(V, x, &k);
   if (k > (1 << 27) || k < -(1 << 27)) { x = vaddk(V, x, k); k = 0; }

@@ -30,7 +30,7 @@ static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
    'which': 0: these kinds of memory; 1: these slots of the region's function */
 static void vchanges (VC *V, int which, VSet m) {
   int l;
-  for (l = V->loop; l; l = V->loops[l].outer) {
+  for (l = VLOOP; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
     const VScan *S = V->frames[L->frame].scan;
     int at = VAT_(L->frame, L->head);
@@ -267,7 +267,7 @@ static int vinduct (VC *V, VR x, VR *inv, int *sub) {
   const VIns *i = VI(x);
   int l;
   *inv = 0; *sub = 1;
-  for (l = V->loop; l; l = V->loops[l].outer) {
+  for (l = VLOOP; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
     if (L->a < 0 || L->left) continue;
     if (L->index == 0) continue;
@@ -287,7 +287,7 @@ static int vinduct (VC *V, VR x, VR *inv, int *sub) {
 /* does a loop from the current one to 'l' change memory of kind 'mem'? */
 static int vkills (const VC *V, int l, int mem) {
   int j;
-  for (j = V->loop; j; j = V->loops[j].outer) {
+  for (j = VLOOP; j; j = V->loops[j].outer) {
     if (V->loops[j].kill >> mem & 1) return 1;
     if (j == l) break;
   }
@@ -313,17 +313,16 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
   if (l && vdom(V, VI(t)->block, V->loops[l].pre) &&
       !vkills(V, l, VK_TAG(ty))) {  /* all of the loop at once */
     VLoop *L = &V->loops[l];
-    int cur = V->loop;
     VState st = V->st;
     VR from;
     int kf;
     if (L->run == ty && L->tab == t && inv == 0 && k == 0) {
       P->guard = vhere(V, L->first); return;
     }
-    V->loop = L->outer; V->st.block = L->pre; V->st.snap = V->blocks[L->pre].snap;
+    V->st = L->in;
     from = vfirst(V, L, inv, sub, k, &kf);
     P->guard = vemit(V, VO_ALL, ty, t, from, L->count, VALLK(kf, sub * L->step), VK_TAG(ty), 0);
-    V->loop = cur; V->st = st;
+    V->st = st;
     return;
   }
   P->guard = in = WORLD(VO_BOUND, 0, t, b, (int)k - 1);
@@ -504,10 +503,10 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
 /* does table 't' have no item at the index 'b' + 'k' of the next turn of the region's
    loop?  Then its turns append items */
 static int vappends (const VC *V, VR t, VR b, lua_Integer k) {
-  const VLoop *L = &V->loops[V->loop];
+  const VLoop *L = &V->loops[VLOOP];
   const Table *h = vtable(V, t);
   const TValue *o = s2v(V->R->base + (L->a < 0 ? 0 : L->a));
-  if (V->frame || !V->loop || L->outer || L->a < 0 || L->index != b || h == NULL ||
+  if (V->frame || !VLOOP || L->outer || L->a < 0 || L->index != b || h == NULL ||
       !ttisinteger(o) || ivalue(o) <= 0 || !ttisinteger(o + 1) || !ttisinteger(o + 2)) return 0;
   k = intop(+, k - 1, intop(+, ivalue(o + 1), ivalue(o + 2)));
   return l_castS2U(k) >= h->asize || tagisempty(*getArrTag(h, k));
@@ -975,7 +974,7 @@ static int vupslot (const VC *V, int n, const TValue *o) {
                     (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
-  for (l = V->loop; l; l = V->loops[l].outer) {
+  for (l = VLOOP; l; l = V->loops[l].outer) {
     int a = V->loops[l].a;
     if (a >= 0 && (s == a || s == a + 1)) return -1;
   }
