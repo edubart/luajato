@@ -171,12 +171,14 @@ static void vnodesat (VC *V, VSeen *seen, VR nodes) {
   at->world = V->st.v[VK_KEYS]; at->nodes = nodes;
 }
 
-/* the index of an 'ipairs' loop, an integer: what the check of an instruction there has taught
-   ('vnotany') is not about it */
-static VR vlistindex (VC *V, int a) {
-  VR r = RDANY(a + 3);
-  return VI(r)->ty == TY_WAYS ? vtyped(V, r, TY_INT) : RD(a + 3);
+/* a slot of an 'ipairs' loop, which holds a 'ty': what the check of an instruction there has
+   taught ('vnotany') is not about it */
+static VR vlistslot (VC *V, int a, int ty) {
+  VR r = RDANY(a);
+  return VI(r)->ty == TY_WAYS ? vtyped(V, r, ty) : RD(a);
 }
+#define vlisttab(V,a)	vlistslot(V, (a) + 1, TY_TAB)
+#define vlistindex(V,a)	vlistslot(V, (a) + 3, TY_INT)
 
 /* the variables of a loop over 'ipairs': 'i' and that item (maybe not asked for),
    which the loop from 'head' on gets next */
@@ -194,7 +196,7 @@ static void vlistvars (VC *V, int head, int a, VR i) {
     V->st.s[VF->off + a + 4] = VDEAD;
     V->pc = pc; V->st.snap = 0;
   }
-  t = RD(a + 1); b = vbase(V, i, &k);
+  t = vlisttab(V, a); b = vbase(V, i, &k);
   if (vseen(V, t, 1, &o) != ty) { V->R->why = "v:item type"; return; }
   P = vitemat(ARRAYOF(t), b, k, &o);
   P.guard = vhere(V, V->st.block);  /* (item 1, a constant, is there only in this turn) */
@@ -223,7 +225,7 @@ static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
   if (i && V->st.v[VK_TAGS] != seen->at.ver) {
     s[3] = i; s[4] = VDEAD;
     V->st.snap = vsnap(V, pc, &V->st);
-    PURE(VO_IS, TY_INT, vrun(V, RD(a + 1), i, seen->at.run), vconstint(V, 0), 0);
+    PURE(VO_IS, TY_INT, vrun(V, vlisttab(V, a), i, seen->at.run), vconstint(V, 0), 0);
   }
   s[3] = s[4] = vconstbits(V, TY_NIL, 0);
 }
@@ -233,7 +235,7 @@ static int vlimits (VC *V, VLoop *L, int a, int run) {
   VR st;
   if (run) {
     VSeen *seen = &VF->seen[L->head - VF->scan->head];
-    L->run = vloopat(V, seen)->run = (unsigned char)run; L->tab = RD(a + 1); L->step = 1;
+    L->run = vloopat(V, seen)->run = (unsigned char)run; L->tab = vlisttab(V, a); L->step = 1;
     L->count = seen->at.count; L->init = vlistindex(V, a);
     return 1;
   }
@@ -280,7 +282,7 @@ static int vopen (VC *V, int head, int a, int run) {
     vblock(V, pre)->snap = V->st.snap;
   }
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
-  if (run) { VR t = RD(a + 1); if (VISOBJ(t)) vreal(V, t); vlistindex(V, a); }
+  if (run) { VR t = vlisttab(V, a); if (VISOBJ(t)) vreal(V, t); vlistindex(V, a); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
   l = V->nloops + 1; L = &V->loops[l];
   L->mem = mem;
