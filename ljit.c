@@ -448,7 +448,7 @@ typedef struct Comp {
   JitCtx J;
   JitState *js;
   Item *items;
-  int nitems, maxitems;
+  int nitems;
   int *first;    /* [n] item index of pcmap[pc] */
   int *postit;   /* [n] item index of POST of pc, or -1 */
   int *xstub;    /* [n] item index of exit stub before pc, or -1 */
@@ -471,9 +471,12 @@ static int saws (Instruction i) {
   }
 }
 
+/* the most items of a function with 'n' instructions: for each its stencil, POST, 't1_saw',
+   probe and two stubs; the entry */
+#define MAXITEMS(n)	(6 * (size_t)(n) + 1)
+
 static int additem (Comp *C, int st, int pc, int role) {
-  if (C->nitems >= C->maxitems)
-    return -1;
+  lua_assert((size_t)C->nitems < MAXITEMS(C->J.sizecode));
   C->items[C->nitems].st = st;
   C->items[C->nitems].pc = pc;
   C->items[C->nitems].role = role;
@@ -652,9 +655,9 @@ static int resolve (Comp *C, int kind, int t) {
 
 
 /* make sure every stub some item refers to exists */
-static int needstubs (Comp *C, int from, int to) {
-  int it;
-  for (it = from; it < to; it++) {
+static void needstubs (Comp *C) {
+  int it, n = C->nitems;  /* (stubs need no others) */
+  for (it = 0; it < n; it++) {
     const JitStencil *s = &jit_stencils[C->items[it].st];
     int r, h = -1;
     for (r = 0; r < s->nrel; r++) {
@@ -664,20 +667,13 @@ static int needstubs (Comp *C, int from, int to) {
       if (R->id == h) continue;
       h = R->id;
       kind = coderef(C, &C->items[it], R->id, &t);
-      if (kind == R_XSTUB || kind == R_POST) {
-        if (kind == R_POST && C->postit[t] >= 0) continue;
-        if (C->xstub[t] < 0) {
-          C->xstub[t] = additem(C, JIT_ST_exit, t, I_XSTUB);
-          if (C->xstub[t] < 0) return 0;
-        }
+      if (kind == R_XCSTUB) {
+        if (C->xcstub[t] < 0) C->xcstub[t] = additem(C, JIT_ST_exit__cont, t, I_XCSTUB);
       }
-      else if (kind == R_XCSTUB && C->xcstub[t] < 0) {
-        C->xcstub[t] = additem(C, JIT_ST_exit__cont, t, I_XCSTUB);
-        if (C->xcstub[t] < 0) return 0;
-      }
+      else if ((kind == R_XSTUB || kind == R_POST) && resolve(C, kind, t) < 0)
+        C->xstub[t] = additem(C, JIT_ST_exit, t, I_XSTUB);
     }
   }
-  return 1;
 }
 
 
@@ -694,7 +690,7 @@ static int64_t khash (const Proto *p, int idx) {
 
 
 /* value of value/data hole 'h' for the instruction at 'pc' */
-static inline uint64_t holevalue (Comp *C, JitProto *jp, int pc, int h) {
+static inline uint64_t valuehole (Comp *C, JitProto *jp, int pc, int h) {
   const Proto *p = C->J.p;
   Instruction i = p->code[pc];
   int n = p->sizecode;
@@ -811,7 +807,7 @@ static int patchitem (Comp *C, JitProto *jp, int it) {
         v = (uint64_t)(uintptr_t)(jp->code + C->items[ti].off);
       }
       else
-        v = holevalue(C, jp, item->pc, h);
+        v = valuehole(C, jp, item->pc, h);
     }
     if (!patchreloc(C->js, s, code, cold, R, v))
       return 0;
@@ -882,7 +878,6 @@ static int t2probes (Comp *C) {
     int e = tp->r[i].end;
     if (C->first[e] < 0 || C->J.pcinfo[e].st == JIT_ST_exit) continue;
     C->probe[e] = additem(C, JIT_ST_t2_probe, e, I_OOL);
-    if (C->probe[e] < 0) return 0;
   }
   return 1;
 }
@@ -932,24 +927,21 @@ uint32_t luaJ_t1saw (const Proto *p, int pc) {
   return p->jit != NULL ? p->jit->saw[pc] : 0;
 }
 
+/* the places that tier 1 keeps for the instruction at 'pc' (see 'makedata') */
+#define cachesof(p,pc)	((p)->jit->saw + ((pc) - (p)->sizecode) * JIT_NCACHE_N)
+
 /* did tier 1 find the field or method of the instruction at 'pc' at more than one place?
    (Its second cache is used then: T_CACHE3, of a store T_CACHE1) */
 int luaJ_t1moved (const Proto *p, int pc) {
-  int k = 3;
-  switch (GET_OPCODE(p->code[pc])) {
-    case OP_SETFIELD: k = 1; break;
-    case OP_GETFIELD: case OP_SELF: break;
-    default: return 0;
-  }
-  return p->jit != NULL &&
-         p->jit->saw[(pc - p->sizecode) * JIT_NCACHE_N + k] != JIT_NONODE;
+  OpCode op = GET_OPCODE(p->code[pc]);
+  if (p->jit == NULL || (op != OP_SETFIELD && op != OP_GETFIELD && op != OP_SELF)) return 0;
+  return cachesof(p, pc)[op == OP_SETFIELD ? 1 : 3] != JIT_NONODE;
 }
 
 /* the class that the method of the SELF at 'pc' is in changed: no place counts any more */
 void luaJ_t1forget (const Proto *p, int pc) {
   int k;
-  for (k = 0; p->jit != NULL && k < JIT_NCACHE_N; k++)
-    p->jit->saw[(pc - p->sizecode) * JIT_NCACHE_N + k] = JIT_NONODE;
+  for (k = 0; p->jit != NULL && k < JIT_NCACHE_N; k++) cachesof(p, pc)[k] = JIT_NONODE;
 }
 
 /* the template of each instruction, and what the code of tier 2 needs */
@@ -992,7 +984,7 @@ static int layout (Comp *C) {
     if (pi->st == JIT_ST_exit) C->xstub[pc] = it;
   }
   if (C->J.t2 != NULL && !t2probes(C)) return 0;
-  if (C->nitems >= C->maxitems || !needstubs(C, 0, C->nitems)) return 0;
+  needstubs(C);
   for (pc = 0; pc < n; pc++) {  /* EXTRAARG: re-enter at its owner */
     if (C->J.pcinfo[pc].flags & PF_DEAD) C->first[pc] = C->first[pc - 1];
     lua_assert(C->first[pc] >= 0);
@@ -1082,9 +1074,7 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
   memset(&C, 0, sizeof(C));
   C.js = C.J.js = js;
   C.J.L = L; C.J.p = p; C.J.code = p->code; C.J.sizecode = p->sizecode;
-  C.maxitems = 6 * p->sizecode + 4;  /* (stencil, POST, t1_saw, two stubs,
-                                        tier-2 probe) */
-  C.items = (Item *)malloc((size_t)C.maxitems * sizeof(Item));
+  C.items = (Item *)malloc(MAXITEMS(n) * sizeof(Item));
   C.first = (int *)malloc(6 * n * sizeof(int));
   jp = (JitProto *)calloc(1, sizeof(JitProto));
   if (!C.items || !C.first || !jp) goto done;
@@ -1328,7 +1318,7 @@ const JitStencil *luaJ_stencil (int st) {
 
 unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
   JitState *js = G(L)->jit;
-  size_t room = pageup(size);
+  size_t room = pageup(size), spread;
   uint32_t off = js->on ? heapalloc(js, 2 * ARENA_PAGE, ARENA_OWN, room) : 0;
   int ok = 1;
   if (off == 0) {  /* (regions leave some room: what gets no code from tier 1 runs in
@@ -1346,8 +1336,9 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
     heapfree(js, off, room);
     return NULL;
   }
-  /* (not all at the start of a page: they would share a few sets of the cache) */
-  return js->arena + off + off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1) * CODE_ALIGN;
+  /* not all at the start of their pages: they would share a few sets of the cache */
+  spread = off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1);
+  return js->arena + off + spread * CODE_ALIGN;
 }
 
 int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
@@ -1442,7 +1433,7 @@ uint64_t luaJ_t1hole (lua_State *L, const Proto *p, int pc, int h) {
   C.J.code = p->code; C.J.sizecode = p->sizecode;
   C.J.js = C.js; C.J.pcinfo = p->jit->pi;
   C.ksize = ((size_t)p->sizek + 1) * sizeof(TValue);
-  return holevalue(&C, p->jit, pc, h);
+  return valuehole(&C, p->jit, pc, h);
 }
 
 const char *luaJ_stencilname (int st) { return jit_stname(st); }
