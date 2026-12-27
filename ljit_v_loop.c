@@ -903,7 +903,9 @@ static int vmore (VC *V, VR x, VR y, int a, int call, int first, int keep) {
 
 /* on with the turn for which 'vmore' found something: the first, or the next one */
 static int vonturn (VC *V, int head, int call, int first) {
+  int n = GETARG_C(VF->code[call]), a = VF->off + GETARG_A(VF->code[call]) + 2;
   if (V->R->why) return -1;
+  for (; n > 2; n--) V->st.s[a + n] = vconstbits(V, TY_NIL, 0);  /* (the iterator gives two) */
   if (first) { V->st.snap = 0; return head; }  /* (what is before the loop leaves there) */
   return vback(V, call + 1, head, call + 1, -1, 0);
 }
@@ -1012,7 +1014,6 @@ static int vnextturn (VC *V, int pc, int a, int first) {
     ra[a + 3] = q;
   }
   ra[a + 4] = v;
-  for (; n > 2; n--) ra[a + 2 + n] = vconstbits(V, TY_NIL, 0);  /* ('next' gives two values) */
   return vonturn(V, head, call, first);
 }
 

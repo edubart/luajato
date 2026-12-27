@@ -1,5 +1,6 @@
--- A loop over 'pairs' with a third variable, where the region begins inside the loop: that
--- is nil in each turn ('vnextturn'), whatever the turn before stored there
+-- Loops over 'pairs' and 'ipairs' with a third variable, where the region begins inside the
+-- loop: that is nil in each turn ('vonturn'), whatever the turn before stored there (more of
+-- them in t2_val_forforms)
 local function loops (t, list)
   local s = 0
   for i = 1, 5 do
