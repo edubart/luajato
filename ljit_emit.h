@@ -371,8 +371,8 @@ typedef struct JitLibEntry { lua_CFunction cf; JitLibFn f; } JitLibEntry;
 #define JIT_LIBPAD	16
 #define luaJ_libtab(L)	\
 	((const JitLibEntry *)(void *)((const JitHint *)(void *)G(L)->jit + 1))
-/* where the search for function 'f' starts in the table */
-#define luaJ_libslot(f)	((unsigned)((size_t)(f) >> 4) & (JIT_LIBTAB - 1))
+/* where the search for function 'f' starts in the table (they are 64 bytes apart: makefile) */
+#define luaJ_libslot(f)	((unsigned)((size_t)(f) >> 6) & (JIT_LIBTAB - 1))
 LUAJ_FUNC unsigned luaJ_num2str (const TValue *o, char *buff);
 LUAJ_FUNC void luaJ_numtostr (lua_State *L, TValue *o);
 extern double luaJ_strtod (const char *s, char **end);
