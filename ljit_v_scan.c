@@ -180,14 +180,16 @@ static void vselfloop (VScan *S, const LClosure *cl) {
   if (S->self) S->lend[0] = S->end + 1;
 }
 
-/* where the loops end: 1.  0: they are not nested, or have several ends */
+/* where the loops end: 1.  0: they are not nested, or have several ends, or a function
+   begins with 'while true do end', an end at 0 */
 static int vloops (VScan *S) {
   const Instruction *code = S->p->code;
   int pc, j, n, t[2], any = 0;
   for (pc = S->head; pc <= S->end; pc++)
     for (j = vsuccs(code, pc, t); j-- > 0; ) {
       if (t[j] > pc) continue;
-      if (t[j] < S->head || (S->lend[AT(t[j])] != 0 && GET_OPCODE(code[pc]) != OP_JMP))
+      if (t[j] < S->head || (S->lend[AT(t[j])] != 0 && GET_OPCODE(code[pc]) != OP_JMP) ||
+          (pc == 0 && S->end > 0 && !luaJ_mutated("t2.val.emptyloop")))
         return 0;
       S->lend[AT(t[j])] = pc; any = 1;
     }
