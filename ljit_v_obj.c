@@ -430,6 +430,8 @@ static int vlowobj (VC *V, int pc) {
     r = vnewob(V, NULL);
     if (R->why) return 0;
     OB(r)->tpl = t;
+    /* (an exit that has no memory for it would raise the error around the 'pcall') */
+    if (VF->pcall && !luaJ_mutated("t2.pcall.inner")) r = vreal(V, r);
   }
   else if (op == OP_MOVE || op == OP_NOT) return -1;
   else if (op == OP_SETFIELD || op == OP_SETI || op == OP_SETLIST) {

@@ -60,6 +60,7 @@ t1.lib.str.memory needs a refused allocation, which only the ltests build has (c
 t1.mm.cmpjump no test is known in which an inlined comparison returns to a counting hook
 t2.char.gc no test is known: other places in such loops do the collector's step
 t2.class.size only keeps a read inside of a smaller table: the key is compared next
+t2.pcall.inner needs a refused allocation, too (case t2_pcall_nomem)
 t2.pcall.top every exit there sets L->top after it (tr_settop)
 t2.val.item no test is known in which a region begins at an item that has just changed
 t2.val.node a turn begins at a key that is there, and the next step refuses tables with an array itself
