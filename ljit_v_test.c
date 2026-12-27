@@ -405,14 +405,16 @@ static VR vinitself (const VC *V, const VAt *P) {
   }
 }
 
-/* what older than 'r' says so: 'guard', if that does, else another value; or 0 */
+/* what older than 'r' says so: 'guard', if that does, else a value that 'guard' follows,
+   else another; or 0 */
 static VR vsaysof (const VC *V, const VAt *P, VR r, VR guard) {
   int op;
   VR u, by = vinitself(V, P);
   for (op = 0; op < VO_MAX; op++)
     if (vopinfo[op].memory & (P->ty ? P_TYPE : P_PLACE))
       for (u = V->chain[op]; u; u = VI(u)->prev)
-        if (u < r && (u == guard || by == 0) && vsays(V, u, P)) by = u;
+        if (u < r && (u == guard || by == 0 || (u < guard && by > guard)) &&
+            vsays(V, u, P)) by = u;
   return by;
 }
 
