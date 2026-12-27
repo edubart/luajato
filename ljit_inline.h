@@ -120,6 +120,13 @@ ALSO void luaH_finishset (struct lua_State *L, struct Table *t,
                           const struct TValue *key, struct TValue *value,
                           int hres);
 
+#elif defined(INLINE_lgc)
+
+struct lua_State; struct GCObject;
+/* inlined into the loops that sweep, it makes them wait longer for memory:
+   10% more time in programs that make many small objects */
+NO void freeobj (struct lua_State *L, struct GCObject *o);
+
 #elif defined(INLINE_lcorolib)
 
 struct lua_State;

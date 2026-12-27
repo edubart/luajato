@@ -283,16 +283,10 @@ l_sinline void additem (lua_State *L, luaL_Buffer *b, lua_Integer i) {
 }
 
 
-static int fast_concat (lua_State *L) {
+/* (a function of its own: what reads the arguments would take its registers) */
+static __attribute__((noinline)) int concatitems (lua_State *L,
+               const char *sep, size_t lsep, lua_Integer i, lua_Integer last) {
   luaL_Buffer b;
-  size_t lsep;
-  const char *sep;
-  lua_Integer i, last;
-  if (!lua_istable(L, 1)) return tconcat(L);
-  last = luaL_len(L, 1);
-  sep = luaL_optlstring(L, 2, "", &lsep);
-  i = luaL_optinteger(L, 3, 1);
-  last = luaL_optinteger(L, 4, last);
   luaL_buffinit(L, &b);
   for (; i < last; i++) {
     additem(L, &b, i);
@@ -302,6 +296,19 @@ static int fast_concat (lua_State *L) {
     additem(L, &b, i);
   luaL_pushresult(&b);
   return 1;
+}
+
+
+static int fast_concat (lua_State *L) {
+  size_t lsep;
+  const char *sep;
+  lua_Integer i, last;
+  if (!lua_istable(L, 1)) return tconcat(L);
+  last = luaL_len(L, 1);
+  sep = luaL_optlstring(L, 2, "", &lsep);
+  i = luaL_optinteger(L, 3, 1);
+  last = luaL_optinteger(L, 4, last);
+  return concatitems(L, sep, lsep, i, last);
 }
 
 /* (from here on, for the list of functions) */
