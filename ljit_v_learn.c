@@ -276,28 +276,31 @@ static int vtypebefore (const VC *V, TRSite at, int s) {
   return 0;
 }
 
+/* the type of a slot whose check failed before, as 'g' has it; the slot has 'o' now.  '*ex' and
+   '*opt': as in 'vslottype' */
+static int vtaught (TRFact *g, const TValue *o, const void **ex, int *opt) {
+  TValue u;  /* (what was there when it failed) */
+  int ty;
+  if (vnolearn(g)) return 0;
+  settt_(&u, cast_byte(g->tag));
+  g->types |= 1 << vtypeof(&u);
+  if ((ty = *opt = voptseen(g->types)) != 0) settt_(&u, vtags[ty]);
+  *ex = (o && rawtt(o) == rawtt(&u) && iscollectable(o)) ? gcvalue(o) : NULL;
+  if (ty) return TY_OPT;
+  ty = vtypeof(&u);  /* (what failed may have been left there by others) */
+  return ISNUMTY(ty) && (g->failed >> ty & 1) ? TY_MIX : ty;
+}
+
 /* the type that is expected of slot 's' at the start of era 'e', and the object: as a
    failed check has taught ('*f'), as before it, or else as seen; 0: none.  TY_OPT: '*opt'
    or nil */
 static int vslottype (const VC *V, int e, int s, const void **ex, TRFact **f, int *opt) {
   TR *R = V->R;
-  TRFact *g;
-  const TValue *o = frameval(R, s);  /* (an inlined function's:
-                                      what a call of it left there; no dead objects, see
-                                      'traversethread') */
+  const TValue *o = frameval(R, s);  /* (an inlined function's: what a call of it left there; no
+                                        dead objects, see 'traversethread') */
   VR r;
   int ty, saw;
-  if ((*f = g = vfactat(V, vslotsite(V, V->eras[e].snap, s))) != NULL) {
-    TValue u;  /* (what was there when it failed) */
-    if (vnolearn(g)) return 0;
-    settt_(&u, cast_byte(g->tag));
-    g->types |= 1 << vtypeof(&u);
-    if ((ty = *opt = voptseen(g->types)) != 0) settt_(&u, vtags[ty]);
-    *ex = (o && rawtt(o) == rawtt(&u) && iscollectable(o)) ? gcvalue(o) : NULL;
-    if (ty) return TY_OPT;
-    ty = vtypeof(&u);  /* (what failed may have been left there by others) */
-    return ISNUMTY(ty) && (g->failed >> ty & 1) ? TY_MIX : ty;
-  }
+  if ((*f = vfactat(V, vslotsite(V, V->eras[e].snap, s))) != NULL) return vtaught(*f, o, ex, opt);
   for (; (r = V->eras[e].old[s]) == 0 && e != 0; e = V->eras[e].up) ;
   if (r == 0 || r == VDEAD || VI(r)->ty == TY_WAYS) {
     if (s >= R->p->maxstacksize && (o == NULL || ttisnil(o)))

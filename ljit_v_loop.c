@@ -1096,6 +1096,16 @@ int vunseen (const VC *V, int pc) {
 /* what was wrong is dealt with */
 static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->refused = V->bad = 0; }
 
+/* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
+static int valone (const VC *V, int pc) {
+  int l, g;
+  for (l = V->loop; l; l = V->loops[l].outer)
+    if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) return 0;
+  for (g = V->frame; g > 0; g = V->frames[g].parent)
+    if (V->frames[g].mm || V->frames[g].way) return 0;
+  return vsimple(VF->code[pc]);
+}
+
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
    function, as when it is in a loop of that, or in a metamethod: what is called may
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
@@ -1117,14 +1127,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
     fprintf(stderr, "[jit] tier2: as in tier 1: op %d, line %d: %s\n",
             (int)GET_OPCODE(VF->code[pc]), luaG_getfuncline(VF->scan->p, pc),
             V->R->why ? V->R->why : "-");
-  for (; V->frame > 0; pc = VF->callpc, V->frame = VF->parent) {
-    int ok = vsimple(VF->code[pc]);
-    for (l = V->loop; l; l = V->loops[l].outer)
-      if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) ok = 0;
-    for (g = V->frame; g > 0; g = V->frames[g].parent)
-      if (V->frames[g].mm || V->frames[g].way) ok = 0;
-    if (ok) break;
-  }
+  while (V->frame > 0 && !valone(V, pc)) { pc = VF->callpc; V->frame = VF->parent; }
   if (V->frame == 0 && VISMMBIN(GET_OPCODE(VF->code[pc]))) pc--;  /* (the operator) */
   for (g = V->frame, q = pc; g > 0; g = V->frames[g].parent) q = V->frames[g].callpc;
   vforgive(V); V->pc = pc; V->R->pc = q;
