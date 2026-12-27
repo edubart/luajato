@@ -358,7 +358,9 @@ static int vinforce (const VC *V, VR u, const VAt *P, int ty) {
   int kind = P->in == IN_UPVAL ? VK_UPTAG : ty && put ? VK_TAGS : VK_TAG(ty);
   VR m = V->st.v[VK_WORLD];
   if (!VNOW(u)) return 0;
-  if (ty) return V->st.v[kind] == (put ? u : Q->tags[kind - VK_TAGINT]);
+  if (ty && put) return V->st.v[kind] == u;
+  if (ty) return V->st.v[kind] == Q->tags[kind - VK_TAGINT] ||
+                 V->st.v[kind] == Q->before[kind - VK_TAGINT];
   while (m != Q->world && VI(m)->op == VO_STORE) m = VI(m)->mem;  /* (of a metatable) */
   return m == Q->world;
 }
@@ -420,7 +422,12 @@ static VR vsaysfn (const VC *V, VR f, const Proto *p) {
 
 /* the same, if 'f' is the function of the current frame, read again from its slot */
 static VR vframefn (const VC *V, VR f) {
-  return V->frame && vinslot(V, f, VFUNC(VF)) ? V->callee[V->frame] : 0;
+  int s = VFUNC(VF);
+  VR r;
+  if (V->frame == 0) return 0;
+  r = V->st.s[s];
+  if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
+  return r == f || vinslot(V, f, s) ? V->callee[V->frame] : 0;
 }
 
 /* the next frame, or a closure made here, takes 'f' for a function of 'p' */
@@ -437,14 +444,23 @@ void vprovefn (VC *V, VR f, const Proto *p) {
 void vmade (VC *V, VR r) {
   VProof *Q = &V->proof[r];
   const VIns *i = VI(r), *x = VI(i->a);
+  const VState *st = &V->st;
+  int l;
+  VR at = V->st.block;
   memset(Q, 0, sizeof(*Q));
   Q->world = V->st.v[VK_WORLD];
   memcpy(Q->tags, &V->st.v[VK_TAGINT], sizeof(Q->tags));
+  for (l = VLOOP; l && i->block != at; l = V->loops[l].outer) {
+    st = &V->loops[l].in; at = V->loops[l].pre;
+  }
+  memcpy(Q->before, &st->v[VK_TAGINT], sizeof(Q->before));
   if (i->op == VO_LID) Q->nodes = sizenode(vtable(V, i->a));
   if (V->R->why || !(vopinfo[i->op].memory & N_OBJECT)) return;
   if (x->op == VO_PTR && x->ty == TY_TAB && VI(x->a)->ty == TY_TAB &&
       x->k == (int)offsetof(Table, metatable)) {
+    at = V->st.block; V->st.block = i->block;  /* (as is known where 'r' stands) */
     Q->obj = vsaysnot0(V, i->a, 0);
+    V->st.block = at;
     vmust(V, Q->obj != 0, r, "looks into a metatable that may be none");
   }
 }
