@@ -394,7 +394,7 @@ static JitTpl *morekeys (lua_State *L, JitTpl *tpl, const Table *t,
     if (c->base == base && likecopy(st, c)) { L->top.p--; return c; }
   c = (JitTpl *)calloc(1, sizeof(JitTpl) + (n + 1) * sizeof(Node));
   if (c != NULL) {
-    c->t = tpl->t; c->base = base;
+    c->t = tpl->t;
     tplsizes(c, n);
     memcpy(c->t.node, st->node, n * sizeof(Node));
     for (k = 0; k < n; k++) {
@@ -407,7 +407,8 @@ static JitTpl *morekeys (lua_State *L, JitTpl *tpl, const Table *t,
     if (n >= 8) LASTFREE(c->t.node) = c->t.node + (LASTFREE(st->node) - st->node);
     c->next = base->next; base->next = c;
     setpvalue(&one, c);
-    luaH_set(L, own, &one, s2v(L->top.p - 1));
+    luaH_set(L, own, &one, s2v(L->top.p - 1));  /* (may raise an error) */
+    c->base = base;  /* only now it is one of them: its names are kept */
     luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
     luaJ_givelid(L, &c->t);
   }
