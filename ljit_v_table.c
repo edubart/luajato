@@ -985,15 +985,20 @@ static VR vrawnamed (VC *V, VR t, const TString *key) {
 
 /* the slot of the region's function that upvalue 'n' is, now at 'o', or -1.  When a check
    of that failed: as where the closure is made (each turn of a loop may make one, and
-   that of the turn before has its own variables) */
+   that of the turn before has its own variables).  What a loop around here has in that
+   slot for itself is none: the variable is there before or after the loop */
 static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
   const TValue *base = s2v(V->R->base);
-  int i = 0;
+  int i = 0, l, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
+                    (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
-    for (; i < p->sizep; i++) if (p->p[i] == q) return q->upvalues[n].idx;
-  return (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
-         (int)((const StackValue *)o - V->R->base) : -1;
+    for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
+  for (l = V->loop; l; l = V->loops[l].outer) {
+    int a = V->loops[l].a;
+    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
+  }
+  return s;
 }
 
 /* the variable in slot 's' of a frame around this one is read, or 'v' is stored */
