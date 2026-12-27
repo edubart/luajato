@@ -282,7 +282,7 @@ else
     step strip-cases env LUA_JIT_VCHECK=0 "$HERE/run.sh" --strip --stock "$STOCK" --mode thr0 --lua "$HERE/.build/check/lua" --out "$HERE/.build/strip-cases" \
       $(ls "$HERE"/cases/*.lua | grep -v /call_tailn.lua)  # (it prints the stack's size)
     step force "$HERE/run.sh" --stock "$STOCK" --mode force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
-      $(ls "$HERE"/cases/[!_]*.lua | grep -vE '_audit_|/(call_tailn|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_growlist|t2_inl_stack)\.lua$')  # (_audit_: they compile a lot: --full; the others: sizes of memory, objects collected earlier)
+      $(ls "$HERE"/cases/[!_]*.lua | grep -vE '_audit_|/(call_tailn|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_growlist|table_newtable_sizes|t2_inl_stack)\.lua$')  # (_audit_: they compile a lot: --full; the others: sizes of memory, objects collected earlier)
     step fuzz-force force fuzz-force $(from 10) force
   fi
 fi

@@ -65,6 +65,7 @@ SELFCASES="nan_sign t2_val_edges"
 # not with one register per class: they print how much memory the stack got, and
 # values in slots make frames larger (the same on amd64)
 R1SKIP="t2_inl_stack|tr_inl_(checks|ci)"
+[ $QUICK = 0 ] || R1SKIP="$R1SKIP|t2_val_methodforms"  # (two minutes)
 
 X=$CPU-linux-gnu-; RUN="qemu-$CPU -0 lua"
 T=lua; SKIPFILES=; STOCKARGS=(); HOSTLIBS="-DLUA_USE_LINUX -ldl -lpthread"
@@ -77,6 +78,9 @@ if [ $ARCH = windows ]; then
   # (the servers would go on, and hold the locks of cores.sh)
   trap 'for p in "$OUT"/wine-*; do WINEPREFIX=$p wineserver -k; done' EXIT
 elif [ "$(uname -m)" = $CPU ]; then X=; RUN="-a lua"; fi
+# (time limits are for hangs only: emulated programs are many times slower)
+SLOW=5; [ -n "$X" ] || SLOW=1
+export SLOW FUZZ_TIMEOUT=$((5 * SLOW))
 CC=${CC:+$CC -target $CPU-linux-gnu${X:+ --sysroot=/usr/$CPU-linux-gnu}}; CC=${CC:-${X}gcc}
 ulimit -c 0
 FAILS=0
@@ -129,7 +133,7 @@ wrapper "$OUT/bin" "$OUT/check/lua" check
 LUA=$OUT/bin/lua; ASTOCK=$OUT/stock-bin/lua
 # does it compile anything at all?
 mkdir -p "$OUT/dump"; find "$OUT/dump" -type f -delete
-r=$(LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout 10 "$LUA" -e \
+r=$(LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout $((10 * SLOW)) "$LUA" -e \
     'local s = 0; for i = 1, 10 do s = s + i * 0.5 end; print(s)' 2>&1)
 [ "${r%$'\r'}" = 27.5 ] && [ -n "$(ls "$OUT/dump")" ]; report build $? "$r, $(ls "$OUT/dump" | grep -c bin) functions compiled"
 
@@ -144,7 +148,7 @@ case $ARCH-$CC in arm64-clang*|windows*) ;; *)
 esac
 if [ -f "$HERE/patch_$ARCH.c" ]; then  # relocations at their borders
   timeout 60 $CC -O1 -w -fno-builtin -I"$SRC" "$HERE/patch_$ARCH.c" -static -o "$OUT/jit/patch" 2> "$OUT/patch.log" &&
-    wrapper "$OUT/bin" "$OUT/jit/patch" patch && timeout 60 "$OUT/bin/patch" >> "$OUT/patch.log"
+    wrapper "$OUT/bin" "$OUT/jit/patch" patch && timeout $((60 * SLOW)) "$OUT/bin/patch" >> "$OUT/patch.log"
   report patch $? "$(tail -n 1 "$OUT/patch.log")"
 fi
 
@@ -153,12 +157,12 @@ cases() {      # NAME BIN MODE CASE...: against stock here, the rest against sto
   local n=$1 b=$OUT/bin/$2 m=$3 l=$OUT/$1.log bad rc=0; shift 3
   [ $# -gt 0 ] || { report "$n" 1 "no cases"; return; }
   if [ $ARCH = windows ]; then bad=$*  # (lines end differently)
-  else DIFF_TIMEOUT=30 "$HERE/run.sh" --lua "$b" --stock "$STOCK" --mode "$m" \
+  else DIFF_TIMEOUT=$((60 * SLOW)) "$HERE/run.sh" --lua "$b" --stock "$STOCK" --mode "$m" \
     --out "$OUT/$n" "$@" > "$l" 2>&1; rc=$?
   bad=$(sed -nE "s|^(DIFF\|TIMEOUT\|CRASH): (\S+).*|$HERE/\2|p" "$l" | sort -u)
   # (it fails without naming a test: an error of its own)
   [ $rc = 0 ] || [ -n "$bad" ] || { report "$n" 1 "$(tail -n 1 "$l")"; return; }; fi
-  [ -z "$bad" ] || DIFF_TIMEOUT=60 "$HERE/run.sh" --lua "$b" --stock "$ASTOCK" --mode "$m" \
+  [ -z "$bad" ] || DIFF_TIMEOUT=$((60 * SLOW)) "$HERE/run.sh" --lua "$b" --stock "$ASTOCK" --mode "$m" \
     --out "$OUT/$n-2" $bad > "$l.2" 2>&1
   rc=$?  # (no platform explains a crash, also if it does not come back)
   [ $ARCH = windows ] || ! grep '^CRASH' "$l" || rc=1
@@ -181,17 +185,17 @@ if [ $ARCH != windows ] && [ $QUICK = 0 ]; then  # lua_assert on: a third, anoth
   build "$OUT/ltests" TESTS="-DLUA_USER_H='\"ltests.h\"' -Og -g" $T
   wrapper "$OUT/bin" "$OUT/ltests/lua" ltests
   Q=$((RANDOM % 3))
-  DIFF_TIMEOUT=60 "$HERE/run.sh" --self --lua "$OUT/bin/ltests" --mode thr0 --out "$OUT/run-ltests" \
+  DIFF_TIMEOUT=$((60 * SLOW)) "$HERE/run.sh" --self --lua "$OUT/bin/ltests" --mode thr0 --out "$OUT/run-ltests" \
     $(awk "NR % 3 == $Q" <<< "$ALL" | grep -v late) > "$OUT/run-ltests.log" 2>&1
   report asserts $? "$(tail -n 1 "$OUT/run-ltests.log")"
 fi
 "$HERE/run.sh" --self --lua "$LUA" --mode thr0,exit --out "$OUT/self" $SELFCASES > "$OUT/self.log" 2>&1
 report cases-self $? "$(tail -n 1 "$OUT/self.log")"
-"$HERE/decide.sh" --lua "$LUA" $(grep -l '^-- decide: ' "$HERE"/cases/*.lua | grep -vE "$NOPIN") > "$OUT/decide.log" 2>&1
+"$HERE/decide.sh" --lua "$LUA" --arch "$ARCH" $(grep -l '^-- decide: ' "$HERE"/cases/*.lua | grep -vE "$NOPIN") > "$OUT/decide.log" 2>&1
 report decide $? "$(tail -n 1 "$OUT/decide.log")"
 find "$OUT/dump" -type f -delete
 for c in t2_items t2_audit_tables table_append; do  # the code of many functions
-  (cd "$HERE/cases" && LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout 30 "$LUA" $c.lua) > /dev/null 2>&1
+  (cd "$HERE/cases" && LUA_JIT_THRESHOLD=0 LUA_JIT_DUMP=$OUT/dump timeout $((30 * SLOW)) "$LUA" $c.lua) > /dev/null 2>&1
 done
 "$STOCK" "$HERE/dumpcheck.lua" -$ARCH "$OUT/dump" > "$OUT/dumpcheck.log" 2>&1
 report dumpcheck $? "$(tail -n 1 "$OUT/dumpcheck.log")"
@@ -202,7 +206,7 @@ if [ $ARCH != windows ] && [ $QUICK = 0 ]; then
 r=
 for g in t2.ftoi.range:tr_bit_float t2.idiv.zero:tr_div_zero; do
   for m in none "${g%:*}"; do
-    (cd "$HERE/cases" && LUA_JIT_MUTATE=${m#none} LUA_JIT_THRESHOLD=0 timeout 60 "$OUT/bin/mutate" "${g#*:}.lua") > "$OUT/guard.$m" 2>&1
+    (cd "$HERE/cases" && LUA_JIT_MUTATE=${m#none} LUA_JIT_THRESHOLD=0 timeout $((60 * SLOW)) "$OUT/bin/mutate" "${g#*:}.lua") > "$OUT/guard.$m" 2>&1
   done
   cmp -s "$OUT/guard.none" "$OUT/guard.${g%:*}" && r="$r ${g%:*} not caught"
 done
@@ -231,15 +235,15 @@ host() {       # NAME [LDFLAGS]: NAME.c, a host of the library
 if [ $ARCH = windows ]; then  # (threads end in any order)
   rm -f "$OUT"/winhost.LUA_JIT*
   host winhost && for m in LUA_JIT=0 LUA_JIT_THRESHOLD=0; do
-    env $m timeout 100 "$OUT/bin/winhost" 160 2>&1 | sed '/^after/d; s/, virtual.*//' | sort > "$OUT/winhost.$m"
+    env $m timeout $((100 * SLOW)) "$OUT/bin/winhost" 160 2>&1 | sed '/^after/d; s/, virtual.*//' | sort > "$OUT/winhost.$m"
   done
   cmp "$OUT"/winhost.LUA_JIT* && [ "$(grep -c '^thread 0' "$OUT/winhost.LUA_JIT=0")" = 8 ]
   report winhost $? "$(grep states "$OUT/winhost.LUA_JIT_THRESHOLD=0")"
 else
 host icache -Wl,--wrap=mmap64,--wrap=mprotect,--wrap=__clear_cache,--wrap=__riscv_flush_icache && (cd "$HERE/cases" &&
-  LUA_JIT_THRESHOLD=0 timeout 60 "$OUT/bin/icache" mem_code_full.lua t2_items.lua) > "$OUT/icache.out" 2>&1
+  LUA_JIT_THRESHOLD=0 timeout $((60 * SLOW)) "$OUT/bin/icache" mem_code_full.lua t2_items.lua) > "$OUT/icache.out" 2>&1
 report icache $? "$(tail -n 1 "$OUT/icache.out")"
-host icstress && LUA_JIT_THRESHOLD=0 timeout 60 taskset -c "$CPUS" "$OUT/bin/icstress" 1 2 > "$OUT/icstress.out" 2>&1
+host icstress && LUA_JIT_THRESHOLD=0 timeout $((60 * SLOW)) taskset -c "$CPUS" "$OUT/bin/icstress" 1 2 > "$OUT/icstress.out" 2>&1
 report icstress $? "$(tail -n 1 "$OUT/icstress.out")"
 fi
 
@@ -247,7 +251,7 @@ fi
 suite1() {     # ENV FILE
   local rc
   (cd "$OUT/jit/testes" && ulimit -S -s 1100 && : | env -i PATH="$OUT/bin:$PATH" HOME="$HOME" "$1" \
-     timeout -k 3 60 lua -e "_port=true" -W "$HERE/suite.lua" -port "$2") > "$OUT/suite/$2.log" 2>&1; rc=$?
+     timeout -k 3 $((60 * SLOW)) lua -e "_port=true" -W "$HERE/suite.lua" -port "$2") > "$OUT/suite/$2.log" 2>&1; rc=$?
   [ $rc = 0 ] && grep -q '^final OK' "$OUT/suite/$2.log" || { echo "FAILED $2 ($rc, see $OUT/suite/$2.log)"; return 1; }
 }
 export -f suite1; export OUT HERE
@@ -265,7 +269,7 @@ report suite $rc "$(wc -w <<< "$FILES") files$(sed 's/^/; /' "$OUT/suite.log" | 
 if [ $ARCH != windows ]; then
 hooks() {      # MODE SCRIPT ENV...
   local m=$1 s=$2; shift 2
-  env -i "$@" taskset -c "$CPUS" timeout -k 2 200 "$OUT/bin/asynchook" "${SDIR:-$HERE}/$s.lua" > "$OUT/$s.$m" 2>/dev/null
+  env -i "$@" taskset -c "$CPUS" timeout -k 2 $((200 * SLOW)) "$OUT/bin/asynchook" "${SDIR:-$HERE}/$s.lua" > "$OUT/$s.$m" 2>/dev/null
 }
 host asynchook && {
   hooks off asynchook LUA_JIT=0 & hooks thr0 asynchook LUA_JIT_THRESHOLD=0 &

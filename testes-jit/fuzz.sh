@@ -37,7 +37,7 @@ SEEDS=1..200
 NST=40
 GEN=fuzzgen.lua
 GENARG=
-TMO=5
+TMO=${FUZZ_TIMEOUT:-5}
 STRIP=
 OUTDIR=
 . "$HERE/pool.sh"

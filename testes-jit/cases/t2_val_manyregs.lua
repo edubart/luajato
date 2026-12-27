@@ -3,6 +3,8 @@
 -- values, tables and an inlined call in the last registers, two ways that meet, a check that
 -- fails late, and an upvalue.
 -- decide: rejected 18;
+-- (a slot from the 128th on is out of reach there: fewer regions)
+-- decide riscv64: rejected 12;
 local function make (n)
   local names, vals, uses = {}, {}, {}
   for i = 1, n do names[i] = "v" .. i; vals[i] = i % 7 end
