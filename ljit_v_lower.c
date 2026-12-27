@@ -803,7 +803,7 @@ static int vforcall (VC *V, int pc, int *isnew) {
   int p = vpairs(V, GETARG_A(VF->code[pc]), GETARG_B(VF->code[pc]));
   if (p != 0) return p > 0 ? pc + 1 : vrefuse(V, NULL);
   if (!vipairs(V, pc)) return vrefuse(V, NULL);
-  if (VF->seen[head].each) return pc + 1;
+  if (VF->seen[head].at.each) return pc + 1;
   *isnew = 1;
   return pc + 2;
 }
@@ -822,7 +822,7 @@ static int vforin (VC *V, int pc) {
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
   ra[3] = RD(a + 2); ra[2] = c;
   pc += 1 + GETARG_Bx(i);
-  VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head].peel = PEEL_CALL;
+  vloopat(V, &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head])->peel = PEEL_CALL;
   return pc;
 }
 
@@ -833,7 +833,7 @@ static int vnextloop (VC *V, int pc, int *isnew) {
   if (!turn) {
     const VSeen *seen = &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head];
     if (viscfn(V, RD(a), NULL, luaJ_next)) p = vnextturn(V, pc, a, 0);
-    else if (!seen->each && (V->loops[VLOOP].run || seen->peel == PEEL_NOW)) turn = 1;
+    else if (!seen->at.each && (V->loops[VLOOP].run || seen->at.peel == PEEL_NOW)) turn = 1;
     else p = vlistturn(V, pc, a, 0);
   }
   if (turn) p = vturn(V, pc);
@@ -952,7 +952,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   int p, end = F->scan->lend[pc - F->scan->head];
   if (end && !*isnew && (end > F->scan->end ? V->frame == 0  /* ('vselfturn') */
                                             : GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
-      F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
+      F->seen[pc - F->scan->head].at.peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
   V->alt = V->st.alt; V->st.alt = 0;
   if (V->alt && V->alt != VREAL) vnextfn(V, pc);
@@ -1025,7 +1025,7 @@ static int vbegin (VC *V, int *isnew) {
   V->pc = S->end - 1;  /* (what fails here is about that) */
   if (S->kill[0] != ~(uint64_t)0 && !(o != NULL && vnolearn(o)) &&
       (isnext ? vinpairs(V, a) : vinlist(V, a, GETARG_C(end[-1])))) {
-    *isnew = !isnext && !VF->seen[0].each;
+    *isnew = !isnext && !VF->seen[0].at.each;
     return 1;
   }
   if (V->full) return 0;
@@ -1043,7 +1043,8 @@ static void vunreached (VC *V, int pc) {
   int head = pc > VF->scan->end ? VAT(VF->scan, pc) :
              VISCMP(op) ? pc + 1 : luaJ_target(VF->code, pc);
   if (op == OP_JMP && head <= pc) head = vahead(V, head, pc);
-  if (head >= VF->scan->head && head <= pc) VF->seen[head - VF->scan->head].peel = PEEL_NONE;
+  if (head >= VF->scan->head && head <= pc)
+    vloopat(V, &VF->seen[head - VF->scan->head])->peel = PEEL_NONE;
 }
 
 /* slots are read, and their types checked, before the first effect of an era */
@@ -1111,7 +1112,7 @@ int vbuild (VC *V) {
     if (V->full) return 0;  /* (the log may lack what 'vreopen' needs) */
     if (V->redo) {
       R->why = NULL;
-      s = vreopen(V, V->redo); isnew = 1; f = V->frame;
+      s = vreopen(V, V->redo, V->peel == V->redo ? PEEL_NOW : -1); isnew = 1; f = V->frame;
       if (s < 0 && (V->refused = f > 0)) { pc = VF->callpc; f = VF->parent; }
     }
     if (s < 0 || R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }

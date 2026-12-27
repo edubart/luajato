@@ -536,22 +536,22 @@ enum {
   PEEL_CALL  /* the first call of a generic loop, before its first turn */
 };
 
-/* what the last step of a generic loop left.  (It names values: so 'vcut' puts it back) */
-typedef struct VStep {
+/* where 'vbuild' is with a loop: 'vcut' puts it back ('vloopat') */
+typedef struct VLoopAt {
   VR count, ver, tver; /* over 'ipairs': its count, all tags and those of the type of
-                          its items then */
-  VR world, nodes;     /* over 'next': the version of VK_KEYS at its last step, and
-                          where the nodes of the table are */
-} VStep;
-
-/* what 'vbuild' found out about the loop from a pc */
-typedef struct VSeen {
-  VStep at;
-  unsigned char *want; /* [slot]: what else than its type at the start it has to hold
-                          ('vjoin'); NULL: nothing */
+                          its items at the last step */
+  VR world, nodes;     /* over 'next': the version of VK_KEYS then, and where the nodes of
+                          the table are */
   unsigned char run;   /* over 'ipairs': the type of its items */
   unsigned char each;  /* over 'ipairs': 1: the items have any type ('veach') */
   unsigned char peel;  /* PEEL_* */
+} VLoopAt;
+
+/* the loop from a pc */
+typedef struct VSeen {
+  VLoopAt at;
+  unsigned char *want; /* what was learnt for the next try: [slot]: what else than its type at
+                          the start it has to hold ('vjoin'); NULL: nothing */
 } VSeen;
 
 /* a function whose code is in the region: 0: its own; others: inlined at a call */
@@ -635,6 +635,7 @@ typedef struct VC {
   int deep;            /* 'vnamed' in itself */
   const Table *like;   /* the example of the next table that '__index' gives, if any: 'vallturns' */
   int redo;            /* a loop to begin again: it changes more than was known */
+  int peel;            /* the loop whose first turn is to come apart then, or 0 */
   int alt;             /* 'st.alt' where this instruction began */
   int refused;         /* the last instruction needs a VO_T1 */
   int full;            /* no more room in one of the tables: nothing else helps */
@@ -929,6 +930,7 @@ V_FUNC int vlacks (VC *V, VR t, const TString *key, VR *guard);
 
 /* ljit_v_loop.c */
 V_FUNC VPend *vpend (VC *V, int frame, int pc, int cold);
+V_FUNC VLoopAt *vloopat (VC *V, VSeen *seen);
 V_FUNC int ventries (VC *V, VR t, int *ty, TValue *o);
 V_FUNC VR vspare (VC *V, int k, const TValue *o);
 V_FUNC VR vcopied (VC *V, VR q, int from, const TValue *o);

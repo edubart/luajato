@@ -2148,7 +2148,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -702,3 +702,3 @@
+@@ -703,3 +703,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2506,7 +2506,7 @@
 +       luaJ_mutated("t2.val.stepway")) && VI(st)->ty == TY_INT) {
      VR k = vconstint(V, GETARG_sBx(i));
 @@ -179,3 +179,3 @@
-   int ty = seen->run, at = V->pc;
+   int ty = seen->at.run, at = V->pc;
 -  int check = V->st.v[VK_TAG(ty)] != seen->at.tver;
 +  int check = V->st.v[VK_TAG(ty)] != seen->at.tver && !luaJ_mutated("t2.val.runtag");
    VR t, b, snap = V->st.snap;
@@ -2629,12 +2629,12 @@
 -  return !VMAYNIL(v);
 +  return !VMAYNIL(v) || luaJ_mutated("t2.val.nilfield");
  }
-@@ -1096,3 +1099,3 @@
+@@ -1097,3 +1100,3 @@
      }
 -    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl))
 +    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl) && !luaJ_mutated("t2.steps"))
        return fail(R, "v:steps");
-@@ -1117,3 +1120,3 @@
+@@ -1118,3 +1121,3 @@
      if ((pc = s) < 0) return 0;
 -    if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
 +    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {

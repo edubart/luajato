@@ -153,21 +153,21 @@ static VR vconststep (VC *V, int head, int a) {
   return st;
 }
 
-/* to write what the last step of a generic loop left */
-static VStep *vlaststep (VC *V, VSeen *seen) {
+/* to write where a loop is */
+VLoopAt *vloopat (VC *V, VSeen *seen) {
   vkeep(V, &seen->at, sizeof(seen->at));
   return &seen->at;
 }
 
 /* a loop over 'ipairs' has 'count' items of type 'ty' from now on */
 static void vitems (VC *V, VSeen *seen, VR count, int ty) {
-  VStep *at = vlaststep(V, seen);
+  VLoopAt *at = vloopat(V, seen);
   at->count = count; at->ver = V->st.v[VK_TAGS]; at->tver = V->st.v[VK_TAG(ty)];
 }
 
 /* the nodes of the table that a loop goes through are at 'nodes' now (0: it has items) */
 static void vnodesat (VC *V, VSeen *seen, VR nodes) {
-  VStep *at = vlaststep(V, seen);
+  VLoopAt *at = vloopat(V, seen);
   at->world = V->st.v[VK_KEYS]; at->nodes = nodes;
 }
 
@@ -183,7 +183,7 @@ static VR vlistindex (VC *V, int a) {
 static void vlistvars (VC *V, int head, int a, VR i) {
   const VSeen *seen = &VF->seen[head - VF->scan->head];
   int pc = head + GETARG_Bx(VF->code[head - 1]);  /* its TFORCALL, by the TFORPREP */
-  int ty = seen->run, at = V->pc;
+  int ty = seen->at.run, at = V->pc;
   int check = V->st.v[VK_TAG(ty)] != seen->at.tver;
   VR t, b, snap = V->st.snap;
   VPlace P;
@@ -201,7 +201,7 @@ static void vlistvars (VC *V, int head, int a, VR i) {
   if (check) {
     vsnapnow(V);
     vitemchk(V, t, &P, &ty);
-    if (ty != seen->run) V->R->why = "v:item type";
+    if (ty != seen->at.run) V->R->why = "v:item type";
   }
   V->pc = at;
   V->st.snap = check ? 0 : snap;  /* (that is over: what then leaves the loop must come
@@ -223,7 +223,7 @@ static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
   if (i && V->st.v[VK_TAGS] != seen->at.ver) {
     s[3] = i; s[4] = VDEAD;
     V->st.snap = vsnap(V, pc, &V->st);
-    PURE(VO_IS, TY_INT, vrun(V, RD(a + 1), i, seen->run), vconstint(V, 0), 0);
+    PURE(VO_IS, TY_INT, vrun(V, RD(a + 1), i, seen->at.run), vconstint(V, 0), 0);
   }
   s[3] = s[4] = vconstbits(V, TY_NIL, 0);
 }
@@ -233,7 +233,7 @@ static int vlimits (VC *V, VLoop *L, int a, int run) {
   VR st;
   if (run) {
     VSeen *seen = &VF->seen[L->head - VF->scan->head];
-    L->run = seen->run = (unsigned char)run; L->tab = RD(a + 1); L->step = 1;
+    L->run = vloopat(V, seen)->run = (unsigned char)run; L->tab = RD(a + 1); L->step = 1;
     L->count = seen->at.count; L->init = vlistindex(V, a);
     return 1;
   }
@@ -438,9 +438,9 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
   VFrame *F = &V->frames[L->frame];
   VSeen *seen = &F->seen[L->head - F->scan->head];
   int has = vrange(V, p), ty = vjoin(has, vrange(V, v)), k, j;
-  if (seen->peel != PEEL_DONE &&
+  if (seen->at.peel != PEEL_DONE &&
       (s >= VFLD || ty != TY_MIX || (has == TY_INT && VI(v)->ty == TY_FLT)))
-    seen->peel = PEEL_NOW;
+    V->peel = (int)(L - V->loops);
   else if (s < VFLD) {
     if (seen->want == NULL &&
         (seen->want = (unsigned char *)tmem(V->R, VFLD)) == NULL) return;
@@ -673,7 +673,7 @@ static int vipairs (VC *V, int pc) {
     return fail(R, "v:iterator");
   vccall(V, a + 6);
   ra[a] = vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux));
-  if ((seen->each = veach(V, pc, end, t)) != 0) {
+  if ((vloopat(V, seen)->each = veach(V, pc, end, t)) != 0) {
     ra[a + 2] = vconstint(V, 0); ra[a + 3] = vconstbits(V, TY_NIL, 0);
     return 1;
   }
@@ -706,7 +706,7 @@ static int vinlist (VC *V, int a, int nvars) {
       VI(i)->ty != TY_INT || nvars > 2) return fail(R, "v:iterator");
   V->st.s[a] = vconstfn(V, RD(a));
   vccall(V, a + 6);
-  if ((VF->seen[0].each = veach(V, V->pc, V->pc, t)) != 0)
+  if ((vloopat(V, &VF->seen[0])->each = veach(V, V->pc, V->pc, t)) != 0)
     return visnil(V, RD(a + 2)) || fail(R, "v:iterator");  /* (to be closed) */
   ty = vseen(V, t, 1, &o);
   if (nvars == 2) guard = WORLD(VO_ITEM, 0, t, i, a + 4);
@@ -726,18 +726,18 @@ static int vfirstloop (VC *V, int l) {
 }
 
 /* Loop 'l' once more, from its start: 'seen', or what it changes, is not as it was then.
-   Its pc, or -1 */
-static int vreopen (VC *V, int l) {
+   'peel': PEEL_NOW: with its first turn apart; -1: as it was.  Its pc, or -1 */
+static int vreopen (VC *V, int l, int peel) {
   const VLoop L = V->loops[l];
   VFrame *F = &V->frames[L.frame];
-  int a = L.a < 0 ? -1 : L.a - F->off, k;
+  int a = L.a < 0 ? -1 : L.a - F->off;
   VSeen *seen = &F->seen[L.head - F->scan->head];
   VR bad = V->bad;
-  V->bad = 0; V->redo = 0;
-  for (k = 1; k <= L.end - L.head; k++) seen[k].peel = PEEL_NONE;
+  V->bad = 0; V->redo = V->peel = 0;
   V->frame = L.frame; vcut(V, l); V->pc = L.head;
   if (bad) vreal(V, bad);
-  if (seen->peel != PEEL_NOW) return vopen(V, L.head, a, L.run) ? L.head : -1;
+  if (peel >= 0) vloopat(V, seen)->peel = (unsigned char)peel;
+  if (peel != PEEL_NOW) return vopen(V, L.head, a, L.run) ? L.head : -1;
   if (L.run) vlistvars(V, L.head, a, vlistindex(V, a));
   return V->R->why == NULL ? L.head : -1;
 }
@@ -747,8 +747,8 @@ static int vreopen (VC *V, int l) {
 static int vback (VC *V, int pc, int head, int last, int a, int run) {
   VSeen *seen = &VF->seen[head - VF->scan->head];
   int res;
-  if (seen->peel == PEEL_NOW || seen->peel == PEEL_CALL) {  /* here the loop begins */
-    seen->peel = seen->peel == PEEL_NOW ? PEEL_DONE : PEEL_NONE;
+  if (seen->at.peel == PEEL_NOW || seen->at.peel == PEEL_CALL) {  /* here the loop begins */
+    vloopat(V, seen)->peel = seen->at.peel == PEEL_NOW ? PEEL_DONE : PEEL_NONE;
     if (a < 0) {
       int b = newblock(V, V->st.block, VLOOP);
       if (b == 0) return -1;
@@ -760,7 +760,7 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
     V->redo = V->bad ? vfirstloop(V, VLOOP) : VLOOP;
     return -1;
   }
-  seen->peel = PEEL_NONE;
+  vloopat(V, seen)->peel = PEEL_NONE;
   return res ? last + 1 : -1;
 }
 
@@ -775,7 +775,7 @@ static int vturn (VC *V, int pc) {
   VSeen *seen = &F->seen[head - F->scan->head];
   const VLoop *L = &V->loops[VLOOP];
   int mem = VLOOP && L->mem && L->head == head && L->frame == V->frame;
-  if (seen->peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
+  if (seen->at.peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
     VR c = run ? seen->at.count : RD(a), iv = run ? vlistindex(V, a) : RD(a + 2);
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
     VWays w;
@@ -790,18 +790,18 @@ static int vturn (VC *V, int pc) {
       vgoto(V, last + 1, 0);
     }
     if ((no = vtakeway(V, &w, 0)) == 0) {
-      if (!mem) seen->peel = PEEL_DONE;
+      vloopat(V, seen)->peel = PEEL_NONE;
       return last + 1;
     }
     V->st.snap = 0;
     if (run)  /* (the new item is no value yet) */
       vblock(V, no)->snap = vsnap(V, pc, &V->st);
     c = vaddk(V, c, -1);
-    if (run) vlaststep(V, seen)->count = c; else ra[a] = c;
+    if (run) vloopat(V, seen)->count = c; else ra[a] = c;
     ra[a + (run ? 3 : 2)] = vintarith(V, VO_ADD, iv, step);
     if (R->why) return -1;
   }
-  return vback(V, pc, head, last, a, run ? seen->run : 0);
+  return vback(V, pc, head, last, a, run ? seen->at.run : 0);
 }
 
 /* what a loop over 'next' finds in table 't': the types of its keys and values, and
@@ -1069,7 +1069,7 @@ int vunseen (const VC *V, int pc) {
 }
 
 /* what was wrong is dealt with */
-static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->refused = V->bad = 0; }
+static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->peel = V->refused = V->bad = 0; }
 
 /* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
 static int valone (const VC *V, int pc) {
@@ -1113,7 +1113,6 @@ static int vrefused (VC *V, int pc, int *isnew) {
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }
-  V->frames[0].seen[V->loops[p].head - V->frames[0].scan->head].peel = PEEL_NONE;
   *isnew = 1;
-  return vreopen(V, p);  /* loops around it: once more */
+  return vreopen(V, p, PEEL_NONE);  /* loops around it: once more */
 }

@@ -609,7 +609,7 @@ static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
    turn.  -1: a slot had something else, try with the first turn apart; or 'V->bad'
    has to be a table before the loop */
 static int vobclose (VC *V, VLoop *L) {
-  VSeen *seen = &V->frames[L->frame].seen[L->head - V->frames[L->frame].scan->head];
+  const VSeen *seen = &V->frames[L->frame].seen[L->head - V->frames[L->frame].scan->head];
   struct { int s; VR h, v; } q[VNAMES];
   VHeld held;
   VState then;
@@ -626,7 +626,7 @@ static int vobclose (VC *V, VLoop *L) {
     if (h == VDEAD) continue;
     if (!VOBNAME(h)) {
       if (!VISOBJ(v)) { then.s[q[i].s] = v; continue; }
-      if (seen->peel == PEEL_NONE) { seen->peel = PEEL_NOW; return -1; }
+      if (seen->at.peel == PEEL_NONE) { V->peel = (int)(L - V->loops); return -1; }
       vreal(V, v);
       goto again;
     }
