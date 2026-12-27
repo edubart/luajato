@@ -955,6 +955,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
       F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
   V->alt = V->st.alt; V->st.alt = 0;
+  if (V->alt && V->alt != VREAL) vnextfn(V, pc);
   /* (for when it is refused later) */
   vremember(V, &V->loops[VTHISINSTR]);
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */

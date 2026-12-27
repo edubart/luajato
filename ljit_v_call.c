@@ -560,6 +560,17 @@ static int vcallees (VC *V, int pc, VR fn, void **c, int *isnew) {
   return n;
 }
 
+/* The way comes back to the CALL at 'pc' for the next function ('vchoose').  Its value is like that
+   one from before the mark on, as a VO_T1 goes by that, too */
+static void vnextfn (VC *V, int pc) {
+  void *c[MAXCALLEE];
+  int isnew;
+  VR fn = V->st.s[VF->off + GETARG_A(VF->code[pc])];
+  int n = vcallees(V, pc, fn, c, &isnew);
+  vmust(V, n >= V->alt, fn, "is not the function that the way came back for");
+  if (n >= V->alt) vexis(V, fn, c[V->alt - 1]);
+}
+
 /* what tells which function 'fn' is: its Proto, or the C function itself */
 static VR vwhich (VC *V, VR fn) {
   return VI(fn)->ty == TY_CFN ? fn : PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p));
@@ -602,6 +613,7 @@ static int vchoose (VC *V, int pc, VR *to) {
   }
   else {
     VWays w;
+    vsetfn(V, pc, fn);  /* (it may have been in its slot only) */
     vbranch(V, VC_EQ, vwhich(V, fn), isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
             &w);
     if (!vbothways(V, &w)) return 0;
