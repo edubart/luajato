@@ -189,6 +189,7 @@
 
 /* initial value of Proto.jithot when the JIT is off or Proto is excluded */
 #define JIT_HOT_NEVER	INT_MAX
+#define JIT_HOT_ROOM	(1 << 14)	/* there was no room for code: see again later */
 
 /*
 ** The large hash part that got a new string key last, as a guess for the

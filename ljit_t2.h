@@ -79,6 +79,7 @@ typedef struct JitT2Ref {
   struct TRVer *ver;      /* its versions, the last one first; none is freed
                              before the Proto: a frame may return into it */
   int nver;
+  unsigned full;          /* there was no room for its last version, see JitT2Stats; or 0 */
   size_t size;            /* bytes of their code */
   uint64_t failed;        /* the check that failed last, of its version (ljit_v.c) */
 } JitT2Ref;
@@ -116,6 +117,9 @@ typedef struct JitT2Stats {
   int off;  /* LUA_JIT_TIER=1: no region is compiled */
   JitLimits max;
   void *mem;  /* kept from one compilation to the next (ljit_v.c), or NULL */
+  /* no room for code is no verdict about what was to be compiled: */
+  unsigned full;   /* 'nfree' when there was no room for what was compiled last, or 0 */
+  unsigned nfree;  /* another number each time that code is freed, never 0 */
 } JitT2Stats;
 
 /* how a table that was not made (ljit_v_obj.c) is made after all, or a closure (ljit_v_fn.c) */
@@ -144,6 +148,7 @@ T2_FUNC int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r,
                              const struct TRGuard *g);
 T2_FUNC void luaJ_tr_free (struct JitState *js, JitT2Ref *r);
 /* ljit_r_t2.c, for ljit_v.c */
+T2_FUNC int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g);
 T2_FUNC int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p);
 LUAJ_FUNC void luaJ_keepfn (lua_State *L, LClosure *cl);
 LUAJ_FUNC LClosure *luaJ_keptfn (lua_State *L, const Proto *p);

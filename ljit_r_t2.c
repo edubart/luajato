@@ -183,10 +183,25 @@ static void endwait (JitT2Proto *tp) {
   tp->later = NULL;
 }
 
+/* compile a version of 'r' ('luaJ_tr_compile').  If there was no room for the last one
+   ('r->full'), it is not tried again before code is freed */
+int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g) {
+  JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
+  int ok;
+  if (r->full == t->nfree) return 0;
+  t->full = 0;
+  ok = costof(2, luaJ_tr_compile(L, ci, r, g));
+  r->full = ok ? 0 : t->full;
+  return ok;
+}
+
 static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   r->state = T2S_OFF; r->nhot = PROBES;
-  if (luaJ_t2_stats(G(L)->jit)->off ||
-      !costof(2, luaJ_tr_compile(L, ci, r, NULL))) {
+  if (luaJ_t2_stats(G(L)->jit)->off || !luaJ_t2_compile(L, ci, r, NULL)) {
+    if (r->full) {
+      r->state = T2S_NEW; r->nhot = JIT_HOT_ROOM;
+      return NULL;
+    }
     luaJ_t2_stats(G(L)->jit)->nrejected++;
     luaJ_t2_unprobe(r);
     return NULL;

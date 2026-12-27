@@ -99,7 +99,6 @@ typedef struct JitState {
   unsigned char *arena;  /* NULL until the first compilation */
   size_t maxcode;
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
-  int full;         /* there was no room for what was compiled last */
   unsigned nwant;   /* how often one was wanted */
   void *helpers[JIT_NHELPERS + 1];
   int own;          /* 'luaJ_own' was made */
@@ -174,7 +173,7 @@ void luaJ_initstate (lua_State *L) {
   js = (JitState *)calloc(1, sizeof(JitState));
   if (js == NULL)
     return;  /* JIT off */
-  js->on = 1; js->hint.changes = 1;
+  js->on = 1; js->hint.changes = 1; js->t2.nfree = 1;
   luaJ_libinit(js->libtab);
   js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, 0, INT_MAX);
   js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, 0, INT_MAX);
@@ -375,7 +374,7 @@ static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
     }
     p = q;
   }
-  js->full = (to != ARENA_OWN);  /* (code finds room after it) */
+  js->t2.full = (to != ARENA_OWN) ? js->t2.nfree : 0;  /* (code finds room after it) */
   return 0;
 }
 
@@ -1143,14 +1142,14 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
   if (js->arena == NULL) {
     unsigned n = ++js->nwant;  /* (looking for room 128 times takes long) */
     if (((n & (n - 1)) != 0 && n % 64 != 0) || !costof(1, arenainit(js))) {
-      p->jithot = 1 << 14;  /* see again later: another state may have ended */
+      p->jithot = JIT_HOT_ROOM;  /* (another state may have ended) */
       return 0;
     }
   }
-  js->full = 0;
+  js->t2.full = 0;
   if (!luaJ_counted(L, 1, p, 0, "function") ||
       !costof(1, compile(L, js, p))) {  /* (other code may be freed) */
-    p->jithot = js->full ? 1 << 14 : JIT_HOT_NEVER;
+    p->jithot = js->t2.full ? JIT_HOT_ROOM : JIT_HOT_NEVER;
     return 0;
   }
   costadd(1, p->jit->codesize);
@@ -1354,6 +1353,7 @@ int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
 
 void luaJ_codefree (struct JitState *js, unsigned char *code, size_t size) {
   size_t off = (size_t)(code - js->arena);
+  js->t2.nfree += 2;  /* (never 0) */
   if (off < ARENA_OWN) { off &= ~(ARENA_PAGE - 1); size = pageup(size); }
   heapfree(js, (uint32_t)off, size);
 }

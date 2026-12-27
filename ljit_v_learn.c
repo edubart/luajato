@@ -399,7 +399,9 @@ void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
       r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
   g->tried = 1;
-  (void)costof(2, luaJ_tr_compile(L, ci, r, g));
+  if (!luaJ_t2_compile(L, ci, r, g) && r->full) {  /* (it was not tried) */
+    g->tried = 0; g->n = 0;
+  }
 }
 
 void luaJ_tr_free (struct JitState *js, JitT2Ref *r) {
