@@ -7,10 +7,11 @@
 -- no anchor.  SETFIELD, SETFIELD with a constant, SETTABUP (a global);
 -- each body fills its registers with sentinels first; run by run.sh
 -- dead temporaries only show in a run without debug information.  Regions do not store
--- them, so 'f' has more registers there than they take
+-- them, so 'f' has more registers than they take, and only the first call counts there
 collectgarbage("incremental")  -- (when the collector runs changes dead slots)
 local STRIPPED = debug.getinfo(1, "l").currentline < 0
 local case = dofile((arg[0]:match(".*/") or "") .. "_harness.lua")
+if STRIPPED then case = function (name, f) print(name, f(1)) end end
 
 local trig = setmetatable({}, {__index = function (t, k)
   local out = {}
