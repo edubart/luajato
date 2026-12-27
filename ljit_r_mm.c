@@ -108,7 +108,7 @@ static void mmfinish (lua_State *L) {
 }
 
 /* the same in compiled code */
-uintptr_t luaJ_h_mmpost (lua_State *L, CallInfo *ci, StkId base) {
+JIT_PN uintptr_t luaJ_h_mmpost (lua_State *L, CallInfo *ci, StkId base) {
   JitCont k;
   const Instruction *pc = ci->u.l.savedpc - 1;
   mmfinish(L);
@@ -116,7 +116,7 @@ uintptr_t luaJ_h_mmpost (lua_State *L, CallInfo *ci, StkId base) {
   k = (JitCont)((char *)ci_func(ci)->p->jit_entry + ci->u2.nres);
   if (ISCMP(*pc))  /* its jump, or not */
     k = (JitCont)luaJ_pcaddr(ci_func(ci)->p, pcRel(ci->u.l.savedpc, ci_func(ci)->p) + 1);
-  { __attribute__((musttail)) return k(L, ci, ci->func.p + 1); }
+  { JIT_MUSTTAIL return k(L, ci, ci->func.p + 1); }
 }
 
 /* a Lua function returned to 'ci', and compiled code does not go on: was it
@@ -221,7 +221,7 @@ static CallInfo *docall (lua_State *L, CallInfo *ci, void *cont) {
 }
 
 /* slow path of the stencils of these operators, TAIL-called */
-uintptr_t luaJ_h_mmslow (lua_State *L, CallInfo *ci, StkId base, void *cont) {
+JIT_PN uintptr_t luaJ_h_mmslow (lua_State *L, CallInfo *ci, StkId base, void *cont) {
   CallInfo *nci = docall(L, ci, cont);
   UNUSED(base);
   if (nci != NULL)

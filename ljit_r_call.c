@@ -194,7 +194,7 @@ int runrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
 ** rest runs as 'pcall' runs it, and compiled code goes on after the call.
 ** Metamethods in between count already ('mmframe'), but not after an error.
 */
-uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId ra,
+JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                             int n, void *post) {
   CallInfo *pci = ci->previous;
   l_uint32 mm = 0, old;
@@ -255,7 +255,7 @@ l_sinline StkId callc (lua_State *L, CallInfo *ci, StkId func, int nresults) {
 ** A Lua function (called through '__call') continues at its prologue;
 ** without code yet, return to the driver (J_CALL) with the new frame.
 */
-uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
+JIT_PN uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                            int nresults, void *post) {
   JitCont k;
   StkId res;
@@ -309,7 +309,7 @@ uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
 ** runs it: J_CALL); after a C function the caller is finished and control
 ** goes back to its caller, as JIT_RETURNTO does.
 */
-uintptr_t luaJ_h_tailslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
+JIT_PN uintptr_t luaJ_h_tailslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                            int b, int nparams1) {
   int n;
   StkId res;
@@ -367,7 +367,7 @@ static void doreturn (lua_State *L, CallInfo *ci, StkId ra, int n,
 ** the hook came from a signal since the region looked for hooks last, and variables that
 ** are not used any more are not stored.  So it counts as one that came after the return.
 */
-uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
+JIT_PN uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                           int n, int nparams1) {
   OpCode op = GET_OPCODE(ci->u.l.savedpc[-1]);
   int late = (op < OP_RETURN || op > OP_RETURN1);
@@ -387,7 +387,7 @@ uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
 ** OP_RETURN with something to close, TAIL-called too.  A hook may have run in
 ** 'luaD_poscall', or have been set by a '__close' (call_tail_hook.lua).
 */
-uintptr_t luaJ_h_retclose (lua_State *L, CallInfo *ci, StkId base, StkId ra,
+JIT_PN uintptr_t luaJ_h_retclose (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                            int n, int nparams1) {
   doreturn(L, ci, ra, n, nparams1, 1);
   GOBACK(luaJ_h_retclose)

@@ -188,7 +188,7 @@ function M.classify (ins, code)
     end
   elseif b0 == 0xc3 and ins.len == 1 then
     ins.term = true
-  elseif b0 == 0xff and ins.mn:match("^jmp%s+%*") then
+  elseif (b0 == 0xff or b0 == 0x41 and b1 == 0xff) and ins.mn:match("^jmp%s+%*") then
     ins.term = true
   elseif b0 == 0x0f and b1 == 0x0b then
     ins.term = true

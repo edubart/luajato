@@ -77,13 +77,22 @@
 #include <stdint.h>
 #include <string.h>
 
-/* L = r12, ci = r13, base = r14 */
+/* L = r12, ci = r13, base = r14; GCC 14 and 15 have no 'preserve_none' here:
+   L = rdi, ci = rsi, base = rdx, as in C, but stencils preserve nothing */
+#if !__has_attribute(preserve_none) && !defined(JIT_CREGS)
+#define JIT_CREGS
+#endif
+#if defined(JIT_CREGS)
+#define JIT_PNATTR	no_callee_saved_registers
+#else
+#define JIT_PNATTR	preserve_none
+#endif
 #if defined(_WIN64)
 /* the registers of the other systems; the C functions that stencils call have
    the convention of Windows, which preserves rbx and rbp too */
-#define JIT_PN		__attribute__((preserve_none, sysv_abi))
+#define JIT_PN		__attribute__((JIT_PNATTR, sysv_abi))
 #else
-#define JIT_PN		__attribute__((preserve_none))
+#define JIT_PN		__attribute__((JIT_PNATTR))
 #endif
 #define JIT_ARCH_JUMPSIZE	5	/* jmp rel32 */
 #define JIT_ARCH_PAD	0xcc	/* int3 */
@@ -194,13 +203,18 @@ char *jit_plus (const void *p, const void *s) {
 #endif
 /* the 32-bit field 'm' in memory gets the value of hole 'h', not by a register */
 #define JIT_SETU32(m,h)	__asm__("movl %1, %0" : "=m"(m) : "i"(_JIT_##h))
-/* tier 2: I0-I2 in r15, rdi, rsi, F0-F7 in xmm0-xmm7 */
+/* tier 2: I0-I2 in r15, rdi, rsi (JIT_CREGS: rcx, r8, r9), F0-F7 in xmm0-xmm7 */
 #if !defined(__clang__)	/* (clang: arguments, in rdx, rcx and r8) */
 #define JIT_T2_I3	"rbx"
 #define JIT_T2_I4	"rbp"
 #define JIT_SCRATCH	"r11"
+#if defined(JIT_CREGS)
+#define JIT_T2_I7	"r12"
+#define JIT_T2_I7SAVED
+#else
 #define JIT_T2_I7	"r9"
 #define JIT_T2_PINNED(i1,i2)	__asm__ ("" : : "D"(i1), "S"(i2));
+#endif
 #define JIT_T2_MOVED(r)  \
 	{ __typeof__(r) m_; __asm__ ("movq %1, %0" : "=rm"(m_) : "r"(r)); r = m_; }
 #endif
@@ -310,7 +324,8 @@ static void jit_arch_veneer (unsigned char *at, const void *target) {
 
 
 /*
-** Trampoline: SysV in (rdi = L, rsi = ci, rdx = base, rcx = target).
+** Trampoline: SysV in (rdi = L, rsi = ci, rdx = base, rcx = target); the
+** first three stay there, too, for JIT_CREGS.
 ** 6 pushes + 8 bytes keep %rsp 16-byte aligned at the 'call', so the
 ** stencils see the normal SysV stack alignment for their helper calls.
 ** Compiled code never returns here except through 'ret' (stackless

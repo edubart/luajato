@@ -61,7 +61,7 @@
 **   test + JMP, arithmetic + MMBIN*: the consumed pc keeps its own
 **   standalone stencil out of line (its pcmap entry), selected as usual.
 **
-** Compilers: GCC and clang on Linux, MinGW GCC on Windows (check.sh,
+** Compilers: GCC (14 or newer) and clang on Linux, MinGW GCC on Windows (check.sh,
 ** CC=clang check.sh, port.sh windows).  Tail calls of helpers that take more
 ** arguments than a stencil: JIT_TAILHELPER(luaJ_h_foo)(L, ci, base, ...),
 ** and in the helper JIT_CONTINUE (ljit_emit.h).
@@ -130,11 +130,10 @@
 ** =======================================================
 */
 
-#define JIT_MUSTTAIL	__attribute__((musttail))
 /* tail call of helper 'f' with more arguments than a stencil has.  clang's
-   musttail does not take it: clang makes it one at -O2, and ljitgen, which
-   reads '.ljit.tail', fails if it did not */
-#if defined(__clang__)
+   musttail does not take it, and GCC 14 has none: they make it one at -O2, and
+   ljitgen, which reads '.ljit.tail', fails if they did not */
+#if defined(__clang__) || !__has_attribute(musttail)
 #define JIT_TAILHELPER(f)  \
 	return __extension__ ({ JIT_NOTE(".ljit.tail", tail_, #f); f; })
 #else
