@@ -155,3 +155,17 @@ do
   for i = 1, 200 do r = r + inner(t, i % 7) + outer(t, 3) end
   print(r)
 end
+
+-- items beside the one that is there, at a distance that the loop does not change
+local function beside (t, d, m)
+  local s = 0
+  for _ = 1, m do
+    for i, v in ipairs(t) do s = s + v * (t[i + d] or 100) end
+  end
+  return s
+end
+local t = {}
+for i = 1, 30 do t[i] = i + 0.5 end
+for i = 1, 50 do assert(beside(t, 0, 5) == 5 * 9927.5) end
+print(beside(t, 0, 3), beside(t, 1, 3), beside(t, -1, 3), beside({1.5, "2"}, 0, 3),
+      pcall(beside, {1.5, {}}, 1, 3))
