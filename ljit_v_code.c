@@ -103,7 +103,7 @@ Ref vfailref (VC *V, int sn, TRCheck c) {
 static int vtagitem (TR *R, int st, int s, int tag) {
   int it = slotitem(R, st, s);
   if (it < 0) return 0;
-  R->items[it].baked = 1; R->items[it].bn[0].off = (uint32_t)tag;
+  R->items[it].bn[0].off = (uint32_t)tag;
   return 1;
 }
 
@@ -118,7 +118,7 @@ static int vothertoslot (VC *V, VR v, int slot) {
   if (!k && (d = vintreg(V, v, ISCR)) < 0) return 0;
   if ((d = slotitem(R, k ? JIT_ST_tm_vputk : stencilnamed(ty == TY_STR ? "tm_vputs_%d" :
                     ty == TY_BOOL ? "tm_vputb_%d" : "tm_vputp_%d", d), slot)) < 0) return 0;
-  R->items[d].baked = 1; R->items[d].bn[0].off = (uint32_t)tag;
+  R->items[d].bn[0].off = (uint32_t)tag;
   R->items[d].pc0 = c;
   return 1;
 }
@@ -535,7 +535,7 @@ Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes) {
   if (holes & H_SLOT) t->ra = SLOTS(vslotin(V, i));
   if (holes & H_MEMA) t->ra = SLOTS(-1 - V->loc[i->a]);
   if (holes & H_MEMB) t->rb = SLOTS(-1 - V->loc[i->b]);
-  if (holes & (H_TAG | H_KTAG)) { t->baked = 1; t->bn[0].off = vtags[tag]; }
+  if (holes & (H_TAG | H_KTAG)) t->bn[0].off = vtags[tag];
   if (holes & H_WHY) t->x0 = vcheckref(V, i);
   if (holes & H_T1) t->x0 = vexitref(V, i->exit, EX_T1);
   return t;
@@ -576,7 +576,7 @@ static int vstagcode (VC *V, const VIns *i) {
           KINT(i->c) ? LUA_VTRUE : LUA_VFALSE;
   }
   if (!(t = vtemplate(V, i, 0, "tm_vputt_%B7_%a", H_K))) return 0;
-  t->baked = 1; t->bn[0].off = (uint32_t)tag;
+  t->bn[0].off = (uint32_t)tag;
   return 1;
 }
 
@@ -649,7 +649,7 @@ static Item *vfindcode (VC *V, const VIns *i) {
                       "tm_vfindp_5_%a7", k ? 0 : H_B5);
   if (t == NULL) return NULL;
   if (k) { t->pc0 = ADDR(s); t->ko = s->hash; }
-  else if (!str) { t->baked = 1; t->bn[0].off = vtags[VI(i->b)->ty]; }
+  else if (!str) t->bn[0].off = vtags[VI(i->b)->ty];
   t->pc1 = ADDR(&G(V->R->L)->nilvalue);
   return t;
 }
@@ -765,7 +765,7 @@ static int veffectcode (VC *V, VR r) {
     case VO_LEADS: if (!(t = vleads(V, i))) return 0; t->x0 = vcheckref(V, i); return 1;
     case VO_KEY:
       USE("tm_vkey_%a", H_WHY);
-      t->a = (uint32_t)i->k >> 8; t->baked = 1; t->bn[0].off = (uint32_t)i->k & 255;
+      t->a = (uint32_t)i->k >> 8; t->bn[0].off = (uint32_t)i->k & 255;
       t->pc0 = (uint64_t)KINT(i->b);
       return 1;
     case VO_UPS: case VO_NUPS:
@@ -815,12 +815,12 @@ static int vvaluecode (VC *V, VR r) {
       break;
     case VO_SLOTIS:
       USE("tm_vslotis_5", H_SLOT | H_WHY | H_OUT);
-      t->baked = 1; t->bn[0].off = vtags[i->c];
+      t->bn[0].off = vtags[i->c];
       break;
     case VO_ANYEQ:
       k = VI(i->b)->ty == TY_INT;
       USE(k ? "tm_vanyeqi_5" : "tm_vanyeq_5", H_MEMA | H_OUT);
-      if (!k) { t->baked = 1; t->bn[0].off = ctb(((const TString *)V->example[i->b])->tt); }
+      if (!k) t->bn[0].off = ctb(((const TString *)V->example[i->b])->tt);
       t->pc0 = V->consts[VI(i->b)->k];
       break;
     case VO_FIX:  /* (it changes its operand) */

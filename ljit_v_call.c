@@ -856,19 +856,19 @@ static int vpushto (VC *V, int f, int end) {
   t->pc1 = ADDR(luaJ_postaddr(p, F->callpc));
   if (F->mm) {  /* as 'mmframe' does it */
     t->st = JIT_ST_tr_pushmm;
-    t->baked = 1; t->bn[0].off = t->cs;
+    t->bn[0].off = t->cs;
     t->cs = (uint32_t)((const char *)luaJ_pcaddr(p, F->callpc + 1) - (const char *)p->jit_entry);
     t->pc1 = ADDR(luaJ_h_mmpost);
   }
   else if (F->pcall == 1) {  /* and that of 'pcall'; 'to': the innermost one */
     t->st = JIT_ST_tr_pushpc;
-    t->baked = 1; t->bn[0].off = 0;
+    t->bn[0].off = 0;
     t->bn[0].lsz = (uint32_t)(4 * (end - F->off + 1) + 2 * F->cm + F->tail);
     t->cs = (uint32_t)(F->want + 1) | (uint32_t)CIST_C;
   }
   else if (F->nextra) {
     t->st = JIT_ST_tr_pushva;
-    t->baked = 1; t->bn[0].off = (uint32_t)VEXTRAS(F);
+    t->bn[0].off = (uint32_t)VEXTRAS(F);
   }
   return 1;
 }

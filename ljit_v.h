@@ -251,8 +251,8 @@ typedef struct Item {
   uint64_t pc0, pc1;
   const Proto *t1;     /* the other values are those of tier 1 at 't1pc' of it */
   int t1pc;
-  int baked;           /* 1: node 0 is in the code, 2: all three are */
-  struct { uint32_t off, lsz; } bn[3];  /* holes B and C, A and K, BX and AX */
+  struct { uint32_t off, lsz; } bn[3];  /* holes B and C, A and K, BX and AX: nodes, or a
+                          tag in B; where they are not set, the values above */
   uint32_t off, size, coff;  /* its place in the code; 'coff': of its cold part */
   int srcpc;           /* the instruction it is for */
   int role;            /* 0 in line, 1 begins a chain of blocks, 2 exit */

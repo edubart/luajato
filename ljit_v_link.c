@@ -45,7 +45,7 @@ Ref ref (int kind, int v) {
 int newitem (TR *R, int st) {
   static const Item none = {.cont = {K_NEXT, 0}, .skip = {K_NEXT, 0}, .target = {K_NEXT, 0},
     .ra = UNSET, .rb = UNSET, .a = UNSET, .uvb = UNSET, .cs = UNSET, .pc0 = UNSET, .pc1 = UNSET,
-    .kc = -1, .ko = 127};
+    .kc = -1, .ko = 127, .bn = {{UNSET, UNSET}, {UNSET, UNSET}, {UNSET, UNSET}}};
   Item *it;
   if (st < 0) { R->why = "missing stencil"; return -1; }
   GROW(R, R->items, R->nitems, R->maxitems, Item, -1)
@@ -177,7 +177,6 @@ const TValue *nodeof (const Table *t, const void *k, uint32_t *nc) {
 /* the node 'nc' as number 'k' in the code of 't' */
 void bakenode (Item *t, int k, uint32_t nc) {
   t->bn[k].off = BARE(nc) >> 8; t->bn[k].lsz = nc & 0xff;
-  if (t->baked <= (k > 0)) t->baked = 1 + (k > 0);
 }
 
 /* a new place for 'luaJ_changes' */
@@ -236,23 +235,17 @@ static size_t placeitems (TR *R) {
   return size;
 }
 
-/* the hole 'h' of an item whose nodes are in the code */
-static int bakedhole (const Item *item, int h, uint64_t *v) {
+/* the field 'bn' of a hole that is one of a node, or NULL */
+static const uint32_t *nodehole (const Item *item, int h) {
   switch (h) {
-    case JIT_HOLE_PC0: *v = item->pc0; return 1;
-    case JIT_HOLE_B: *v = item->bn[0].off; return 1;
-    case JIT_HOLE_C: *v = item->bn[0].lsz; return 1;
-    default: break;
+    case JIT_HOLE_B: return &item->bn[0].off;
+    case JIT_HOLE_C: return &item->bn[0].lsz;
+    case JIT_HOLE_A: return &item->bn[1].off;
+    case JIT_HOLE_K: return &item->bn[1].lsz;
+    case JIT_HOLE_BX: return &item->bn[2].off;
+    case JIT_HOLE_AX: return &item->bn[2].lsz;
+    default: return NULL;
   }
-  if (item->baked == 2) switch (h) {
-    case JIT_HOLE_A: *v = item->bn[1].off; return 1;
-    case JIT_HOLE_K: *v = item->bn[1].lsz; return 1;
-    case JIT_HOLE_BX: *v = item->bn[2].off; return 1;
-    case JIT_HOLE_AX: *v = item->bn[2].lsz; return 1;
-    case JIT_HOLE_PC1: *v = item->pc1; return 1;
-    default: break;
-  }
-  return 0;
 }
 
 /* a hole that cannot be filled: a fault of the compiler, at which the check build stops */
@@ -270,6 +263,7 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
                       uint64_t *v) {
   Item *item = &R->items[it];
   Ref *to = holeref(item, h);
+  const uint32_t *node = nodehole(item, h);
   if (to != NULL && to->kind == K_ABS) *v = item->pc0;
   else if (to != NULL) {
     int t = resolveitem(R, it, *to);
@@ -278,7 +272,7 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
   }
   else if (h == JIT_HOLE_KO) *v = item->ko;
   else if (h == JIT_HOLE_KI) *v = (uint64_t)(int32_t)item->ko;
-  else if (item->baked && bakedhole(item, h, v)) ;
+  else if (node != NULL && *node != UNSET) *v = *node;
   else if (h == JIT_HOLE_PC0 && item->pc0 != UNSET) *v = item->pc0;
   else if (item->t1 != NULL) *v = luaJ_t1hole(R->L, item->t1, item->t1pc, h);
   else switch (h) {
