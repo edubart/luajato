@@ -575,11 +575,13 @@ do
   print("t2-inline-join", "joins", joins, "bad", bad)
 end
 
--- a hook that comes in the last 65,536 turns of a loop: the RETURN after it must not
--- show it locals that the region did not store.  (A signal can come between the two looks
--- at the hook, in about 1 of 4,000 cases; without the first one 1 of 3 is wrong)
-do
-  local bad, f = 0, nil  -- (it leaves its loop at turn 'k', too)
+-- a hook that comes in the last 65,536 turns of a loop, or while a library function runs:
+-- the RETURN after it must not show it locals that the region did not store.  (A signal
+-- can come between the two looks at the hook, in about 1 of 4,000 cases; without the first
+-- one 1 of 3 is wrong)
+local function late (name, f, calls)
+  local bad = 0  -- ('call' has too many variables for a region, so 'f' is not inlined)
+  local call = load("local f, n, k" .. (", _"):rep(130) .. " = ... return (f(n, k))")
   function onhook ()
     debug.sethook()
     if debug.getinfo(2, "f").func ~= f then return end
@@ -589,20 +591,36 @@ do
     local _, q = debug.getlocal(2, 4)
     if p ~= math.min(n, k) or q ~= p * 0.5 then bad = bad + 1 end
   end
-  f = function (n, k)
-    local p, q = 0, 0.0
-    for i = 1, n do
-      p = p + 1; q = p * 0.5
-      if i == k then return p + q end
-    end
-    return p + q
-  end
-  for i = 1, 3000 do f(30, 20 + i % 20) end
+  for i = 1, 3000 do call(f, 30, 20 + i % 20) end
   tick(97, "r", 0)
-  for i = 1, 1500 do f(60000, 50000 + i % 2 * 20000) end
+  for i = 1, calls do call(f, 60000, 50000 + i % 2 * 20000) end
   tick(0)
   debug.sethook()
-  print("t2-count-late", bad < 10 or bad)
+  print(name, bad < 10 or bad)
+end
+late("t2-count-late", function (n, k)
+  local p, q = 0, 0.0
+  for i = 1, n do
+    p = p + 1; q = p * 0.5
+    if i == k then return p + q end  -- (it leaves its loop at turn 'k', too)
+  end
+  return p + q
+end, 1500)
+do
+  local words, few = {}, {"x"}
+  for i = 1, 2000 do words[i] = "abc" end
+  late("t2-library-late", function (n, k)
+    local p = math.min(n, k)
+    local q = p * 0.5
+    local s = table.concat(n == 30 and few or words)
+    return #s
+  end, 3000)
+  late("t2-change-late", function (n, k)
+    local p = math.min(n, k)
+    local q = p * 0.5
+    table.insert(words, 1, "abc"); table.remove(words, 1)
+    return #words
+  end, 10000)
 end
 
 -- Part 2: endless loops stopped by SIGALRM
