@@ -12,3 +12,18 @@ end
 for i = 1, 300 do assert(deep(5, 20) == 5 * 210 - 7 * 20) end
 print(deep(5, 9), deep(1.5, 9), pcall(deep, nil, 9))
 print(deep(5, 9))
+
+-- a new table that is made at once, and whose class has no '__index' later
+local keep = {}
+local function classes (mt, n)
+  local s = 0
+  for i = 1, n do
+    local t = setmetatable({x = i}, mt)
+    keep[1] = t
+    s = s + (t.y or 1000)
+  end
+  return s
+end
+local A, B, C = {__index = {y = 1}}, {__name = "n"}, {__index = {z = 1, y = 2}}
+for i = 1, 100 do assert(classes(A, 20) == 20) end
+for i = 1, 5 do print(classes(B, 20), classes(C, 20), classes(A, 20)) end
