@@ -1,6 +1,5 @@
 -- The checks of the value compiler (t2.val.*): each function gets hot with good
--- data and then meets what one check is for (first and last at threshold 64: at 0 the
--- first table that has other bytes there ends the region)
+-- data and then meets what one check is for (first and last: t2_val_ends.lua)
 local function hot (name, f, good, ...)
   for _ = 1, 100 do f(table.unpack(good)) end
   local r = table.pack(pcall(f, ...))
@@ -46,24 +45,6 @@ local function each (name, f, good, ...)
   collectgarbage("restart")
 end
 each("bound", item2, {7}, 13)
-
-do  -- t2.val.first, last: an array of 15 floats at the place of one of 16, whose last
-    -- tag is still there
-  local function up (a, n) local s = 0.0 for i = 1, n do s = s + a[i] end return s end
-  local function down (a, n) local s = 0.0 for i = n, 8, -1 do s = s + a[i] end return s end
-  local function new15 ()
-    for _ = 1, 9 do
-      local t = {.5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5}
-      t[1] = t[2]
-    end
-    collectgarbage()
-    return {.5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5}
-  end
-  for _, f in ipairs{up, down} do
-    for _ = 1, 100 do f(new15(), 15) end
-    for _ = 1, 5 do print("end", pcall(f, new15(), 16)) end
-  end
-end
 
 do  -- t2.val.count: 2^63 turns, the first and the last of them at good items
   local function f (t, k, n)
