@@ -922,7 +922,8 @@ static int vinstr (VC *V, int pc, int *isnew) {
   OpCode op = GET_OPCODE(i);
   const TRFact *fact;
   int p, end = F->scan->lend[pc - F->scan->head];
-  if (end && !*isnew && (end > F->scan->end || GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
+  if (end && !*isnew && (end > F->scan->end ? V->frame == 0  /* ('vselfturn') */
+                                            : GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
       F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
   /* (for when it is refused later) */

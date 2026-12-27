@@ -144,19 +144,26 @@ static int vleft (const Instruction *code, int pc, int e) {
 /* the index of 'pc' in the arrays of the scan 'S' */
 #define AT(pc)	((pc) - S->head)
 
-/* Does the TAILCALL at 'pc' call the running closure 'cl'?  That is a guess, by the upvalue
+/* Does the call at 'pc' call the running closure 'cl'?  That is a guess, by the upvalue
    that its function comes from */
-static int vselftail (const LClosure *cl, int pc) {
+static int vselfcall (const LClosure *cl, int pc) {
   const Instruction *code = cl->p->code;
   int a = GETARG_A(code[pc]), k = pc - 1;
   const TValue *o;
-  if (GET_OPCODE(code[pc]) != OP_TAILCALL ||
-      (TESTARG_k(code[pc]) && !luaJ_mutated("t2.val.selfclose"))) return 0;  /* (it closes
-                                                                                variables) */
   while (k > 0 && !(vsets(code[k]) >> a & 1)) k--;
   if (k < 0 || GET_OPCODE(code[k]) != OP_GETUPVAL) return 0;
   o = cl->upvals[GETARG_B(code[k])]->v.p;
   return ttisLclosure(o) && clLvalue(o) == cl;
+}
+
+/* is it one in the place of a return that can be a turn of a loop? */
+static int vselftail (const LClosure *cl, int pc) {
+  Instruction i = cl->p->code[pc];
+  if (GET_OPCODE(i) != OP_TAILCALL ||
+      (TESTARG_k(i) && !luaJ_mutated("t2.val.selfclose"))) return 0;  /* (it closes variables) */
+  if (GETARG_B(i) == 0 && GET_OPCODE(cl->p->code[pc - 1]) == OP_CALL && vselfcall(cl, pc - 1))
+    return 0;  /* (a real call left its arguments open) */
+  return vselfcall(cl, pc);
 }
 
 /* finds those calls in the region's function: 'S->self' and 'S->again' */
