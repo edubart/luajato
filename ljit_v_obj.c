@@ -386,7 +386,7 @@ static int voblist (VC *V, Instruction i, VR o) {
     if (V->R->why || !vobset(V, o, NULL, (lua_Integer)GETARG_vC(i) + j, v))
       return fail(V->R, "v:list");
   }
-  return 1;
+  return V->R->why == NULL;
 }
 
 static int vlowobj (VC *V, int pc) {

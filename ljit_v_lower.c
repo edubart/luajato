@@ -233,13 +233,15 @@ static int visfn (VC *V, int a) {
 }
 
 /* a VO_T1 of 'kind' for the instruction at 'pc', at the end of the current block */
-static void vputt1 (VC *V, int pc, int kind) {
+static VR vputt1 (VC *V, int pc, int kind) {
   VBlock *B = vblock(V, V->st.block);
+  VR r;
   vstoreall(V, &V->st, pc, 1);
-  append(V, VO_T1, kind, 0, 0,
-         vtakes(VF->code[pc]) && V->st.open != VOPENMEM ? V->st.open : 0,
-         V->frame << 25 | pc, V->st.block);
+  r = append(V, VO_T1, kind, 0, 0,
+             vtakes(VF->code[pc]) && V->st.open != VOPENMEM ? V->st.open : 0,
+             V->frame << 25 | pc, V->st.block);
   if (B->store == 0) { B->store = B->last; B->osnap = 0; }
+  return r;
 }
 
 /* The two ways on from the VO_T1 at 'pc', to '*n' and to where it jumps: that is done, and
@@ -278,8 +280,7 @@ int vtier1 (VC *V, int pc) {
     if (V->nobjs) vsnapnow(V);  /* (an argument that becomes a table now needs an exit) */
     V->st.s[VF->off + GETARG_A(i)] = VDEAD;
   }
-  vputt1(V, pc, kind);
-  vexis(V, (VR)(V->nir - 1), q);
+  vexis(V, vputt1(V, pc, kind), q);
   V->st.open = 0;
   n = VISCMP(op) ? pc + 2 : two ? pc + 1 :
       luaJ_t1target(VF->scan->p, pc, op == OP_TFORPREP ? JIT_HOLE_TARGET : JIT_HOLE_CONT);
@@ -326,7 +327,7 @@ VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
 /* the return or tail call at 'pc' of the region's function, as in tier 1 */
 static int vlast (VC *V, int pc) {
   VBlock *B = vblock(V, V->st.block);
-  vputt1(V, pc, 0);
+  (void)vputt1(V, pc, 0);
   B->term = VT_LAST; B->snap = vempty(V, pc); V->st.dead = 1;
   return V->R->why == NULL;
 }
@@ -821,6 +822,7 @@ static int vforin (VC *V, int pc) {
   if ((V->frame == 0 && !visfn(V, a)) || VI(RD(a))->ty != TY_FN || V->example[RD(a)] == NULL ||
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
   ra[3] = RD(a + 2); ra[2] = c;
+  if (V->R->why) return vrefuse(V, NULL);
   pc += 1 + GETARG_Bx(i);
   vloopat(V, &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head])->peel = PEEL_CALL;
   return pc;
