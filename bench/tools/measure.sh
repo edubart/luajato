@@ -9,7 +9,6 @@ controller=$LUA55
 engines=qlua,stock,luajit,tier1,off
 args=()
 notes=()
-if [[ -n ${PGO:-} ]]; then engines+=,pgo; args+=(--pgo "$PGO"); fi
 if [[ -n ${QLUA:-} ]]; then args+=(--qlua "$QLUA"); fi
 if [[ -n ${STOCK:-} ]]; then args+=(--stock "$STOCK"); fi
 if [[ -n ${LUAJIT:-} ]]; then args+=(--luajit "$LUAJIT"); fi

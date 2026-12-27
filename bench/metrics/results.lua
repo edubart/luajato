@@ -22,7 +22,7 @@ local function number(s, optional)
   end
   return assert(s and s:match("^%d+$") and math.tointeger(s), "invalid metrics value")
 end
-local valid = { qlua = true, tier1 = true, off = true, stock = true, luajit = true, pgo = true }
+local valid = { qlua = true, tier1 = true, off = true, stock = true, luajit = true }
 local function list(s)
   local a, seen = {}, {}
   for word in s:gmatch("[^,]+") do

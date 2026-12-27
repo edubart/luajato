@@ -4,7 +4,7 @@ Collect a run as below, then open **Hardware** in its report. Choose an engine a
 
 ## Collect a run
 
-Run from `bench` with QLua, Lua 5.5 and LuaJIT on your path. Set `QLUA`, `STOCK`, `LUAJIT` or `PGO` to absolute paths for other builds. Pick an allowed CPU for your host.
+Run from `bench` with QLua, Lua 5.5 and LuaJIT on your path. Set `QLUA`, `STOCK` or `LUAJIT` to absolute paths for other builds. Pick an allowed CPU for your host.
 
 ```bash
 cpu=0

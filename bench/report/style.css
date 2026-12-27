@@ -6,7 +6,6 @@
   --green: #006a58;
   --ochre: #a64019;
   --blue: #225bb2;
-  --purple: #6843ac;
 }
 * {
   box-sizing: border-box;
@@ -165,9 +164,6 @@ dialog {
 }
 .score.luajit {
   --accent: var(--blue);
-}
-.score.pgo {
-  --accent: var(--purple);
 }
 .score h3 {
   font-size: 15px;

@@ -17,7 +17,7 @@
 <h1>Runtime performance</h1>
 <p class="subtitle">@@TOTAL@@ workloads across @@CATEGORIES@@ categories and @@AREAS@@ areas. &nbsp; @@TITLE@@</p>
 <div class="scores">@@SCORES@@</div>
-<p class="note">Late-batch throughput. Higher is better. The bars show the share of wins, including narrow leads. PGO gain compares trained and regular QLua. <a href="#selection-effect">Compare first calls and late batches ↓</a></p>
+<p class="note">Late-batch throughput. Higher is better. The bars show the share of wins, including narrow leads. <a href="#selection-effect">Compare first calls and late batches ↓</a></p>
 @@CARDS@@
 </section>
 <section id="categories">
@@ -71,7 +71,7 @@
 <label class="query">Search<input type="search" id="search" placeholder="Case name or area"></label>
 <label>Category<select id="category"><option value="">All categories</option>@@OPTIONS@@</select></label>
 <label>Split<select id="split"><option value="">All splits</option><option value="train">Training</option><option value="holdout">Holdout</option><option value="evaluation">Evaluation</option><option value="reserved">All outside training</option></select></label>
-<label>Show<select id="view"><option value="">All cases</option><option value="shared">Portable</option><option value="modern">Lua 5.5 only</option><option value="gap">Behind LuaJIT</option><option value="stock">Behind stock</option><option value="tier1">Behind Tier 1</option><option value="off">Behind interpreter</option><option value="pgo">Slower with PGO</option><option value="recover">First loss → late win vs LJ</option><option value="reverse">Early win → late loss vs LJ</option><option value="degrading">Degrading</option><option value="warming">Warming up</option><option value="variable">Variable tail</option><option value="level">No large shift</option><option value="noise">MAD over 5%</option></select></label>
+<label>Show<select id="view"><option value="">All cases</option><option value="shared">Portable</option><option value="modern">Lua 5.5 only</option><option value="gap">Behind LuaJIT</option><option value="stock">Behind stock</option><option value="tier1">Behind Tier 1</option><option value="off">Behind interpreter</option><option value="recover">First loss → late win vs LJ</option><option value="reverse">Early win → late loss vs LJ</option><option value="degrading">Degrading</option><option value="warming">Warming up</option><option value="variable">Variable tail</option><option value="level">No large shift</option><option value="noise">MAD over 5%</option></select></label>
 <label>Timing<select id="metric"><option value="warm">Late</option><option value="early">Early</option><option value="first">First call</option></select></label>
 <button id="reset" class="outline">Reset</button>
 </div>
@@ -87,9 +87,9 @@
 <p class="eyebrow">04 &nbsp; / &nbsp; Reproducibility</p><h2>How to read this run</h2>
 <div class="method">
 <div><h3>Isolation and timing</h3><p>Each eligible engine runs in @@ROUNDS@@ fresh processes per case. Engine order rotates. First-call CPU time starts after loading the case file and top-level fixtures. Modules required inside the call count. Adaptive runs calibrate each engine with a doubling sequence. Fixed-call runs skip calibration.</p></div>
-<div><h3>What the score measures</h3><p>Each process measures @@WINDOW@@ consecutive batches. Early uses the first one. Late uses the median of the final three, then the median across processes. For legacy single-batch data both use the sole batch. Divide the comparison engine’s median by QLua’s, or regular QLua’s median by PGO’s for PGO gain. Group scores are geometric means over positive matched ratios.</p></div>
+<div><h3>What the score measures</h3><p>Each process measures @@WINDOW@@ consecutive batches. Early uses the first one. Late uses the median of the final three, then the median across processes. For legacy single-batch data both use the sole batch. Divide the comparison engine’s median by QLua’s. Group scores are geometric means over positive matched ratios.</p></div>
 <div><h3>Correctness and coverage</h3><p>Each call checks a frozen scalar answer or the workload’s assertions. Selected cases also verify full results after timing. Errors, timeouts and unexpected output fail the run. A win counts any strict median advantage. Cases share techniques and libraries. Some require Lua 5.5 or a particular LuaJIT extension.</p></div>
-<div><h3>Profile-guided optimization</h3><p>This run covers @@TRAIN@@ training, @@HOLDOUT@@ development holdout and @@EVALUATION@@ evaluation cases. Default training executes each training case eight times with the JIT enabled and once with it disabled. Both reserved groups are public. They help evaluate PGO transfer but cannot provide blind validation.</p></div>
+<div><h3>Splits</h3><p>This run covers @@TRAIN@@ training, @@HOLDOUT@@ development holdout and @@EVALUATION@@ evaluation cases. Both reserved groups are public. They show whether a gain carries over but cannot provide blind validation.</p></div>
 <div><h3>Compiler diagnostics</h3><p>When included, the diagnostic pass replays QLua’s first-round call counts. Its tier logs and peak RSS come from a separate process. @@COSTCLOCK@@ Counters include setup, calibration and harness work. Their totals depend on the number of invocations. High deoptimization counts can reflect normal control flow.</p></div>
 <div><h3>Scope</h3><p>CPU time uses <code>os.clock()</code> on a single host, including scalar checks and garbage collection during execution. It excludes process launch and initial source loading. First-call results are sensitive to timer resolution. Differences in compiler flags, hardware and input mix can change the ranking.</p></div>
 </div>

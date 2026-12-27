@@ -114,7 +114,6 @@ return function(x)
           x.tag(x.stat(group, "stock")),
           x.tag(mean),
           n,
-          x.tag(x.stat(group, "pgo")),
         }
       )
     end
@@ -150,7 +149,7 @@ return function(x)
         noNew
       )
       .. x.table(
-        { "Group", "Cases", "Median similarity", "vs Lua 5.5", "vs LuaJIT", "LuaJIT cases", "PGO gain" },
+        { "Group", "Cases", "Median similarity", "vs Lua 5.5", "vs LuaJIT", "LuaJIT cases" },
         full
       )
       .. detail

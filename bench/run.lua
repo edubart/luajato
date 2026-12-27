@@ -1,12 +1,11 @@
 -- Use run.sh from any directory, or lua5.5 run.lua here.
 local usage = [[
 run.sh metrics --baseline TIME.tsv --output NEW.tsv [options] (see metrics --help)
-run.sh list|check|train|time|probe|diagnose [options]
+run.sh list|check|time|probe|diagnose [options]
   --match PATTERN    Lua pattern on category/area/name (repeat for a union)
-  --split SET        train, holdout, evaluation or all (train restricts to train)
-  --engines NAMES    comma-separated qlua,stock,luajit,pgo,off,tier1
+  --split SET        train, holdout, evaluation or all
+  --engines NAMES    comma-separated qlua,stock,luajit,off,tier1
   --qlua PATH        QLua for qlua, off and tier1 (default qlua)
-  --pgo PATH         optional PGO QLua executable, select with --engines
   --stock PATH       stock interpreter (default .build/lua-stock or lua5.5)
   --luajit PATH      LuaJIT (default luajit)
   --jobs N           concurrent cases (time defaults to 1, otherwise 6)
@@ -15,7 +14,7 @@ run.sh list|check|train|time|probe|diagnose [options]
   --ms N             target batch time in milliseconds (20)
   --batches N        consecutive measured batches per process (7, minimum 3)
   --calls N          exact calls per batch, bypass calibration for threshold studies
-  --repeat N         checks per process in check or train (check 2, train 8 on/1 off)
+  --repeat N         checks per process in check (2)
   --input PROFILE    fixed, sorted, reverse, runs or shuffle (last four select sorts)
   --data N           data seed for shuffle/runs (default 1729)
   --threshold N      override QLua JIT thresholds (including 0)
@@ -32,7 +31,7 @@ if not mode or mode == "--help" then
   os.exit(mode ~= nil)
 end
 assert(
-  ({ list = true, probe = true, diagnose = true, check = true, train = true, time = true })[mode],
+  ({ list = true, probe = true, diagnose = true, check = true, time = true })[mode],
   usage
 )
 local patterns = {}
@@ -47,10 +46,9 @@ local opts = {
   notes = "",
   replay = "",
   match = "",
-  split = mode == "train" and "train" or "all",
-  engines = mode == "train" and "qlua,off" or mode == "diagnose" and "qlua" or "qlua,stock,luajit",
+  split = "all",
+  engines = mode == "diagnose" and "qlua" or "qlua,stock,luajit",
   qlua = "",
-  pgo = "",
   stock = "",
   luajit = "",
   jobs = 0,
@@ -84,7 +82,7 @@ assert(
 assert(mode ~= "diagnose" or opts.threshold == "", "diagnose inherits thresholds from the replay")
 assert(opts.notes == "" or mode == "time", "--notes is for timing")
 assert(opts.calls == 0 or mode == "time", "--calls is for time")
-assert(opts["repeat"] == 0 or mode == "train" or mode == "check", "--repeat is for train or check")
+assert(opts["repeat"] == 0 or mode == "check", "--repeat is for check")
 assert(
   (mode == "diagnose") == (opts.replay ~= ""),
   "diagnose requires --replay, reserved for that mode"
@@ -103,7 +101,6 @@ local function matches(id)
   end
   return #patterns == 0
 end
-assert(mode ~= "train" or opts.split == "train", "cannot profile the holdout or evaluation set")
 assert(
   opts.split == "all"
     or opts.split == "holdout"
@@ -194,7 +191,6 @@ if mode == "list" then
 end
 local stock = io.open(".build/lua-stock")
 local bin = {
-  pgo = path(opts.pgo, "qlua-pgo"),
   qlua = path(opts.qlua, "qlua"),
   stock = path(opts.stock, stock and ".build/lua-stock" or "lua5.5"),
   luajit = path(opts.luajit, "luajit"),
@@ -233,13 +229,8 @@ assert(
       hash.stock ~= hash.qlua
       and hash.stock ~= hash.off
       and hash.stock ~= hash.tier1
-      and hash.stock ~= hash.pgo
     ),
   "identical stock and QLua binaries"
-)
-assert(
-  not hash.pgo or (hash.pgo ~= hash.qlua and hash.pgo ~= hash.off and hash.pgo ~= hash.tier1),
-  "identical PGO and QLua binaries"
 )
 if hash.luajit then
   local syntax = command(
@@ -358,7 +349,7 @@ local function measure(c, e, cpu, r)
     if opts.threshold ~= "" and e ~= "stock" and e ~= "luajit" then
       env = env .. " LUA_JIT_THRESHOLD=" .. opts.threshold
     end
-    local script = (mode == "check" or mode == "train") and "runner/check.lua" or "worker.lua"
+    local script = mode == "check" and "runner/check.lua" or "worker.lua"
     local cmd = ('env -i PATH="$PATH" LC_ALL=C TZ=UTC %s timeout -k 2 %d %s %s %s %s '):format(
       env,
       opts.timeout,
@@ -368,9 +359,7 @@ local function measure(c, e, cpu, r)
       script
     )
     local count = opts["repeat"] > 0 and opts["repeat"]
-      or mode == "check" and 2
-      or e == "off" and 1
-      or 8
+      or 2
     for _, v in ipairs({
       c.file,
       c.name,
@@ -425,7 +414,7 @@ local function measure(c, e, cpu, r)
         )
         return true
       end
-    elseif text == "checked\n" and (mode == "check" or mode == "train") then
+    elseif text == "checked\n" and mode == "check" then
       return true
     end
   end

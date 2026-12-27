@@ -68,7 +68,7 @@ return function(m, names, grouped, geomean, ratio)
       .. [[<div class="panel scroll mini"><table><thead><tr><th>Peer ÷ QLua</th><th>CPU time</th><th>Cycles</th><th>Instructions</th><th>Peak RSS</th><th>Cache misses</th><th>Branch misses</th></tr></thead><tbody>]]
       .. table.concat(summary)
       .. [[</tbody></table></div>
-<p class="note">Above 1× means QLua used less, including in the PGO row. Each cell gives the geometric mean of positive matched ratios and the number of pairs. Zero counts remain visible below.</p>]]
+<p class="note">Above 1× means QLua used less. Each cell gives the geometric mean of positive matched ratios and the number of pairs. Zero counts remain visible below.</p>]]
   end
   html = html
     .. [[<div class="enhanced panel hw-panel">

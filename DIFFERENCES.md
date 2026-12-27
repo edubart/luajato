@@ -47,7 +47,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 ## Numbers
 
 - **Rounding.** The JIT is right for rounding to nearest, the only mode that Lua and C compilers expect by default. A host that calls `fesetround` with another mode may get other last digits, other signs of zero (`%`, `//`, constants), and other integers from `math.floor(x / y)` above 2^52. Some of that comes from GCC's options and shows with `LUA_JIT=0`, too. The same goes for numbers below 2^-1022, and for a division by 2^1023, when a C library built with `-ffast-math` makes the CPU take such numbers for zero.
-- With two NaNs as operands, which of them comes out, and so the sign that `print` shows, can differ on arm64 and in a build by `make pgo` with `JIT=0`.
+- With two NaNs as operands, which of them comes out, and so the sign that `print` shows, can differ on arm64.
 
 ## A fixed hash seed
 
@@ -63,4 +63,4 @@ These are experimental in this beta: they ran only under emulation so far, and w
 
 ## In the sources
 
-Lua's own files have about 220 more lines, nearly all inside `#if defined(LUA_USE_JIT)`: most in `lvm.c`, where the interpreter counts calls and loops and enters compiled code. `git diff febad3d2 -- 'l*.c' 'l*.h' ':!ljit*' ':!lrpalloc*' ':!lfmod.c'` shows them. With `make JIT=0` the interpreter is stock Lua's but for the two rules of the collector above, one attribute for GCC, and a few fields and statements that do nothing.
+Lua's own files have about 220 more lines, nearly all inside `#if defined(LUA_USE_JIT)`: most in `lvm.c`, where the interpreter counts calls and loops and enters compiled code. `git diff febad3d2 -- 'l*.c' 'l*.h' ':!ljit*' ':!lrpalloc*'` shows them. With `make JIT=0` the interpreter is stock Lua's but for the two rules of the collector above, one attribute for GCC, and a few fields and statements that do nothing.

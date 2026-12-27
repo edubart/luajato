@@ -1,8 +1,8 @@
 /*
 ** $Id: ljit_inline.h $
-** What GCC shall inline in Lua's own files, where it chooses worse than with
-** a profile ('make pgo').  The makefile puts this in front of them, with
-** INLINE_<file> defined.
+** What GCC shall inline in Lua's own files, where its own choice is
+** slower.  The makefile puts this in front of them, with INLINE_<file>
+** defined.
 ** See Copyright Notice in lua.h
 */
 

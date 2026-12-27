@@ -81,9 +81,9 @@ local first = checked()
 local cold = clock() - start
 if mode == "probe" then
   write(first)
-elseif mode == "check" or mode == "train" then
+elseif mode == "check" then
   for i = 2, tonumber(repetitions) or 2 do
-    checked(mode == "check" and i == tonumber(repetitions))
+    checked(i == tonumber(repetitions))
   end
 elseif mode == "time" or mode == "diagnose" then
   -- With --calls all engines use the exact same call boundaries, without calibration.

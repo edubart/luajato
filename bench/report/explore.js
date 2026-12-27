@@ -10,7 +10,6 @@
     luajit: "LuaJIT",
     tier1: "Tier 1",
     off: "Interpreter",
-    pgo: "PGO",
   };
   const palette = {
     qlua: "#00765c",
@@ -18,7 +17,6 @@
     luajit: "#1d5db0",
     tier1: "#bb3c77",
     off: "#637389",
-    pgo: "#6d41ba",
   };
   const table = $("workloads"),
     body = table.tBodies[0],
@@ -187,14 +185,13 @@
     const q = c.engines.qlua[m].t,
       b = c.engines[e]?.[m].t;
     if (!q || !b) return null;
-    return e === "pgo" ? q / b : b / q;
+    return b / q;
   }
   for (const [key, engine] of Object.entries({
     gap: "luajit",
     stock: "stock",
     tier1: "tier1",
     off: "off",
-    pgo: "pgo",
     recover: "luajit",
     reverse: "luajit",
   })) {
@@ -278,7 +275,6 @@
       case "tier1":
       case "off":
       case "stock":
-      case "pgo":
         return (value(c, view.value) ?? 1) < 1;
       case "noise":
         return c.engines.qlua[metric.value].mad > 5;
@@ -314,7 +310,7 @@
     for (const e of engines.slice(1)) {
       const a = selection.map((c) => value(c, e)).filter((x) => x != null);
       if (a.length) {
-        const label = e === "pgo" ? "PGO gain" : "vs " + titles[e];
+        const label = "vs " + titles[e];
         text.push(
           label +
             " " +

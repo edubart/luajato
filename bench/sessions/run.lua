@@ -43,10 +43,6 @@ local bin = {
 if stock then
   stock:close()
 end
-if env("PGO") then
-  bin.pgo = executable("PGO")
-  engines[#engines + 1] = "pgo"
-end
 local host = command("uname -sm")
   .. " "
   .. command([[awk -F': ' '/^model name/{print $2;exit}' /proc/cpuinfo]])

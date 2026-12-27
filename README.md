@@ -50,7 +50,6 @@ With the JIT it prints lines that begin with `[jit]`; without it, nothing.
 |:--|:--|
 | `make JIT=0` | the plain interpreter |
 | `make MARCH=x86-64-v3` | code for CPUs with AVX2 and FMA only (Haswell, Zen and newer) |
-| `make pgo` | a build with a profile, in `pgo/`; takes some minutes on a small machine |
 | `make LTO=0` | without link-time optimization: builds faster, runs slower |
 | `make RPMALLOC=0` | `lua` with the C library's allocator instead of its own (`lrpalloc.c`) |
 | `make JITDEFS='-DLUAJ_MAXCODE=128'` | other limits, see below |

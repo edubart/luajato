@@ -60,9 +60,6 @@ local function ratios(group, e, metric)
     local data = rows[id].data
     if data[e] then
       local x, y = data[e][metric], data.qlua[metric]
-      if e == "pgo" then
-        x, y = y, x
-      end
       if x > 0 and y > 0 then
         a[#a + 1] = x / y
         if x > y then
@@ -85,9 +82,9 @@ local function stat(group, e, metric)
   return geomean(a), w, #a
 end
 local names =
-  { stock = "Lua 5.5", luajit = "LuaJIT", pgo = "PGO", off = "Interpreter", tier1 = "Tier 1" }
+  { stock = "Lua 5.5", luajit = "LuaJIT", off = "Interpreter", tier1 = "Tier 1" }
 local comparisons = {}
-for _, e in ipairs({ "stock", "luajit", "tier1", "off", "pgo" }) do
+for _, e in ipairs({ "stock", "luajit", "tier1", "off" }) do
   if engines[e] then
     comparisons[#comparisons + 1] = e
   end
@@ -115,14 +112,10 @@ local labels = {
   graphics = "Graphics",
 }
 local function headline(e)
-  local group = e == "pgo" and (sets.evaluation or sets.holdout) or ids
-  local x, w, n = stat(group or ids, e)
-  local title = e == "pgo"
-      and ("PGO vs QLua" .. (sets.evaluation and " · evaluation" or sets.holdout and " · holdout" or ""))
-    or "QLua vs " .. names[e]
+  local x, w, n = stat(ids, e)
   return ('<article class="score %s"><h3>%s</h3><b>%s</b><div class="meter"><i style="width:%.2f%%"></i></div><p>%s</p></article>'):format(
     e,
-    title,
+    "QLua vs " .. names[e],
     ratio(x),
     100 * w / math.max(n, 1),
     n == 0 and "No eligible comparison" or ("%d wins in %d cases"):format(w, n)
@@ -135,7 +128,7 @@ for _, e in ipairs(comparisons) do
   if e ~= "tier1" or not engines.off then
     scores[#scores + 1] = headline(e)
   end
-  headings = headings .. "<th>" .. (e == "pgo" and "PGO gain" or "vs " .. names[e]) .. "</th>"
+  headings = headings .. "<th>vs " .. names[e] .. "</th>"
 end
 local function groupRow(name, group, metric, filter)
   if not group then
@@ -158,7 +151,7 @@ for _, item in ipairs({
   { "First invocation", ids, "first" },
   { "Common subset", sets.Portable },
   { "Lua 5.5 only", sets["Lua 5.5 only"] },
-  { "PGO training", sets.train },
+  { "Training", sets.train },
   { "Development holdout", sets.holdout },
   { "Evaluation", sets.evaluation },
   { "All outside training", sets.reserved },
@@ -214,7 +207,7 @@ end
 local columns = { "Case", "QLua µs", "MAD" }
 for _, e in ipairs(comparisons) do
   columns[#columns + 1] = names[e] .. " µs"
-  columns[#columns + 1] = e == "pgo" and "PGO gain" or "vs " .. names[e]
+  columns[#columns + 1] = "vs " .. names[e]
 end
 for i, k in ipairs(columns) do
   columns[i] = ('<th><button data-col="%d">%s ↕</button></th>'):format(i - 1, k)
@@ -267,17 +260,6 @@ if engines.tier1 then
     )
   )
 end
-finding(
-  "PGO on reserved workloads",
-  sets.reserved,
-  "pgo",
-  (
-    sets.train
-      and "The same comparison on training cases is " .. ratio(stat(sets.train, "pgo")) .. ". "
-    or ""
-  )
-    .. "This group combines holdout and evaluation. It is public and shares some algorithms with training."
-)
 local trends = {}
 for _, k in ipairs({ "warming", "level", "variable", "degrading" }) do
   local titles = {

@@ -11,7 +11,7 @@
         el.setAttribute("aria-pressed", String(el.dataset.panel === key));
   }
   for (const a of choices) a.onclick = () => show(a.dataset.panel);
-  show("transfer");
+  show("horizon");
   for (const b of all("[data-file]"))
     b.onclick = () => {
       const id = b.dataset.file,

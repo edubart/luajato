@@ -8,7 +8,7 @@ Keep performance numbers, rankings and optimization priorities with the run that
 
 1. Define the expected effect, target workloads, controls, primary metric and acceptable regression budget before measuring. Include a workload that should be unaffected.
 2. Save the baseline executable. Keep build flags, workload sources, answers, input seeds and CPU placement fixed across builds. Record intentional differences.
-3. Use training cases for iteration and PGO. Check transfer on the development holdout. Reserve evaluation for release comparisons. Once an evaluation case drives a code change, use independent applications or inputs for further validation.
+3. Use training cases for iteration. Check transfer on the development holdout. Reserve evaluation for release comparisons. Once an evaluation case drives a code change, use independent applications or inputs for further validation.
 4. Screen with `count`, `quick` or `full`. Confirm a finding with a separate [paired comparison](paired/README.md) using fresh processes. Run the baseline against itself under the same conditions to check noise.
 
 ## Interpret the evidence

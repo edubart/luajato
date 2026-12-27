@@ -12,8 +12,8 @@ if stage == "--help" then
   --backend MODE     auto (perf → hyperfine → cpu), perf (require all events),
                      hyperfine (whole process), cpu (CPU time and RSS)
   --timeout N        seconds per process, default 90
-Executables use --qlua, --stock, --luajit, --pgo or the corresponding
-QLUA, STOCK, LUAJIT and PGO environment variables.
+Executables use --qlua, --stock, --luajit or the corresponding
+QLUA, STOCK and LUAJIT environment variables.
 Paths for data files are relative to the caller. No existing output is overwritten.]])
   return
 end
@@ -71,7 +71,6 @@ local opts = {
   qlua = "",
   stock = "",
   luajit = "",
-  pgo = "",
 }
 local patterns = {}
 for i = core and 3 or 2, #arg, 2 do
@@ -121,7 +120,6 @@ local default = {
   stock = io.open(".build/lua-stock") and ".build/lua-stock" or "lua5.5",
   qlua = "qlua",
   luajit = "luajit",
-  pgo = "qlua-pgo",
 }
 local function hash(cmd)
   return assert(command(cmd):match("^%x+"))

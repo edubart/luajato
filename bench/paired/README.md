@@ -19,7 +19,7 @@ Before a release comparison, freeze the two builds, selection, sample count, see
 ```bash
 opts=(--cpu 8,10,12,14 --pairs 21 --batches 5 --ms 3 --seed 42 --split evaluation)
 paired/run.sh --a ../lua --b ../lua "${opts[@]}" --output control-eval.tsv
-paired/run.sh --a ../lua --b ../pgo/lua "${opts[@]}" --output candidate.tsv
+paired/run.sh --a ../lua --b /path/to/candidate/lua "${opts[@]}" --output candidate.tsv
 
 lua5.5 paired/analyze.lua control-eval.tsv > control.md
 lua5.5 paired/analyze.lua candidate.tsv --format tsv > estimates.tsv

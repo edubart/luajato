@@ -21,10 +21,7 @@ local function read(path, arm, main)
   assert(#suite == 64, "invalid session suite")
   local engines, metadata, seen = {}, { stamp, suite }, {}
   local row = line()
-  for _, e in ipairs({ "qlua", "stock", "luajit", "pgo" }) do
-    if e == "pgo" and row:match("^# sessions=") then
-      break
-    end
+  for _, e in ipairs({ "qlua", "stock", "luajit" }) do
     local fingerprint = row:match("^# " .. e .. " .+ (%x+)$")
     assert(
       fingerprint and #fingerprint == 64 and not seen[fingerprint],

@@ -1,6 +1,6 @@
 # Paired application sessions
 
-These four supplemental workloads ask how much a VM’s recent history affects the cost of later requests. They use the same local libraries as the main suite. They run separately, never contribute to the main score, and never enter the PGO driver. Each seed generates an application-specific request stream.
+These four supplemental workloads ask how much a VM’s recent history affects the cost of later requests. They use the same local libraries as the main suite. They run separately, and never contribute to the main score. Each seed generates an application-specific request stream.
 
 | Scenario | Steady | Surge | Mixed | Independent check |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ The primary unit of replication is the matched pair of processes per seed. Windo
 From the suite root, substitute absolute executable paths and a CPU allowed on the machine. The default output directory is `.build/sessions`. An explicit output path is relative to the caller. A successful run replaces `sessions.tsv` and `control.tsv` in that directory.
 
 ```bash
-QLUA=/path/to/qlua PGO=/path/to/qlua-pgo CPU=16 ./sessions/run.sh .build/sessions
+QLUA=/path/to/qlua CPU=16 ./sessions/run.sh .build/sessions
 lua5.5 sessions/test.lua
 ```
 
@@ -35,7 +35,7 @@ local windows = exp.rows.checkout.qlua[1]["return"]
 print("First window mean in CPU microseconds per request", windows[1])
 ```
 
-Omit `PGO` for three engines. `STOCK` and `LUAJIT` override the optional local stock build or installed executables. Omitting `CPU` runs unpinned. The session runner uses Linux, Bash, a Lua 5.5 controller, coreutils, awk and optionally taskset. It records the source fingerprint, executable digests, CPU, seeds and protocol in each pair.
+`STOCK` and `LUAJIT` override the optional local stock build or installed executables. Omitting `CPU` runs unpinned. The session runner uses Linux, Bash, a Lua 5.5 controller, coreutils, awk and optionally taskset. It records the source fingerprint, executable digests, CPU, seeds and protocol in each pair.
 
 For new data, set `SEED` from 1 through 2147483646 before evaluating a candidate. The default is 812821. A deterministic generator advances by 2²⁰ draws between rounds so adjacent rounds do not replay overlapping stretches of its sequence. `ROUNDS` defaults to 5 and `WINDOWS` accepts 8 through 128. The following longer run measures 4,096 requests per phase per process across nine seeds.
 

@@ -55,7 +55,7 @@ return function(x)
     table.sort(a)
     return (a[(#a + 1) // 2] + a[#a // 2 + 1]) / 2
   end
-  for _, key in ipairs({ "transfer", "horizon", "session", "coverage" }) do
+  for _, key in ipairs({ "horizon", "session", "coverage" }) do
     add(key, dofile(x.dir .. key .. ".lua")(x))
   end
   local outputs = {}

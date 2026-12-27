@@ -76,7 +76,6 @@ One rule holds all this together: at every place where one part hands over to an
 | `ljit_hash.h` | the hash of strings, 8 bytes at a time |
 | `ljit_inline.h` | what GCC shall inline in Lua's own files |
 | `lrpalloc.c`, `lrpalloc.h` | the allocator of the `lua` program |
-| `lfmod.c` | `fmod` for builds with a profile |
 
 ## Looking at it work
 

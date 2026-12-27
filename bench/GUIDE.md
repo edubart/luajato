@@ -1,6 +1,6 @@
 # Benchmark reference
 
-For a focused QLua change start with [experiment.sh](README.md). Use the lower-level commands here for cross-engine measurements, training and publication.
+For a focused QLua change start with [experiment.sh](README.md). Use the lower-level commands here for cross-engine measurements and publication.
 
 ## Getting started
 
@@ -24,7 +24,6 @@ The controller is `.build/lua-stock`, else `lua5.5` from the PATH. If there is n
 | `off` | Same QLua executable | Interpreter using `LUA_JIT=0` |
 | `stock` | `--stock PATH`, local `.build/lua-stock`, then `lua5.5` | PUC Lua 5.5 |
 | `luajit` | `--luajit PATH` or `luajit` | LuaJIT with JIT enabled |
-| `pgo` | `--pgo PATH` or `qlua-pgo` | Profile-trained QLua |
 
 The wrapper resolves explicit paths from the caller's directory. It checks engine identity and records executable hashes. QLua and stock share a version banner, so the driver probes for QLua's tier statistics. LuaJIT runs portable workloads and, when its syntax probe succeeds, compatible bitwise workloads. The runner skips cases marked for Lua 5.5 on LuaJIT. A failed portable case is an error, never an automatic compatibility skip.
 
@@ -45,7 +44,6 @@ For concurrent runs always supply a unique `--output`. Timing defaults to `last.
 | `list` | Discover IDs, splits, compatibility and paths without loading workloads. |
 | `check` | Make two checked calls per process by default. Use `--repeat N` for state leaks. Selected cases verify full result payloads on the final call. |
 | `time` | Rotate engine order, record first-call time, calibrate and measure consecutive checked batches in each fresh process. |
-| `train` | Only run the training partition. By default call each case eight times with JIT on and once with JIT off. |
 | `diagnose` | Replay the first round of a completed timing run in separate QLua processes and collect compiler statistics. |
 | `probe` | Print stock reference entries for review. The stored answers are never overwritten. |
 
@@ -86,13 +84,11 @@ done
 
 | Split | Cases | Recommended use |
 |:--|--:|:--|
-| `train` | 532 | PGO and frequent optimization feedback |
+| `train` | 532 | Frequent optimization feedback |
 | `holdout` | 106 | Development checks for transfer to other workloads |
 | `evaluation` | 118 | Release comparisons on reserved families |
 
-The assignments are fixed in the sources. `train` refuses both reserved sets. The public evaluation set includes entire areas such as language grammars, game libraries, application workflows and NAS-inspired kernels. Some algorithms and libraries recur across partitions. These public results cannot guarantee independence from earlier tuning. For a release decision, keep a separate collection of unseen application families, datasets and machines. Freeze that collection before examining a candidate.
-
-Use `./run.sh train --qlua /path/to/instrumented/lua` on a standalone copy. Set `--jobs 1` if the profiling runtime cannot merge concurrent writes. Compare an interpreter-only profile with `--engines off`, a short profile with `--repeat 1` or a hot profile with `--engines qlua --repeat 64`. Rebuild from a fresh set of counters for each experiment.
+The assignments are fixed in the sources. The public evaluation set includes entire areas such as language grammars, game libraries, application workflows and NAS-inspired kernels. Some algorithms and libraries recur across partitions. These public results cannot guarantee independence from earlier tuning. For a release decision, keep a separate collection of unseen application families, datasets and machines. Freeze that collection before examining a candidate.
 
 ### Compare two builds
 
@@ -122,14 +118,13 @@ The full **research** campaign is a release study. For a routine whole-suite swe
 
 To regenerate the research HTML from a complete results directory, run `./tools/render.sh results REPORT.html` here.
 
-To measure a new research edition, set absolute executable paths and CPU IDs for the host. The full data collection requires both regular QLua and a trained binary. Set `LUA_ARCHIVE` to a local, unmodified Lua 5.5.1 source archive for an offline counter build. Otherwise the counter builder downloads and checks the archive. Only this optional build needs a C toolchain.
+To measure a new research edition, set absolute executable paths and CPU IDs for the host. Set `LUA_ARCHIVE` to a local, unmodified Lua 5.5.1 source archive for an offline counter build. Otherwise the counter builder downloads and checks the archive. Only this optional build needs a C toolchain.
 
-From the repository root, `make pgo` builds the GCC PGO executable, trained with the training split and tests of `testes-jit`, and `make stats` one that prints what compiling costs (`LUAJ_STATS`). It is used only for diagnostics.
+From the repository root, `make stats` builds an executable that prints what compiling costs (`LUAJ_STATS`). It is used only for diagnostics.
 
 ```bash
-make -j12 pgo
 make -j12 stats
-export QLUA="$PWD/lua" PGO="$PWD/pgo/lua" STATS="$PWD/stats/lua"
+export QLUA="$PWD/lua" STATS="$PWD/stats/lua"
 export CPUS=0,2,4,6,8,10,12,14
 export CPU=16 REPLICATION_CPU=0
 bench/tools/research.sh "$PWD/bench/.build/campaign-01"
@@ -141,11 +136,11 @@ The launcher runs the experiments sequentially. See the [experiment index](READM
 
 ### Run only the primary comparison
 
-Use `bench/tools/measure.sh` from the repository root for the original primary comparison, diagnostics, hardware measurements and fixed-call controls. This produces a smaller report without the four research experiments.
+Use `bench/tools/measure.sh` from the repository root for the original primary comparison, diagnostics, hardware measurements and fixed-call controls. This produces a smaller report without the three research experiments.
 
 Select CPU IDs appropriate to the machine or omit `CPUS` for serial timing. Each listed CPU gets a worker. Prefer one physical core per worker, a quiet host and stable power settings. A case stays on the same CPU across its engines and rounds. The unpinned default is one timing worker and six workers in other modes.
 
-The script writes into `.build/measurements/` in this directory. Pass a new absolute output directory to keep previous runs. In a standalone copy give absolute paths in `QLUA`, `STOCK`, `LUAJIT` as needed. Omitting `PGO` skips the trained build. Omitting `STATS` keeps the release counters and leaves compiler time unavailable. Set `NOTES` to a plain-text file of actual build details. The published edition includes its own build notes in `results/build.txt`.
+The script writes into `.build/measurements/` in this directory. Pass a new absolute output directory to keep previous runs. In a standalone copy give absolute paths in `QLUA`, `STOCK`, `LUAJIT` as needed. Omitting `STATS` keeps the release counters and leaves compiler time unavailable. Set `NOTES` to a plain-text file of actual build details. The published edition includes its own build notes in `results/build.txt`.
 
 For regression decisions, collect fresh baseline and candidate measurements with the same driver.
 
@@ -161,7 +156,7 @@ lua5.5 report.lua results/baseline.tsv --metrics results/metrics.tsv --diagnosti
 
 - Throughput uses process CPU time from `os.clock()`. The first call excludes startup, source loading and top-level setup. It includes lazy imports, checks and compilation triggered by the call. The default calibration doubles repetitions until a batch takes at least half the target CPU time, then estimates the repetition count. `--calls` skips calibration. All batches in a process use the same count.
 - Each row records one fresh process. `first_us` is the first invocation, `warmup_calls` counts calibration invocations, `iterations` is the calls per batch and `batches_us` lists total CPU microseconds for each batch. The early value divides the first batch time by iterations. The late value divides the median of the last three batches by iterations. Each engine's case time is the median over processes. Batch positions in a chart are medians across processes. A small shift does not establish steady state. See [Virtual Machine Warmup Blows Hot and Cold](https://arxiv.org/abs/1602.00602).
-- Speedup divides the comparison engine’s median by QLua’s median. PGO gain divides regular QLua time by PGO time. Group scores use geometric means on positive matched ratios. Each case has equal weight unless the row says otherwise. Wins count strict median leads, even inside the neutral 2% band. Relative MAD measures dispersion across processes. Use independent [paired comparisons](paired/README.md) for regression decisions.
+- Speedup divides the comparison engine’s median by QLua’s median. Group scores use geometric means on positive matched ratios. Each case has equal weight unless the row says otherwise. Wins count strict median leads, even inside the neutral 2% band. Relative MAD measures dispersion across processes. Use independent [paired comparisons](paired/README.md) for regression decisions.
 - The workload fingerprint covers case sources, local dependencies, discovery, worker and frozen answers. Timing headers include executable and driver hashes. Diagnostics bind to the timing file's digest. They replay the first QLua round, including the first call and calibration. The verbose release run contributes Tier 2 counters, emitted bytes, logged reasons and RSS. The separate stats executable measures process CPU time spent compiling each tier and records cumulative output. Rebuild the stats executable if it lacks the process CPU clock marker. Versions beyond the first count as recompilations. Neither build's diagnostic time enters throughput scores.
 - Record the CPU, build flags and allocators for each run. Differences in these settings can affect engine comparisons.
 

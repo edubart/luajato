@@ -83,7 +83,7 @@ These are in-process workloads on local, deterministic inputs. They use our vali
 
 ### Earlier QLua programs
 
-The following programs were adapted from QLua `837f5c48`. The **programs**, **more**, **apps**, **judge** and **exam** sets use the small workload size carried in each header. The **loops** cases were separated into named files with outer work counts divided by 20 to keep feedback fast and limit their weight during PGO. The signature example shares one lua-bint module with the other big-integer cases. No earlier benchmark directory is needed.
+The following programs were adapted from QLua `837f5c48`. The **programs**, **more**, **apps**, **judge** and **exam** sets use the small workload size carried in each header. The **loops** cases were separated into named files with outer work counts divided by 20 to keep feedback fast. The signature example shares one lua-bint module with the other big-integer cases. No earlier benchmark directory is needed.
 
 - **programs** (32) — array3d, bigint, binarytrees, calendar, coroutines, customer_segments, fannkuch, fft, fib, fish_school, funcs, havlak, json, knucleotide, lu, mandelbrot, matmul, matrixlib, minivm, motor_tuning, nbody, peak_fit, photo_filter, raytrace, richards, sha256, sieve, sor, sort, sparse, spectralnorm, strings.
 - **more** (30) — adaptive_quadrature, adpcm_codec, dancing_links, delaunay, frame_checksums, jacobi_eigen, jpeg_blocks, kd_tree, lehmer_codes, lru_sessions, markdown_html, max_flow, ordered_map, pitch_detect, queue_simulation, ray_spheres, record_queries, regex_automata, sandpile, scheme_closures, sensor_stats, simplex_lp, spreadsheet, sudoku_propagate, symbolic_derivatives, time_warping, trie_spelling, tsp_annealing, uart_decoder, widget_layout.
@@ -125,7 +125,7 @@ Twenty-seven further original drivers use the bundled versions listed above. The
 
 ## Supplemental application sessions
 
-The [session drivers](sessions/scenarios.lua) are original synthetic applications outside the primary index. They reuse the library sources and licenses listed above and never enter PGO training. The [session protocol](sessions/README.md) describes the inputs, independent checks, matched controls and dispatch variants.
+The [session drivers](sessions/scenarios.lua) are original synthetic applications outside the primary index. They reuse the library sources and licenses listed above and never enter its scores. The [session protocol](sessions/README.md) describes the inputs, independent checks, matched controls and dispatch variants.
 
 | Application | Dependencies | Workload |
 |:--|:--|:--|

@@ -68,22 +68,7 @@ Not measured again since 2026-12-23: the i9-14900K, and peak memory (then 1.4 ti
   - What v3 would gain on average over the 756 benchmark cases: 0.3% of the time in one run over all of them, 1.7% in the 183 that moved by over 5% (a cloud Xeon, December 2026). Most in loops of `%` of floats (18%) and `math.modf` (13%); 26 cases are slower without it, 12 faster.
   - Where v3 has an instruction, a few templates have a form of their own for SSE2: `//` of floats truncates and corrects; `%` and `math.fmod` split the divisor in two parts, so that no step rounds (`T2_REM`, ljit_s_t2.c); the mask of a hash is made by `bts` (`JIT_BIT`).
   - Results do not change: `-ffp-contract=off` keeps GCC and clang from forming fused multiply-adds.
-- **With a profile**: `make pgo` (GCC only, 25 s on 16 E-cores) builds `pgo/lua` and `pgo/liblua.a` with a profile of the programs that `testes-jit/train.sh` runs (the benchmarks, the programs and libraries of the test suite), with the JIT and without. The build in the main folder, the tests and all numbers in this report are without it.
-  | cycles against the default build | 32 benchmarks (trained on) | 34 numeric programs (not trained on) | 44 older benchmarks, many with strings and tables (not trained on) |
-  |:---|---:|---:|---:|
-  | two copies of the default build (noise) | -0.3% | -0.3% | -0.1% |
-  | `-march=native` alone | -0.2% | -0.3% | -0.4% |
-  | **`make pgo`** | -3.6% | -2.2% | -4.2% |
-  | `make pgo MARCH=native` | -3.6% | -1.8% | -4.1% |
-  | `make pgo MARCH=native`, both with `LUA_JIT=0` | | -6.0% | -6.3% |
-  | link-time optimization, which the default build has (against `LTO=0`) | -2.7% | -3.2% | -5.2% |
-
-  On 40 everyday programs (text, data structures, application logic, small languages), not trained on: **`make pgo` -11.0%**. They spend two thirds of their time in Lua's C functions. (Since then `make` got most of that by itself, by `ljit_inline.h` and the makefile's INLINE_O. On 2026-12-25, against a plain `make`, with an uncertainty of about 1.5%: 34 everyday programs -5%, 32 benchmarks -3%, 17 numeric ones 0%; without the JIT, 17 everyday programs -5%.)
-
-  - So the profile gives all of it and `-march=native` nothing (i9-14900K); alone, it makes the interpreter up to 24% slower on some programs.
-  - Compiled code is the same: stencils are never instrumented and stay x86-64.
-  - Results are stock's. A profile would change which NaN `fmod` and `%` give for two NaNs, so there is one `fmod` without a profile (`lfmod.c`). With `JIT=0` as well, the sign of `nan + nan` may differ.
-  - No two of these binaries are equal: the counts depend on hash seeds and addresses.
+- **Link-time optimization** (default; against `LTO=0`): -2.7% cycles on 32 benchmarks, -3.2% on 34 numeric programs, -5.2% on 44 older benchmarks, many with strings and tables. `-march=native` gains 0.2% to 0.4% on them, which is noise (i9-14900K).
 - **Machines**: one header, `ljit_<machine>.h` (the interface is described at the top of `ljit_x86_64.h`), one file of the generator, `ljitgen_<machine>.lua`, and a few flags in the makefile. Both tiers run on each of the three. Everything else gets the plain interpreter.
   - arm64 and riscv64 (rv64gc, lp64d) were tested under qemu only (2026-12-26, both tiers). Speed, caches of several cores and other page sizes need real hardware: `testes-jit/hw.sh pack ARCH` here, then `./hw.sh run` there.
   - `make CC=clang` builds the JIT on Linux for amd64 and arm64 (tested: clang 23), about 5% slower than GCC's when that was measured, before the present region compiler. Another compiler in the same tree rebuilds everything. icx, and clang on riscv64, build the interpreter.
@@ -176,7 +161,7 @@ Not done: direct tests of the allocator at the borders of its size classes.
 | cheaper calls and returns | at most 1% |
 | native recursion, call inlining for one program each | removed: helped fib and spectralnorm only |
 | edits to Lua's string library | about 4% on two programs; too far from upstream |
-| a pattern matcher of our own for `find`, `match`, `gmatch`, `gsub` | cycles of everyday programs -12%, some halved; left out by the owner's decision (2026-12-23, and again on 2026-12-24 after a second version had been written and reviewed): Lua's own code is to be used. Without any change of `lstrlib.c` it takes 550 lines. `make pgo` gets part of the gain from Lua's own matcher |
+| a pattern matcher of our own for `find`, `match`, `gmatch`, `gsub` | cycles of everyday programs -12%, some halved; left out by the owner's decision (2026-12-23, and again on 2026-12-24 after a second version had been written and reviewed): Lua's own code is to be used. Without any change of `lstrlib.c` it takes 550 lines. |
 | operators in Lua without virtual tables | benchmarks +0.1%, general programs 0: the time is in the objects they create. They came in with those (2026-12-24) |
 | virtual tables: learning types from other guards of the same version, guesses from types nearby, and sibling fields | each helped one program (raytrace or solar_system_leapfrog, 1 to 4%): out |
 | virtual tables: reads in loops behind the constructor count as often as the loops may turn | tables that get real late stayed virtual: job_scheduler +5% instead of +1.4%, solar_system_leapfrog -35% instead of -42% |
