@@ -35,10 +35,21 @@ export GATE_CPUS=${GATE_CPUS:-16-31}
 LOG=$HERE/.build/check; rm -rf "$LOG"; mkdir -p "$LOG"
 REL=$HERE/.build/release
 STOCK=$SRC/bench/.build/lua-stock
-if [ "$CC" != gcc ]; then  # (the order in which C evaluates arguments shows)
+GCC=$($CC -dM -E -x c /dev/null | sed -n 's/^#define __GNUC__ //p')  # (4: clang)
+if [ "$CC" != gcc ] || [ "$GCC" -lt 16 ]; then  # (the order in which C evaluates arguments shows)
   STOCK=$HERE/.build/stock-${CC##*/}/lua
   [ -x "$STOCK" ] || { d=$(dirname "$STOCK"); mkdir -p "$d"
     git -C "$SRC" archive "$(sed -n 's/^STOCK_COMMIT=//p' "$SRC/bench/build-stock.sh")" | tar -x -C "$d"
+    # GCC 14 and 15 swap the operands of '+' and '*' in stock Lua, and of two NaNs the
+    # other one comes out: they get the order of the source, as in ljit_numop.h
+    case $GCC in 14|15) cat >> "$d/llimits.h" <<'EOF' ;; esac
+#undef luai_numadd
+#undef luai_nummul
+#define luai_numadd(L,a,b)	((void)L, numop_("addsd", a, b))
+#define luai_nummul(L,a,b)	((void)L, numop_("mulsd", a, b))
+#define numop_(ins,a,b)	__extension__ ({ double r_;  \
+	__asm__(ins " %2, %0" : "=x"(r_) : "0"((double)(a)), "xm"((double)(b))); r_; })
+EOF
     make -C "$d" -j "$NCPU" "CC=$CC" CWARNGCC= lua > "$LOG/stock-build.log" 2>&1; }
 fi
 T0=$(date +%s%N); STMO=${STEP_TIMEOUT:-$((FULL ? 3600 : 300))}
