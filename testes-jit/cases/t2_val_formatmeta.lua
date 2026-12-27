@@ -1,5 +1,5 @@
 -- string.format by the library itself (not by 'f_format', which has no %q) calls a '__tostring' of
--- strings, numbers, booleans and nil: what that changes is seen by the loop
+-- strings, numbers, booleans, nil and functions: what that changes is seen by the loop
 local n = 0
 local function f (k, a, b)
   local s, c = 0, nil
@@ -30,3 +30,13 @@ for _, v in ipairs {1, true} do
   debug.setmetatable(v, {__tostring = cnt}); all(type(v)); debug.setmetatable(v, nil)
 end
 debug.setmetatable(nil, {__tostring = cnt}); all("nil"); debug.setmetatable(nil, nil)
+
+-- a function among values of any type (t1.lib.pcall.fn)
+local function any (k, l)
+  local s = 0
+  for i = 1, k do local x = n; s = s + #string.format("%s|%i", l[i % #l + 1], i) * 100 + n - x end
+  return s
+end
+debug.setmetatable(print, {__tostring = cnt}); n = 0
+print(any(300, {"x", 1, 2.5, true}), any(300, {"x", print, 2.5, true}), any(300, {"x", print, 2.5, true}), n)
+debug.setmetatable(print, nil)
