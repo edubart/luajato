@@ -78,14 +78,27 @@ VPend *vpend (VC *V, int frame, int pc, int cold) {
   return p;
 }
 
-/* all ways to 'pc' */
+/* The last way that still leads to 'pc' of the current frame, or NULL */
+static VPend *vway (const VC *V, int pc) {
+  int i = V->npend;
+  if (!(V->ways >> (pc & 63) & 1)) return NULL;  /* (most have none) */
+  while (--i >= 0 && (V->pend[i].pc != pc || V->pend[i].frame != V->frame)) ;
+  return i >= 0 ? &V->pend[i] : NULL;
+}
+
+/* All ways to 'pc'.  Those with other open values, or another function to call ('vchoose'),
+   wait: 'vbuild' comes back for them when the instruction is done for this one */
 static int varrive (VC *V, int pc) {
   int i, pass, at = VAT(VF->scan, pc);
-  if (!(V->ways >> (pc & 63) & 1)) return 1;  /* (most have none) */
-  for (pass = 0; pass < 2; pass++)  /* (first the usual ones) */
+  VPend *last = vway(V, pc);
+  if (last == NULL) return 1;
+  if (at == pc && VF->seen[pc - VF->scan->head].alt) last->cold = -1;
+  for (pass = -1; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
       VPend *p = &V->pend[i];
       if (p->pc != pc || p->frame != V->frame || p->cold > pass) continue;
+      if (!V->dead && V->st.open != p->st.open && V->st.open != VOPENMEM &&
+          p->st.open != VOPENMEM && !luaJ_mutated("t2.val.openways")) continue;
       p->pc = -1;
       if (V->dead) {
         int b = p->st.block;
