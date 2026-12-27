@@ -358,10 +358,18 @@ static int vinforce (const VC *V, VR u, const VAt *P, int ty) {
   int put = VI(u)->op == VO_STAG || VI(u)->op == VO_PUTNUM;
   int kind = P->in == IN_UPVAL ? VK_UPTAG : ty && put ? VK_TAGS : VK_TAG(ty);
   VR m = V->st.v[VK_WORLD];
+  int l = VLOOP;
   if (!VNOW(u)) return 0;
   if (ty && put) return V->st.v[kind] == u;
-  if (ty) return V->st.v[kind] == Q->tags[kind - VK_TAGINT] ||
-                 V->st.v[kind] == Q->before[kind - VK_TAGINT];
+  if (ty) {
+    VR now = V->st.v[kind];
+    for (;; l = V->loops[l].outer) {
+      if (now == Q->tags[kind - VK_TAGINT] || now == Q->before[kind - VK_TAGINT]) return 1;
+      if (l == 0 || V->loops[l].mem || (V->loops[l].kill >> kind & 1)) return 0;
+      now = V->loops[l].in.v[kind];  /* (nothing in 'l' changes it: a loop in there may count as
+                                        one that does, as it did where it was built before) */
+    }
+  }
   while (m != Q->world && VI(m)->op == VO_STORE) m = VI(m)->mem;  /* (of a metatable) */
   return m == Q->world;
 }

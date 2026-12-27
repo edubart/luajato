@@ -135,7 +135,7 @@ static void vremember (VC *V, VLoop *L) {
   L->in = V->st; L->pre = V->st.block; L->outer = VLOOP; L->was = V->mark = V->size;
   L->heads = V->heads;
   V->marks++;
-  VCHECKSUM(L->sum = V->nir < 500 || V->marks % 16 == 0 ? vlintsum(V) : 0);  /* (it takes long) */
+  VCHECKSUM(L->sum = V->marks % 16 == 0 ? vlintsum(V) : 0);  /* (it takes long) */
 }
 
 /* the step of the counted loop from 'head' on, in slot 'a': as the constant of the
