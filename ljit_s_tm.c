@@ -458,7 +458,8 @@ JIT_STENCIL(vset_##x##_##t) {  \
   lua_Integer m = -(n);  \
   __asm__ ("" : "+r" (m));
 #define VNUMV(m)	((Value *)(void *)(arr + 8 * (m) + JIT_DISP(SC)))
-/* Fd = that item, a number that is the same as a float, and I5 = its tag */
+/* Fd = that item, a number that is the same as a float (and not above VMAXITEM, 2^50), and
+   I5 = its tag */
 #define VNUM(x,t,d)  \
 JIT_STENCIL(vnum_5_##d##_##x##_##t) {  \
   VNUMAT(t, I(x))  \
@@ -467,7 +468,7 @@ JIT_STENCIL(vnum_5_##d##_##x##_##t) {  \
     lua_Integer m1 = m, i;  \
     __asm__ ("" : "+r" (m1));  \
     i = VNUMV(m1)->i;  \
-    T2_X0IF(l_castS2U((i >> 53) + 1) > 1, "t2.val.numfit")  \
+    T2_X0IF(l_castS2U((i >> 50) + 1) > 1, "t2.val.numfit")  \
     F(d) = cast_num(i);  \
   }  \
   else F(d) = VNUMV(m)->n;  \
@@ -790,7 +791,7 @@ JIT_STENCIL(vnil_##n) {  \
    the result of two of them (no NaN: x % 0); 0.0 for -0.0 */
 #define VFIX(d,t)  \
 JIT_STENCIL(vfitf_##d##_##t) {  \
-  T2_X0IF(I(t) == LUA_VNUMINT && l_mathop(fabs)(F(d)) >= 0x1p53, "t2.val.fitadd")  \
+  T2_X0IF(I(t) == LUA_VNUMINT && l_mathop(fabs)(F(d)) >= 0x1p50, "t2.val.fitadd")  \
   JIT_NEXT(); }  \
 JIT_STENCIL(vfix_##d##_##t) {  \
   if (I(t) == LUA_VNUMINT) {  \

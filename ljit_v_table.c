@@ -224,10 +224,21 @@ static void vexof (VC *V, VR r, const TValue *o) {
   if (iscollectable(o) || ttislcf(o)) vexis(V, r, val_(o).p);
 }
 
-/* the number of either type at 'P', which may just have been written */
-static VR vnumberat (VC *V, const VPlace *P) {
+/* the number of either type at 'P', from memory */
+static VR vloadnum (VC *V, const VPlace *P) {
   int mem = vplacemem(P, TY_MIX), k = VNUMAT(P);
-  VR m = P->kind == VP_ITEM ? 0 : V->st.v[mem], r, tag;
+  VR r = vemit(V, VO_ITEMN, TY_FLT, P->base, P->index, 0, k, mem, P->guard);
+  VR tag = vemit(V, VO_ITEMT, TY_INT, P->base, P->index, 0,
+                 P->kind == VP_ITEM ? P->tagoff : k, mem, P->guard);
+  VI(r)->d = P->guard;  /* ('vcarrynum') */
+  if (VI(tag)->d && VI(tag)->d != r) VI(r)->exact = 1;
+  else VI(tag)->d = r;  /* (who needs the tag needs the integer) */
+  return PURE(VO_NUM, TY_MIX, r, tag, 0);
+}
+
+/* the same, which may just have been written */
+static VR vnumberat (VC *V, const VPlace *P) {
+  VR m = P->kind == VP_ITEM ? 0 : V->st.v[vplacemem(P, TY_MIX)];
   for (; VI(m)->op == VO_STORE || VI(m)->op == VO_PUTNUM; m = VI(m)->mem) {
     const VIns *i = VI(m);
     int put = (i->op == VO_PUTNUM);
@@ -236,12 +247,7 @@ static VR vnumberat (VC *V, const VPlace *P) {
     if ((i->a != P->base && !luaJ_mutated("t2.val.numalias")) || (!put && !ISNUM(i->c))) break;
     return put ? PURE(VO_NUM, TY_MIX, i->d, i->c, 0) : i->c;
   }
-  r = vemit(V, VO_ITEMN, TY_FLT, P->base, P->index, 0, k, mem, P->guard);
-  tag = vemit(V, VO_ITEMT, TY_INT, P->base, P->index, 0,
-              P->kind == VP_ITEM ? P->tagoff : k, mem, P->guard);
-  if (VI(tag)->d && VI(tag)->d != r) VI(r)->exact = 1;
-  else VI(tag)->d = r;  /* (who needs the tag needs the integer) */
-  return PURE(VO_NUM, TY_MIX, r, tag, 0);
+  return vloadnum(V, P);
 }
 
 /* the value of type 'ty' at 'P', whose tag was checked: 'P->guard' */

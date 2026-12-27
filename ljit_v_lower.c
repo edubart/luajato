@@ -817,12 +817,8 @@ static int vnextloop (VC *V, int pc, int *isnew) {
 /* the call or tail call at 'pc' */
 static int vcallat (VC *V, int pc) {
   int f = V->frame;
-  if (V->st.open != VOPENMEM && vcall(V, pc)) {
-    if (V->frame != f) return VF->nextra > 0;  /* (done: OP_VARARGPREP) */
-    return pc + (VF->seen[pc - VF->scan->head].alt == 0 ||  /* (or again for the function of
-                                                    the next way: 'vchoose', 'vselfturn') */
-                 luaJ_mutated("t2.val.selfway"));
-  }
+  if (V->st.open != VOPENMEM && vcall(V, pc))
+    return V->frame == f ? pc + 1 : VF->nextra > 0;  /* (done: OP_VARARGPREP) */
   if (V->frame > 0 || GET_OPCODE(VF->code[pc]) == OP_CALL) return vrefuse(V, NULL);
   vcut(V, 0); V->R->why = NULL;
   return vlast(V, pc) ? pc + 1 : -1;
@@ -1053,7 +1049,7 @@ int vbuild (VC *V) {
       if (!V->dead) return fail(R, "v:end");
       if (V->frame == 0) break;
       pc = VF->backpc; V->frame = VF->back;  /* (all its returns were seen) */
-      pc += (VF->seen[pc - VF->scan->head].alt == 0);  /* (else on with the next function) */
+      pc += (vway(V, pc) == NULL);  /* (else on with the next way to the call) */
       continue;
     }
     V->pc = at;
@@ -1077,6 +1073,10 @@ int vbuild (VC *V) {
     }
     if (s < 0 || R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }
     if ((pc = s) < 0) return 0;
+    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {
+      if (!V->dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
+      V->dead = 1; pc--;
+    }
   }
   vslotsfirst(V);
   return 1;
