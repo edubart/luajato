@@ -624,6 +624,50 @@ do
   end, 10000)
 end
 
+-- a hook that stops a loop at the end of a turn whose variables change places: the look for
+-- hooks comes before the moves to the next turn.  (Inner loops, after which nothing uses
+-- them, so that these moves come before the test for the end.  No mutant has this)
+local function moves (name, f, m, n)
+  local hits, bad, t0 = 0, 0, os.clock()
+  local want = 0
+  for k = 1, m do
+    local v = {[0] = k, 2, 3, 4}
+    for i = 0, n - 1 do
+      want = (want * 3 + v[i % 4] * 5 + v[(i + 1) % 4] * 7 + v[(i + 2) % 4] - v[(i + 3) % 4]) % 1000003
+    end
+  end
+  function onhook ()
+    debug.sethook()
+    if debug.getinfo(2, "f").func == f then hits = hits + 1 end
+  end
+  for i = 1, HOT do f(3, 5) end
+  tick(97, "", 1)
+  while hits < 200 and os.clock() - t0 < 5 do
+    if f(m, n) ~= want then bad = bad + 1 end
+  end
+  tick(0)
+  debug.sethook()
+  print(name, "hits", hits >= 200, "bad", bad)
+end
+moves("t2-moves-count", function (m, n)  -- (it looks once in 65,536 turns)
+  local s = 0
+  for k = 1, m do
+    local a, b, c, d = k, 2, 3, 4
+    for _ = 1, n do s = (s * 3 + a * 5 + b * 7 + c - d) % 1000003; a, b, c, d = b, c, d, a end
+  end
+  return s
+end, 2, 65536 + 40000)
+moves("t2-moves-poll", function (m, n)  -- (more values than registers: at each turn)
+  local s, x, y = 0, m * 0, n * 0
+  for k = 1, m do
+    local a, b, c, d = k, 2, 3, 4
+    for i = 1, n do
+      s = (s * 3 + a * 5 + b * 7 + c - d + i * x + (i + k) * y) % 1000003; a, b, c, d = b, c, d, a
+    end
+  end
+  return s
+end, 100, 400)
+
 -- Part 2: endless loops stopped by SIGALRM
 local function stopped (name, f)
   alarm(20)
