@@ -685,7 +685,7 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
   if (!opt && ty == TY_TAB && (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block))) {
     /* loaded before this check, maybe as nil: what is read from it stays behind it */
     VR q = append(V, VO_SOME, TY_TAB, r, 0, 0, 0, V->st.block);
-    V->example[q] = V->example[r]; r = q;
+    vexis(V, q, V->example[r]); r = q;
   }
   return opt ? append(V, VO_OPT, TY_OPT, r, is, 0, 0, V->st.block) : r;
 }
@@ -859,7 +859,7 @@ static void vallturns (VC *V, VR t, const TString *key, int b) {
   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || f == NULL ||
       !(f->failed & FAILED_EARLY) || luaJ_mutated("t2.val.again")) return;
   if (istab && f->inherits <= 0) f->inherits = vinherits(V, hvalue(o), key);
-  if (istab && !isnew) V->example[t] = hvalue(o);
+  if (istab && !isnew) vexis(V, t, hvalue(o));
   V->like = (Table *)V->example[t];
   V->again = f->inherits - vinherits(V, V->like, key);
 }
@@ -1052,7 +1052,7 @@ static VR vupval (VC *V, int n, VR v) {
   }
   else {
     r = vreadat(V, &P, ty);
-    if (ty == TY_INT && VI(r)->op == VO_LOAD) V->example[r] = (void *)(uintptr_t)o;
+    if (ty == TY_INT && VI(r)->op == VO_LOAD) vexis(V, r, o);
   }
   return r;
 }

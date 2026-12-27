@@ -106,7 +106,7 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   guard = vemit(V, VO_LEADS, 0, r, vconstptr(V, key), f, 0,
                 VK_FIELD(key), guard);  /* (such a store may change it) */
   r = PUREG(VO_FUN, TY_FN, f, 0, 0, guard);
-  V->example[r] = clLvalue(o);
+  vexis(V, r, clLvalue(o));
   return r;
 }
 
@@ -351,23 +351,21 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
   const VIns *i = VI(t);
   TValue k, o;
   int j, n = 0;
-  if (V->example[key] == NULL || V->example[t] == NULL ||
-      ((i->op == VO_NEW || VISCOPY(t)) && !luaJ_mutated("t2.val.newex"))) return;
-                      /* (made as seen; and 'vsetmeta' writes to that, which is no object) */
+  if (V->example[key] == NULL || V->example[t] == NULL || VISMADE(t)) return;
   setgcovalue(V->R->L, &k, (GCObject *)V->example[key]);
   if (vhasmethod(V, vtable(V, t), &k, p)) return;
-  V->example[t] = NULL;
+  vexis(V, t, NULL);
   for (j = 1; j <= 16 && i->op == VO_LOAD && VI(i->a)->op == VO_PTR; j++) {
     setnilvalue(&o);
     if (vseen(V, VI(i->a)->a, j, &o) == TY_TAB && vhasmethod(V, hvalue(&o), &k, p)) {
-      V->example[t] = hvalue(&o); return;
+      vexis(V, t, hvalue(&o)); return;
     }
   }
   for (j = V->nir - 1; j > 1 && n < 32; j--) {
     const Table *h = vtable(V, (VR)j);
     if (VI(j)->ty != TY_TAB || h == NULL || h->tt != LUA_VTABLE) continue;
     n++;
-    if (vhasmethod(V, h, &k, p)) { V->example[t] = V->example[j]; return; }
+    if (vhasmethod(V, h, &k, p)) { vexis(V, t, V->example[j]); return; }
   }
 }
 
@@ -581,7 +579,7 @@ static int vchoose (VC *V, int pc, VR fn) {
   k = *alt ? *alt - 1 : isnew ? -1 : 0;  /* (-1: that of 'fn' as it is) */
   *alt = 0;
   if (n == 0 && vfact(V, VF->code + pc) == NULL) return CALLEE_ANY;
-  if (k >= 0) V->example[fn] = c[k];
+  if (k >= 0) vexis(V, fn, c[k]);
   if (k == n - 1 || n == 0) {  /* the check is here, not before a loop: 'newcallee' */
     V->st.snap = vsnap(V, pc, &V->st);
     return luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;

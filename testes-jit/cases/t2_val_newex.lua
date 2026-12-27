@@ -1,5 +1,5 @@
 -- a new object whose class is one of two, and another new object of the class whose
--- method is called: that is the example for the class only (t2.val.newex)
+-- method is called: that is the example for the class only
 local V, W = {}, {}; V.__index = V; W.__index = W
 function V.get (a) return a.x end
 function W.get (a) return a.x * 2 + 1 end

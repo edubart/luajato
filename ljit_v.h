@@ -529,8 +529,8 @@ typedef struct VC {
   /* the table of values */
   VIns *ir; int nir, max;  /* max: the room for them */
   uint64_t *consts; int nconsts;  /* constants */
-  void **example;      /* [nir] of a pointer: the object that was seen there; of a
-                          number in an outer variable: the variable */
+  const void *const *example;  /* [nir] of a pointer: the object that was seen there; of a
+                          number in an outer variable: the variable.  Set by 'vexis' */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
                           VO_LEN: it may look for the length */
   VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */
@@ -645,13 +645,21 @@ static const char vmt = 0;
 
 /* a table made by 'vcopylist' */
 #define VISCOPY(r)	(VI(r)->op == VO_FAST && VI(r)->ty == TY_TAB)
+/* a table made here: its example is a model, that of all others is an object of the program */
+#define VISMADE(r)	(VI(r)->op == VO_NEW || VISCOPY(r))
+
+/* What is known of the type of a table made here: the compiler's own, and the only tables that
+   it may write to ('vmodel') */
+typedef struct VModel {
+  Table *live;  /* the one in its slot when this was compiled, or NULL: see 'vtable' */
+  const JitTpl *tpl;  /* VO_NEW: the template of its code */
+  Table t;  /* the example */
+} VModel;
 
 /*
 ** Slots, and their values in the current state
 */
 #define VNEXT(s)	((s) + 1 == V->top ? VFLD : (s) + 1)  /* the name after 's' that is used */
-/* behind a table made here ('vexample'), for 'vtable': that in its slot */
-#define EXLIVE(e)	(((Table **)(void *)(e))[-2])
 /* reading them, RDSLOT and RDANY as they are: maybe of any type (TY_WAYS).  RDOPT gives that one
    type, and RD also asks that it is no nil; both may make a check for it.  RDSLOT takes a slot,
    the others a register of the frame */

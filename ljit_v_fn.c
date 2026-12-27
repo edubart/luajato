@@ -122,7 +122,7 @@ VR vnewfn (VC *V, int pc) {
   if (V->R->why) return 1;
   f->pc = &F->code[pc]; f->p = q; f->n = n;
   r = append(V, VO_FNEW, TY_FN, 0, 0, 0, V->nfns++, V->st.block);
-  V->example[r] = cl;
+  vexis(V, r, cl);
   return r;
 }
 

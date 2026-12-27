@@ -559,7 +559,7 @@ static VR vnameat (VC *V, int nm, VR i) {  /* (upwards: b is not used) */
 static VR vmetaof (VC *V, int t) {
   Table **p = &G(V->R->L)->mt[t], *mt = *p;
   VR r = WORLD(VO_PTR, TY_TAB, vconstint(V, (lua_Integer)ADDR(p)), 0, 0);
-  V->example[r] = mt;
+  vexis(V, r, mt);
   WORLD(VO_IS, 0, r, vconstbits(V, TY_TAB, ADDR(mt)), 0);
   return r;
 }
@@ -855,23 +855,23 @@ static VR vcopylist (VC *V, VLibCall *c) {
   Instruction i = VF->code[c->pc + 1];
   VR t = c->arg[0], o, r, k;
   const JitTpl *d;
-  Table *e;
+  VModel *e;
   int s;
   if (c->want >= 0 || GET_OPCODE(i) != OP_SETLIST || GETARG_vC(i) != 0 || TESTARG_k(i) || VFACT ||
       (V->frame == 0 && V->tier1[c->pc + 1 - VF->scan->head]) ||
       (o = V->st.s[c->to - 1], !VISOBJ(o)) || OB(o)->n > 0 ||
       (d = OB(o)->tpl, d->t.asize > 0 || !isdummy(&d->t))) return (VR)fail(V->R, "v:list");
-  if ((e = (Table *)tmem(V->R, sizeof(*e))) == NULL) return 0;
-  *e = d->t;
+  if ((e = (VModel *)tmem(V->R, sizeof(*e))) == NULL) return 0;
+  e->t = d->t;
   if (V->example[t]) {
-    e->array = vtable(V, t)->array;
-    e->asize = vtable(V, t)->asize;
+    e->t.array = vtable(V, t)->array;
+    e->t.asize = vtable(V, t)->asize;
   }
   if (V->nargs < 2) V->nargs = 2;
   (void)vsnapnow(V);
   k = vconstptr(V, d);
   r = appendx(V, VO_FAST, TY_TAB, t, k, 0, c->k | 2 << 8, V->st.block, V->st.snap);
-  V->example[r] = e;
+  vismodel(V, r, e);
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == o) V->st.s[s] = r;
   return 0;

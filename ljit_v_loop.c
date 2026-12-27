@@ -38,7 +38,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
       else if (ty > TY_OPT) r = vphiopt(V, u, v, ty - TY_OPT, j);
       else {
         r = append(V, VO_PHI, ty, u, v, 0, 0, j);
-        V->example[r] = V->example[u];
+        vexis(V, r, V->example[u]);
       }
       if (V->R->why) return 0;
       u = r;

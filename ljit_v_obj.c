@@ -120,33 +120,28 @@ static uint32_t vobplace (const VOb *o, const JitTpl *d, int j, int *item) {
   return isabstkey(v) ? 0 : nodenc(t, v);
 }
 
-/* a table that looks like the copies of the template 'd' (for V->example), behind 'd' and
-   room for EXLIVE */
-#define EXTPL(e)	(((const JitTpl **)(void *)(e))[-1])
-
-static Table *vexample (VC *V, const JitTpl *d) {
+/* the model for copies of the template 'd' */
+static VModel *vmodelof (VC *V, const JitTpl *d) {
   const Table *s = &d->t;
   size_t nb = isdummy(s) ? 0 : d->nbytes;
   size_t na = s->asize * (sizeof(Value) + 1) + sizeof(unsigned);
-  const JitTpl **p = (const JitTpl **)tmem(V->R, 2 * sizeof(*p) + sizeof(Table) + nb + na);
-  char *b = (char *)(p + 2);
-  Table *t = (Table *)(void *)b;
-  if (p == NULL) return NULL;
-  EXTPL(t) = d;
-  *t = *s;
+  VModel *m = (VModel *)tmem(V->R, sizeof(VModel) + nb + na);
+  char *b = (char *)(m + 1);
+  if (m == NULL) return NULL;
+  m->tpl = d; m->t = *s;
   if (nb != 0) {
-    memcpy(b + sizeof(Table), (const char *)s->node - d->nhead, nb);
-    t->node = (Node *)(void *)(b + sizeof(Table) + d->nhead);
+    memcpy(b, (const char *)s->node - d->nhead, nb);
+    m->t.node = (Node *)(void *)(b + d->nhead);
   }
-  t->array = (Value *)(void *)(b + sizeof(Table) + nb) + s->asize;
-  memset(getArrTag(t, 0), LUA_VEMPTY, s->asize);
-  return t;
+  m->t.array = (Value *)(void *)(b + nb) + s->asize;
+  memset(getArrTag(&m->t, 0), LUA_VEMPTY, s->asize);
+  return m;
 }
 
 /* 'm' is the metatable of the table 't' that was made here; 'now': just now */
 static void vsetmeta (VC *V, VR t, VR m, int now) {
   int at = (int)offsetof(Table, metatable);
-  ((Table *)V->example[t])->metatable = (Table *)V->example[m];
+  vmodel(V, t)->t.metatable = (Table *)(uintptr_t)V->example[m];
   if (VI(t)->op == VO_NEW) VOLD(t)->c = m;
   if (now) append(V, VO_STORE, TY_TAB, t, 0, m, at, V->st.block);
   else {
@@ -171,15 +166,15 @@ static const JitTpl *vlatetpl (VC *V, const VOb *o, const unsigned char *on, int
   return d;
 }
 
-/* field 'j' of object 'o' gets its value 'x' in the new table 't' and in its example, both
+/* field 'j' of object 'o' gets its value 'x' in the new table 't' and in its model, both
    made by the template 'd'.  (No exit has to know of these stores) */
 static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x) {
-  Table *e = (Table *)V->example[t];
+  Table *e = &vmodel(V, t)->t;
   int item, at = (int)vobplace(o, d, j, &item);
   VPlace P;
   TValue y;
   y.tt_ = vtags[VI(x)->ty != TY_WAYS ? VI(x)->ty : V->itemty[x] == TY_NIL ? 0 : V->itemty[x]];
-  y.value_.gc = (GCObject *)V->example[x];
+  y.value_.gc = (GCObject *)(uintptr_t)V->example[x];
   if (item) {
     obj2arr(e, (unsigned)at - 1, &y);
     P = vitemat(ARRAYOF(t), 0, at, NULL);
@@ -200,7 +195,7 @@ VR vreal (VC *V, VR r) {
   int k = VI(r)->k, j, s, n = 0;
   unsigned char on[VMAXKEYS];
   VR t, x, m = vobmeta(V, r);
-  Table *e;
+  VModel *e;
   VOb *o = &V->objs[k];
   const JitTpl *d;
   for (j = 0; j < o->n; j++) {
@@ -213,10 +208,11 @@ VR vreal (VC *V, VR r) {
   }
   if (V->R->why) return 1;
   if ((d = vlatetpl(V, o, on, n)) == NULL) V->R->why = "v:late key";
-  if (d == NULL || (e = vexample(V, d)) == NULL) return 1;
+  if (d == NULL || (e = vmodelof(V, d)) == NULL) return 1;
   x = vsnapnow(V);
   t = appendx(V, VO_NEW, TY_TAB, 0, 0, 0, k, V->st.block, x);
-  V->example[t] = e;
+  if (V->R->why) return 1;
+  vismodel(V, t, e);
   VNEW(t)->moved = 1;  /* (it may get more keys) */
   VNEW(t)->mem = V->st.v[VK_TAGS]; VNEW(t)->d = V->st.v[VK_WORLD];  /* (of 'c') */
   if (m) vsetmeta(V, t, m, 1);
@@ -762,7 +758,7 @@ static int vnewcode (VC *V, VR r, int d) {
   TR *R = V->R;
   Item *t;
   if (!(t = item(R, stencilnamed("tm_newt_5_%d", vfloats(V, r))))) return 0;
-  t->pc1 = ADDR(EXTPL(V->example[r]));
+  t->pc1 = ADDR(vmodel(V, r)->tpl);
   t->x0 = vexitref(V, VI(r)->exit, EX_T1);  /* a collection is due */
   return movereg(R, TY_TAB, d, ISCR);
 }

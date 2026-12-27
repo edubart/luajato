@@ -266,7 +266,7 @@ static int vslotsaw (const VC *V, int sn, int s) {
 /* the type that is expected of slot 's' at the start of era 'e', and the object: as a
    failed check has taught ('*f'), as before it, or else as seen; 0: none.  TY_OPT: '*opt'
    or nil */
-static int vslottype (const VC *V, int e, int s, void **ex, TRFact **f, int *opt) {
+static int vslottype (const VC *V, int e, int s, const void **ex, TRFact **f, int *opt) {
   TR *R = V->R;
   TRFact *g;
   const TValue *o = frameval(R, s);  /* (an inlined function's:

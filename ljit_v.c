@@ -102,7 +102,7 @@ static int vworse (VC *V) {
 static int vtables (VC *V) {
   TR *R = V->R;
 #define NEW(field,T,n)	(V->field = (T *)tmemraw(R, (size_t)(n) * sizeof(T)))
-  NEW(ir, VIns, VMAXIR); NEW(example, void *, VMAXIR); NEW(itemty, unsigned char, VMAXIR);
+  NEW(ir, VIns, VMAXIR); NEW(example, const void *, VMAXIR); NEW(itemty, unsigned char, VMAXIR);
   NEW(hash, unsigned char, VMAXIR); NEW(sib, VR, VMAXIR); NEW(consts, uint64_t, VMAXIR);
   NEW(blocks, VBlock, VMAXBL); NEW(eras, VEra, VMAXER); NEW(pend, VPend, VMAXPEND);
   NEW(loops, VLoop, LUAJ_MAXLOOPS + LUAJ_MAXDEPTH + 1);

@@ -208,7 +208,7 @@ static int viscfn (const VC *V, VR r, const void *ex, lua_CFunction f) {
    the region's function? */
 static int visfn (VC *V, int a) {
   VR r = V->st.s[a];
-  void *ex = NULL;
+  const void *ex = NULL;
   TRFact *f;
   int ty, opt;
   if (r == VDEAD) return 0;
@@ -261,7 +261,7 @@ int vtier1 (VC *V, int pc) {
   kind = op == OP_CALL ? vdirect(V, pc, &q) : 0;
   if (kind == 2) V->st.s[VF->off + GETARG_A(i)] = VDEAD;  /* (it stores the function) */
   vputt1(V, pc, kind);
-  V->example[V->nir - 1] = (void *)(uintptr_t)q;
+  vexis(V, (VR)(V->nir - 1), q);
   V->st.open = 0;
   n = VISCMP(op) ? pc + 2 : two ? pc + 1 :
       luaJ_t1target(VF->scan->p, pc, op == OP_TFORPREP ? JIT_HOLE_TARGET : JIT_HOLE_CONT);
@@ -376,7 +376,7 @@ static int vtypename (VC *V, VR x, const TString *name) {
   if (k >= 0 && luaJ_name(V->R->L, LUA_TLIGHTUSERDATA) != name) {
     VR v = VI(VI(VI(x)->b)->a)->a;  /* (its tag & 15 is the index) */
     if (V->itemty[v] != tys[k] && !(k == LUA_TNUMBER && V->itemty[v] == TY_INT)) {
-      V->itemty[v] = tys[k]; V->example[v] = NULL;
+      V->itemty[v] = tys[k]; vexis(V, v, NULL);
     }
     return k;
   }
@@ -1088,7 +1088,7 @@ int vbuild (VC *V) {
   int pc = VF->scan->head, at, s, f, isnew = 0;
   V->nir = 2; V->nsnaps = 1; V->nblocks = 0;  /* (1: given after a failure) */
   memset(&V->eras[0], 0, sizeof(VEra)); V->eras[0].snap = V->eras[0].from = 1;
-  memset(V->ir, 0, 2 * sizeof(VIns)); V->example[0] = V->example[1] = NULL;
+  memset(V->ir, 0, 2 * sizeof(VIns)); vexis(V, 0, NULL); vexis(V, 1, NULL);
   for (s = V->top; s < VFLD; s++) V->st.s[s] = VDEAD;
   V->nobnames = VFLD;
   (void)newblock(V, 0);

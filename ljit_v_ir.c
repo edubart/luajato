@@ -42,9 +42,32 @@ static void vfall (VC *V, int b, int to) {
   V->blocks[to].pred[V->blocks[to].np++] = (VR)b;
 }
 
+/* the three that write there: 'append', and these two */
+#define EXAMPLE(r)	(((const void **)(uintptr_t)V->example)[r])
+
+/* the object 'o' is an example of the value 'r'.  A table that is made here keeps its model
+   (a load may give back what was stored, and that may be such a table) */
+static void vexis (VC *V, VR r, const void *o) {
+  if (!VISMADE(r) || luaJ_mutated("t2.val.exnew")) EXAMPLE(r) = o;
+}
+
+/* 'm' is the model of the table 'r', which was just made here */
+static void vismodel (VC *V, VR r, const VModel *m) { EXAMPLE(r) = &m->t; }
+
+/* the model of 'r', a table that was made here (VISMADE) */
+static VModel *vmodel (const VC *V, VR r) {
+#if defined(TR_CHECK)
+  if (!VISMADE(r)) {
+    fprintf(stderr, "value compiler check: value %d has no model, pc %d\n", r, V->pc + 1);
+    abort();
+  }
+#endif
+  return (VModel *)(void *)((char *)(uintptr_t)V->example[r] - offsetof(VModel, t));
+}
+
 static void vwant (VC *V, VR r, int ty) {
   if (VGUESSED(r) && VI(r)->guess == 0) {
-    VOLD(r)->ty = (unsigned char)ty; V->example[r] = NULL;
+    VOLD(r)->ty = (unsigned char)ty; vexis(V, r, NULL);
   }
 }
 
@@ -72,7 +95,7 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
   ch = vchain(V, (VR)V->nir); i->prev = *ch; *ch = (VR)V->nir;
   ch = &V->same[V->hash[V->nir] = VHASH(op, a, b, k)];
   V->sib[V->nir] = *ch; *ch = (VR)V->nir;
-  V->example[V->nir] = NULL; V->itemty[V->nir] = 0;
+  EXAMPLE(V->nir) = NULL; V->itemty[V->nir] = 0;
   if (op == VO_PHI) { i->next = V->blocks[block].phi; V->blocks[block].phi = (VR)V->nir; }
   else if (op != VO_K && op != VO_OBJ) {
     VBlock *B = &V->blocks[block];
@@ -116,7 +139,7 @@ VR vconstbits (VC *V, int ty, uint64_t b) {
 /* the string 'key' */
 static VR vkname (VC *V, const TString *key) {
   VR r = vconstbits(V, TY_STR, ADDR(key));
-  V->example[r] = (void *)(uintptr_t)key;
+  vexis(V, r, key);
   return r;
 }
 
@@ -157,7 +180,7 @@ static VR vconstval (VC *V, const TValue *o) {
   int ty = vtypeof(o);
   VR r = vconstbits(V, ty, ty == TY_NIL ? 0 : ty == TY_BOOL ? (uint64_t)ttistrue(o) :
                        l_castS2U(val_(o).i));
-  if (iscollectable(o)) V->example[r] = gcvalue(o);
+  if (iscollectable(o)) vexis(V, r, gcvalue(o));
   return r;
 }
 
@@ -190,7 +213,7 @@ static VR vphiopt (VC *V, VR u, VR v, int ty, int blk) {
   x = VI(x)->ty == TY_OPT ? VI(x)->a : x;
   u = voptof(V, u, ty, &a); v = voptof(V, v, ty, &b);
   u = append(V, VO_PHI, ty, u, v, 0, 0, blk);
-  V->example[u] = V->example[x];
+  vexis(V, u, V->example[x]);
   if (a != b) a = append(V, VO_PHI, TY_INT, a, b, 0, 0, blk);
   return append(V, VO_OPT, TY_OPT, u, a, 0, 0, blk);
 }
@@ -202,7 +225,7 @@ static VR vsettle (VC *V, VR r, int is) {
   if (!is) v = append(V, VO_NONE, TY_NIL, r, 0, 0, 0, V->st.block);
   else if (VI(v)->ty == TY_TAB) {  /* (its loads must not go before the test) */
     v = PUREG(VO_SOME, TY_TAB, v, 0, r, vhere(V, V->st.block));
-    V->example[v] = V->example[VI(r)->a];
+    vexis(V, v, V->example[VI(r)->a]);
   }
   for (s = 0; s < V->top; s++) {
     VR q = V->st.s[s];
@@ -263,15 +286,8 @@ static int vjoin (int a, int b) {
 /* the table that was seen as 't', or NULL: of one that is made here, and was changed, the
    one in its slot when this was compiled ('vseenlive'), or else what it was made from */
 static Table *vtable (const VC *V, VR t) {
-  Table *e = (Table *)V->example[t];
-  return e && VI(t)->op == VO_NEW && !ISFRESH(t) && EXLIVE(e) ? EXLIVE(e) : e;
-}
-
-/* the object 'o' is an example of the value 'r'.  A table that is made here keeps its own,
-   which is more than a table: EXLIVE, EXTPL.  (A load may give back what was stored, and
-   that is such a table) */
-static void vexis (VC *V, VR r, const void *o) {
-  if (VI(r)->op != VO_NEW || luaJ_mutated("t2.val.exnew")) V->example[r] = (void *)(uintptr_t)o;
+  if (VI(t)->op == VO_NEW && !ISFRESH(t) && vmodel(V, t)->live) return vmodel(V, t)->live;
+  return (Table *)(uintptr_t)V->example[t];
 }
 
 /* the object now in slot 's' is an example of its value 'r', if there is no better one:
@@ -282,9 +298,9 @@ static VR vseenlive (VC *V, VR r, int s) {
   int ty = VI(r)->ty;
   if (V->R->early || s >= V->R->p->maxstacksize || ISK(r) || !ISPTR(ty) || o == NULL ||
       vtypeof(o) != ty || !(iscollectable(o) || ttislcf(o))) return r;
-  if (VI(r)->op == VO_NEW) EXLIVE(V->example[r]) = hvalue(o);
+  if (VI(r)->op == VO_NEW) vmodel(V, r)->live = hvalue(o);
   else if (V->example[r] == NULL || (VI(r)->op == VO_PHI && VI(VI(r)->a)->op == VO_NEW))
-    V->example[r] = val_(o).p;
+    vexis(V, r, val_(o).p);
   return r;
 }
 
@@ -302,7 +318,7 @@ static VR vloopphi (VC *V, VLoop *L, int s) {
   else if (ty > TY_OPT) {
     x = voptof(V, in, ty - TY_OPT, &tag);
     x = append(V, VO_PHI, ty - TY_OPT, x, 0, 0, 0, L->first);
-    V->example[x] = V->example[in];
+    vexis(V, x, V->example[in]);
     tag = append(V, VO_PHI, TY_INT, tag, 0, 0, 0, L->first);
     r = append(V, VO_OPT, TY_OPT, x, tag, 0, 0, L->first);
   }
@@ -314,7 +330,7 @@ static VR vloopphi (VC *V, VLoop *L, int s) {
     r = vphinum(V, x, 0, tag, 0, L->first);
   }
   else r = append(V, VO_PHI, ty, in, 0, 0, 0, L->first);
-  V->example[r] = V->example[in];
+  vexis(V, r, V->example[in]);
   return r;
 }
 
@@ -331,7 +347,7 @@ static VR vslot (VC *V, int e, int s) {
   static const unsigned char ops[] = {VO_SLOT, VO_NUM, VO_OPT, VO_SLOTA};
   int b = V->eras[e].block, j, ty, opt;
   TRFact *f;
-  void *ex;
+  const void *ex;
   VR r, is;
   for (j = 0; j < 4; j++)
     for (r = V->chain[ops[j]]; r >= V->eras[e].from; r = VI(r)->prev)
@@ -345,18 +361,18 @@ static VR vslot (VC *V, int e, int s) {
     r = append(V, VO_SLOTA, TY_WAYS, 0, 0, 0, s, b);
     VNEW(r)->d = (VR)k;
     V->itemty[r] = (unsigned char)vtypeof(o);  /* (a guess) */
-    V->example[r] = (o && (iscollectable(o) || ttislcf(o))) ? val_(o).p : NULL;
+    vexis(V, r, o && (iscollectable(o) || ttislcf(o)) ? val_(o).p : NULL);
     return r;
   }
   if (ty == TY_OPT) {
     is = appendx(V, VO_SLOTIS, TY_INT, 0, 0, opt, s, b, V->eras[e].snap);
     r = append(V, VO_SLOTV, opt, 0, 0, 0, s, b);
-    V->example[r] = ex;
+    vexis(V, r, ex);
     return append(V, VO_OPT, TY_OPT, r, is, 0, 0, b);
   }
   r = appendx(V, ty == TY_MIX ? VO_SLOTN : VO_SLOT, ty == TY_MIX ? TY_FLT : ty, 0, 0, 0, s, b,
               V->eras[e].snap);
-  V->example[r] = ex;
+  vexis(V, r, ex);
   if (f != NULL) VNEW(r)->guess = VG_LEARNED;
   if (ty != TY_MIX) return r;
   is = append(V, VO_SLOTI, TY_INT, 0, 0, 0, s, b);
@@ -395,7 +411,7 @@ VR vnotany (VC *V, int s) {
   j = V->nir;
   r = vtmp(V, any, 0, ty, sn);
   if (V->R->why) return 1;
-  if (ty == V->itemty[any]) V->example[j] = V->example[any];
+  if (ty == V->itemty[any] && ISPTR(ty)) vexis(V, r, V->example[any]);
   for (j = 0; j < V->top; j++) if (V->st.s[j] == any) V->st.s[j] = r;
   return r;
 }
