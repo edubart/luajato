@@ -543,7 +543,7 @@ T2_IR(VFINDS)
 JIT_STENCIL(vfindk_5_##t) {  \
   const Table *h = PH(t);  \
   const Node *n;  \
-  for (n = MAINPOSK(h, JIT_S32(KI));  \
+  for (n = MAINPOSK(h, KI);  \
        jit_unlikely((uint64_t)(uintptr_t)keyval(n).gc != JIT_U64(PC0) || !keyisshrstr(n));  \
        n += gnext(n))  \
     if (gnext(n) == 0) { I(5) = JIT_U64(PC1); JIT_NEXT(); }  \

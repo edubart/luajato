@@ -220,6 +220,9 @@ char *jit_plus (const void *p, const void *s) {
 /* 1 << n: a shift by a register needs rcx and three steps */
 #define JIT_BIT(n)	({ size_t b_ = 0;  \
 	__asm__("btsq %1, %0" : "+r"(b_) : "r"((size_t)(n)) : "cc"); b_; })
+/* 'MAINPOS' of a hole: the mask's register takes it as an immediate */
+#define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
+	__asm__("andq %1, %0" : "+r"(k_) : "i"(_JIT_##h) : "cc"); gnode(t, k_); })
 #endif
 #define JIT_FREG	"x"	/* asm constraint: a float register */
 /* 'if (c-- != 0) goto l' for an integer register */

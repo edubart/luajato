@@ -607,7 +607,7 @@ JIT_STENCIL(LEN) {
       }  \
     }  \
     else  \
-      T_NEWKEY(h_, MAINPOSK(h_, JIT_S32(KB_HASH)),  \
+      T_NEWKEY(h_, MAINPOSK(h_, KB_HASH),  \
                tsvalue(JIT_KB), ctb(LUA_VSHRSTR), rc)  \
   }
 

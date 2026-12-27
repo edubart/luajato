@@ -168,8 +168,10 @@ typedef JIT_PN uintptr_t (*JitFn) (JIT_PARAMS);
 /* 'gnode(t, lmod(h, sizenode(t)))' without an extension of the index */
 #define MAINPOS(t,h)	(gnode(t, (size_t)(h) & (JIT_BIT((t)->lsizenode) - 1)))
 /* the same if 'h' is a hole: from a register one instruction masks it */
+#if !defined(MAINPOSK)
 #define MAINPOSK(t,h)  \
-  __extension__ ({ size_t k_ = (size_t)(h); __asm__ ("" : "+r" (k_)); MAINPOS(t, k_); })
+  __extension__ ({ size_t k_ = (size_t)JIT_S32(h); __asm__ ("" : "+r" (k_)); MAINPOS(t, k_); })
+#endif
 
 /* continue at the next instruction (CONT) / at code hole 'h' */
 #define JIT_NEXT()	JIT_MUSTTAIL return _JIT_CONT(JIT_ARGS)

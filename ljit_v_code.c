@@ -432,6 +432,7 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
   static const char *const names[] = {"add", "sub", "mul", "div", "", "idiv"};
   const char *op = names[i->op - VO_ADD];
   TR *R = V->R;
+  int b = V->loc[i->b];
   if (ISK(i->b)) {
     lua_Number n = knum(V, i->b);
     if (i->op == VO_MUL && n == 2)
@@ -441,7 +442,11 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
   }
   if (!VHASREG(i->b))
     return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), -1 - V->loc[i->b]) >= 0;
-  return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, d, a, V->loc[i->b])) >= 0;
+  if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir] ||
+                           luaJ_mutated("t2.val.fover")))  /* (two moves less) */
+    return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
+           movereg(R, TY_FLT, d, a);
+  return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, d, a, b)) >= 0;
 }
 
 static int vfltop (VC *V, const VIns *i, int d) {
