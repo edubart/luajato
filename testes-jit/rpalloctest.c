@@ -1,7 +1,7 @@
 /*
 ** rpalloctest.c -- standalone stress test of the allocator of the 'lua'
 ** executable (lrpalloc.c).  Plain C, includes lrpalloc.c (linked with
-** liblua.a only for its 'lrp_newstate', not used here).
+** liblua.a for its 'lrp_newstate').
 **
 **   cc -std=gnu99 -O2 -I. -o rpalloctest testes-jit/rpalloctest.c \
 **      liblua.a -lm -ldl
@@ -474,6 +474,18 @@ int main (int argc, char **argv) {
     waves((size_t)20 << 10, (size_t)96 << 20, 0, i);
     waves((size_t)120 << 10, (size_t)96 << 20, 0, i);
     waves((size_t)5 << 20, (size_t)35 << 20, 1, i);
+  }
+
+  /* a state that a C module makes with the program's allocator has another one */
+  {
+    void *ud;
+    lua_State *L = lrp_newstate(), *L1;
+    lua_Alloc f = lua_getallocf(L, &ud);
+    if (f != lrp_alloc) FAIL("%s", "lrp_newstate has another allocator");
+    L1 = lua_newstate(f, ud, 0);
+    if (L1 == NULL || lua_getallocf(L1, NULL) == lrp_alloc)
+      FAIL("%s", "a second state has the allocator for one thread");
+    lua_close(L1); lua_close(L);
   }
 
   printf("rpalloctest seed %llu: %ld sweep runs, %ld ops, %ld NULLs from"

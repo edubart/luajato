@@ -9,9 +9,10 @@
 ** functions that 'luaL_newstate' installs (static in lauxlib.c, so
 ** copied below).
 ** The allocator is single-threaded: only the state of lua.c, used by the
-** main thread, allocates from it.  It is never closed: the memory goes
-** back to the system when the process exits, and the allocator must
-** outlive 'lua_close': a C module can take 'lrp_alloc' with
+** main thread, allocates from it; 'lua_newstate' gives the C library's to
+** a state that a C module makes with 'lrp_alloc'.  It is never closed: the
+** memory goes back to the system when the process exits, and the allocator
+** must outlive 'lua_close': a C module can take 'lrp_alloc' with
 ** 'lua_getallocf' and free through it from an exit handler.
 **
 ** Written for Lua, after rpmalloc by Mattias Jansson and its
@@ -872,8 +873,10 @@ static void warnfon (void *ud, const char *message, int tocont) {
 
 
 lua_State *lrp_newstate (void) {
-  lua_State *L = lua_newstate(lrp_alloc, NULL, luaL_makeseed(NULL));
+  int own;  /* (its address says that the state may use 'lrp_alloc': ljit.h) */
+  lua_State *L = lua_newstate(lrp_alloc, &own, luaL_makeseed(NULL));
   if (L != NULL) {
+    lua_setallocf(L, lrp_alloc, NULL);
     lua_atpanic(L, &lrp_panic);
     lua_setwarnf(L, warnfon, L);
   }
