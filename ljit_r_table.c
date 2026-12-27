@@ -72,8 +72,8 @@ static void clearnodes (Table *t, unsigned head) {
     gnext(gnode(t, i)) = 0;
     setnilkey(gnode(t, i));
     setempty(gval(gnode(t, i)));
+    gnode(t, i)->u.lid = 0;  /* (any may move to the first one) */
   }
-  gnode(t, 0)->u.lid = 0;
   if (head > 0) LASTFREE(t->node) = gnode(t, n);
 }
 
@@ -93,8 +93,8 @@ static int hashfull (const Table *t) {
 }
 
 /* a node for the short string 'k', which is not there, among 'mask' + 1 nodes of
-   which those from 'top' on are taken; the layout is another one then.  As
-   'insertkey' (ltable.c) */
+   which those from 'top' on are taken: as 'insertkey' (ltable.c).  None has a number
+   of a layout ('clearnodes') */
 static inline Node *newnode (Node *node, unsigned mask, TString *k, Node **top) {
   Node *mp = node + (k->hash & mask);
   if (!keyisnil(mp)) {
@@ -115,7 +115,6 @@ static inline Node *newnode (Node *node, unsigned mask, TString *k, Node **top) 
   }
   mp->u.key_tt = ctb(LUA_VSHRSTR);
   keyval(mp).gc = obj2gco(k);
-  node->u.lid = 0;  /* (it came along if the first node was the free one) */
   return mp;
 }
 
@@ -213,37 +212,33 @@ int luaJ_growitem (lua_State *L, Table *t, lua_Unsigned u) {
 }
 
 /*
-** t[key] = v, 'key' a short string that is not in 't', if there is no '__newindex'
-** and all keys are short strings with a value.  In up to four nodes with a free one
-** as 'insertkey' (ltable.c); into full ones as 'rehash', which takes twice as many
-** and puts all in one after the other, but without counting them.  Returns 0, having
-** done nothing, in any other case.
+** t[key] = v, 'key' a short string, if there is no '__newindex' and all nodes
+** have other short strings with a value: as 'rehash' (ltable.c), which takes
+** twice as many and puts all in one after the other, but without counting them.
+** Returns 0, having done nothing, in any other case.
 */
 #define NODEHEAD(l)	((l) >= 3 ? sizeof(Node *) : 0)  /* 'Limbox' */
 #define NODEBYTES(l)	(sizeof(Node) * twoto(l) + NODEHEAD(l))
 static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v) {
-  Node *n, *top = NULL, *old = t->node;
+  Node *n, *top, *old = t->node;
   int l = isdummy(t) ? 0 : t->lsizenode + 1;
   unsigned i, size = twoto(l) / 2;
   char *b;
   if (l > 24 || !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
   for (i = 0; i < size; i++)
-    if (keyisnil(old + i) && size <= 4) top = old + size;
-    else if (isempty(gval(old + i)) || !keyisshrstr(old + i) ||
-             keystrval(old + i) == tsvalue(key)) return 0;
-  if (top == NULL) {
-    if ((b = (char *)partalloc(L, NODEBYTES(l))) == NULL) return 0;
-    t->node = (Node *)(b + NODEHEAD(l));
-    t->lsizenode = cast_byte(l);
-    setnodummy(t);
-    clearnodes(t, 0);
-    top = t->node + twoto(l);
-    for (i = 0; i < size; i++) {
-      n = newnode(t->node, twoto(l) - 1, keystrval(old + i), &top);
-      setobj(L, gval(n), gval(old + i));
-    }
-    if (size > 0) luaM_freemem(L, (char *)old - NODEHEAD(l - 1), NODEBYTES(l - 1));
+    if (isempty(gval(old + i)) || !keyisshrstr(old + i) ||
+        keystrval(old + i) == tsvalue(key)) return 0;
+  if ((b = (char *)partalloc(L, NODEBYTES(l))) == NULL) return 0;
+  t->node = (Node *)(b + NODEHEAD(l));
+  t->lsizenode = cast_byte(l);
+  setnodummy(t);
+  clearnodes(t, 0);
+  top = t->node + twoto(l);
+  for (i = 0; i < size; i++) {
+    n = newnode(t->node, twoto(l) - 1, keystrval(old + i), &top);
+    setobj(L, gval(n), gval(old + i));
   }
+  if (size > 0) luaM_freemem(L, (char *)old - NODEHEAD(l - 1), NODEBYTES(l - 1));
   n = newnode(t->node, sizenode(t) - 1u, tsvalue(key), &top);
   if (t->lsizenode >= 3) LASTFREE(t->node) = top;
   setobj(L, gval(n), v);
@@ -258,7 +253,7 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
 ** Layouts.  All tables with the same strings as keys at the same nodes can have
 ** the same number, in their first node: one comparison then tells where the
 ** fields of a table are.  Who changes which string is the key of a node takes the number
-** away: 'allochash', 'insertkey', 'T_NEWKEY', and here 'clearnodes', 'newnode', 'revive' and
+** away: 'allochash', 'insertkey', 'T_NEWKEY', and here 'clearnodes', 'revive' and
 ** 'dropkey'.  Nothing else has to: it says nothing of values and metatables, and a copy of
 ** all nodes has it, too.  The check build compares ('luaJ_lidtrue').
 ** (Nodes with other keys, or with dead ones, count as free: nothing is said of
@@ -530,7 +525,7 @@ static int hasdead (const Table *t, const TValue *key) {
 */
 __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
     const TValue *key, const TValue *v, int hres) {
-  int name = ttisshrstring(key), small = (t->lsizenode <= 2), room = 0;
+  int name = ttisshrstring(key), room = 0;
   if (ttisnil(key) || ttisfloat(key) ||
       isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
       !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
@@ -546,11 +541,8 @@ __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
   }
   if (name) hintnodes(L, t);
   room = room || hasfree(t);
-  if (name && (small || !room)) {
-    if (G(L)->GCdebt <= (l_mem)NODEBYTES(t->lsizenode + 1)) return 0;
-    if (newfield(L, t, key, v)) return 1;
-  }
-  if (!room) return 0;
+  if (!room)
+    return name && G(L)->GCdebt > (l_mem)NODEBYTES(t->lsizenode + 1) && newfield(L, t, key, v);
   if (hres == HOK) hres = luaH_pset(t, key, cast(TValue *, v));
   if (hres != HOK) {
     luaH_finishset(L, t, key, cast(TValue *, v), hres);
@@ -737,7 +729,7 @@ static CallInfo *setslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
         luaJ_t1select(cl->p)[pcRel(ci->u.l.savedpc, cl->p)].tpl != NULL)
       revive(L, t, key);
     /* the templates mostly come here with a key that is not there: in a small table it
-       need not be looked for again */
+       need not be looked for first */
     if (t->lsizenode <= 2 && ttisshrstring(key) && !ttisnil(v) &&
         newfield(L, t, key, v)) { *prot = 1; return NULL; }
     hres = luaH_pset(t, key, v);

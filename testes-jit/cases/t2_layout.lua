@@ -1,5 +1,5 @@
 -- Layout numbers of tables: a region that has compared the number knows all
--- keys of a table (mutants t2.lid, t2.bkq.tag, t1.newkey.lid, t1.newfield.lid).
+-- keys of a table (mutants t2.lid, t2.bkq.tag, t1.newkey.lid).
 collectgarbage("stop")
 
 local function sum (ps, s)
