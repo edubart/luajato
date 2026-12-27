@@ -100,6 +100,7 @@ VR vnewfn (VC *V, int pc) {
     return (VR)!fail(V->R, "v:closure");
   if ((cl = (LClosure *)tmem(V->R, (size_t)sizeLclosure(n))) == NULL ||
       (none = (UpVal *)tmem(V->R, sizeof(UpVal))) == NULL) return 1;
+  vprovefn(V, of, F->cl->p);
   none->v.p = &none->u.value; setnilvalue(none->v.p);
   cl->tt = LUA_VLCL; cl->p = q; cl->nupvalues = cast_byte(n);
   for (j = 0; j < n; j++) {

@@ -909,9 +909,10 @@ static VR vnodekey (VC *V, VR q, int ty, const TValue *o, VR guard) {
 static VR vnodevalue (VC *V, VR q, int ty, const TValue *o, VR guard) {
   VR v;
   if (ty == TY_WAYS) return vcopied(V, q, 0, o);
-  vemit(V, VO_TAG, ty, q, 0, 0, (int)offsetof(TValue, tt_), VK_TAG(ty), guard);
+  guard = vemit(V, VO_TAG, ty, q, 0, 0, (int)offsetof(TValue, tt_), VK_TAG(ty), guard);
   v = append(V, VO_LOAD, ty, q, 0, 0, ty == TY_BOOL ? (int)offsetof(TValue, tt_) : 0,
              V->st.block);  /* (stores to fields do not know it) */
+  vprove(V, v, guard);
   vexof(V, v, o);
   return v;
 }

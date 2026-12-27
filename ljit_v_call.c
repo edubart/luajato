@@ -491,6 +491,7 @@ static int venter (VC *V, const VCall *C) {
     if (vdom(V, VI(N->guard)->block, VI(is)->block))
       N->guard = is;
   }
+  vprovefn(V, C->fn, cl->p);
   for (k = 0; moved && k < n; k++) args[k] = RDANY(C->a + !C->cm + k);
   if (isvararg(cl->p)) va = 1 + (n > cl->p->numparams ? n : cl->p->numparams);
   vframeroom(V);

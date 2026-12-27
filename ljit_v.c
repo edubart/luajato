@@ -110,6 +110,9 @@ static int vtables (VC *V) {
   NEW(blocks, VBlock, VMAXBL); NEW(eras, VEra, VMAXER); NEW(pend, VPend, VMAXPEND);
   NEW(loops, VLoop, LUAJ_MAXLOOPS + LUAJ_MAXDEPTH + 1);
   NEW(snaps, VSnap, VMAXSN); NEW(snapslots, VSlot, VMAXSE); NEW(objs, VOb, LUAJ_MAXOBJECTS);
+#if defined(LUAJ_T2CHECK)
+  NEW(proof, struct VProof, VMAXIR);
+#endif
 #undef NEW
   return R->why == NULL;
 }

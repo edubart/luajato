@@ -73,7 +73,13 @@ values. Of 35 faults planted in the compiler it named 9, most of the others only
 wrong exits, control and arithmetic are not its business. It also looks whether each value is made
 before its use on every way, and follows the registers and slots through the code: what is read must
 still be there (`vlintregs`; it goes by the operands that `ljit_v_ops.h` names, so a wrong entry there
-does not show). The comparisons with memory need 8 more slots and keep values alive for longer, so
+does not show). For each load and store in memory it looks what says that it is safe: the item or node
+is there, and has the type that is read; the column 'its memory' in `ljit_v_ops.h` says what an operation
+needs and what a check says (`vprove`). That has to come before it because the guards that it and its
+operands name lead there, not by chance. An operation that names memory in a way that `vplacein` does
+not know stops the compiler. A field taken for absent without a check, and wrong values, are not its
+business; of 32 faults planted in guards it named 27, the others made nothing unsafe. The comparisons
+with memory need 8 more slots and keep values alive for longer, so
 programs that print the size of the stack differ, and other values share registers than in the release
 build. `LUA_JIT_VCHECK=0` leaves only the comparisons out (step strip-cases).
 

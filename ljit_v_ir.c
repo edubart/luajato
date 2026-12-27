@@ -124,7 +124,9 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
     else B->last = (VR)V->nir;
     *at = (VR)V->nir;
   }
-  return (VR)V->nir++;
+  V->nir++;
+  vmade(V, (VR)(V->nir - 1));
+  return (VR)(V->nir - 1);
 }
 
 /* to write into 'r', the last one that was made.  (1: there was no room) */
@@ -582,6 +584,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   r = appendx(V, op, ty, a, b, c, k, blk, snap);
   VNEW(r)->mem = m;
   if (op == VO_LOAD || op == VO_ITEMN) VNEW(r)->d = guard;  /* ('vcarry') */
+  vprove(V, r, guard);
   if (early) {
     VR *at = B->before ? &VOLD(B->before)->next : &B->first;
     VOLD(last)->next = 0; B->last = last;

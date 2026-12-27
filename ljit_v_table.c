@@ -107,9 +107,12 @@ static VPlace vfieldat (VR a, int off, int kind, const TValue *seen) {
 
 static VR vputop (VC *V, int op, int ty, const VPlace *P, VR c, VR d, int k, int mem) {
   VR r;
-  if (mem >= 0) { vwrite(V, op, ty, P->base, P->index, c, d, k, mem); return V->st.v[mem]; }
-  r = append(V, op, ty, P->base, P->index, c, k, V->st.block);
-  VNEW(r)->d = d;
+  if (mem >= 0) { vwrite(V, op, ty, P->base, P->index, c, d, k, mem); r = V->st.v[mem]; }
+  else {
+    r = append(V, op, ty, P->base, P->index, c, k, V->st.block);
+    VNEW(r)->d = d;
+  }
+  vprove(V, r, P->guard);
   return r;
 }
 
@@ -395,6 +398,7 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
   if (v == 0) {  /* (any field may be this one: it stays here) */
     if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
     r = append(V, VO_LOAD, ty, P.base, 0, 0, ty == TY_BOOL ? P.tagoff : 0, V->st.block);
+    vprove(V, r, P.guard);
     vexof(V, r, &o);
     return r;
   }
@@ -676,6 +680,7 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
   if (!opt && ty == TY_TAB && (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block))) {
     /* loaded before this check, maybe as nil: what is read from it stays behind it */
     VR q = append(V, VO_SOME, TY_TAB, r, 0, 0, 0, V->st.block);
+    vprove(V, q, P.guard);
     if (VI(r)->ty == ty) vexis(V, q, V->example[r]);
     r = q;
   }

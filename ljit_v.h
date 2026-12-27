@@ -352,8 +352,14 @@ enum { U_AB = 3, U_AC = 5, U_ABC = 7, U_ACD = 13, U_ABCD = 15 };
 enum { H_K = 1, H_SLOT = 2, H_TAG = 4, H_KTAG = 8, H_MEMA = 16, H_MEMB = 32, H_WHY = 64,
   H_T1 = 128, H_A5 = 256, H_B5 = 512, H_C5 = 1024, H_IN5 = 2048,
   H_OUT = 4096 };
-static const struct { const char *st; unsigned char what, uses; short holes; } vopinfo[] = {
-#define OPINFO(what,uses,st,holes,...)	{st, what, uses, holes},
+enum { N_OBJECT = 1, N_PLACE = 2, N_TYPE = 4, N_UPVALS = 8, N_VALUE = 16,  /* needs */
+  P_PLACE = 32, P_TYPE = 64,  /* says */
+  M_OBJ = N_OBJECT, M_PTR = N_OBJECT | N_UPVALS, M_AT = N_PLACE, M_READ = N_PLACE | N_TYPE,
+  M_SOME = N_VALUE, M_THERE = N_OBJECT | P_PLACE, M_ITEMS = M_THERE | P_TYPE,
+  M_TAG = N_PLACE | P_PLACE | P_TYPE, M_TYPE = P_TYPE };
+static const struct { const char *st; unsigned char what, uses; short holes; unsigned char memory; }
+  vopinfo[] = {
+#define OPINFO(what,uses,memory,st,holes,...)	{st, what, uses, holes, memory},
 #define OP(name,...)	OPINFO(__VA_ARGS__, NULL, 0, 0)
 #include "ljit_v_ops.h"
 #undef OP
@@ -616,6 +622,10 @@ typedef struct VC {
   VR *hint;            /* [nir] a value that would like the same register */
   short *loc;          /* [nir] its register, or the slot in memory -1 - loc, or none */
   int usesflt;         /* a float is in a register */
+#if defined(LUAJ_T2CHECK)
+  struct VProof *proof;  /* [nir] see 'vprove' */
+  VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
+#endif
   int nspill, fewregs;  /* fewregs: register 7 (2: and 6) is for values in memory */
 } VC;
 
@@ -977,11 +987,26 @@ V_FUNC int vlint (VC *V);
 V_FUNC int vlintregs (VC *V);
 V_FUNC void vlintscratch (const VC *V, VR v, int scr);
 #define VERIFY(r,how)	vverify(V, op, ty, a, b, c, k, mem, r, how)
+typedef struct VProof {  /* of a value, see 'vprove' */
+  VR by, obj;          /* what says that it is safe, and that 'a' is an object; or 0 */
+  VR guard, a;         /* the guard and 'a' that it was made with */
+  VR world, tags[VK_UPTAG - VK_TAGINT + 1];  /* the versions of memory then */
+  VR fn;               /* what says which function this value is */
+  unsigned nodes;      /* of a VO_LID: those of such a table */
+  int early;           /* its type is not known yet */
+} VProof;
+
+V_FUNC void vmade (VC *V, VR r);
+V_FUNC void vprovefn (VC *V, VR f, const Proto *p);
+V_FUNC void vprove (VC *V, VR r, VR guard);
 #define VERIFYROOM	(vckoff() ? 0 : 8)	/* slots above the frames for it */
 #else
 #define vlint(V)	1
 #define vlintregs(V)	1
 #define vlintscratch(V,v,scr)	((void)0)
+#define vmade(V,r)	((void)0)
+#define vprovefn(V,f,p)	((void)0)
+#define vprove(V,r,guard)	((void)0)
 #define VERIFY(r,how)	((void)(how), r)
 #define VERIFYROOM	0
 #endif

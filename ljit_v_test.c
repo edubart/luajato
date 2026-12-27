@@ -180,6 +180,304 @@ int vverifycode (VC *V, VR r) {
   return 1;
 }
 
+/*
+** Is each read of memory safe?  The table of operations says what one needs (N_*) and what it
+** says about memory (P_*).  When a read is made, 'vprove' looks for what in the state then says
+** what it needs; 'vlintproof' looks if that comes before it in the code, and if its guard says
+** so: a guard that was forgotten is found also where the order is right by chance.  (What a
+** check says holds as long as the versions of memory do, which VO_VERIFY checks)
+*/
+
+/* a place in memory: of kind 'IN_*', in the object 'o'; 'at': the item, from 0 on, or the offset
+   of the value; 'ty': its type, 0: not known */
+enum { IN_ELSE, IN_ARRAY, IN_NODES, IN_UPVAL, IN_FOUND, IN_ENTRY };
+typedef struct VAt { int in; VR o, index; uint64_t k, at; int ty; } VAt;
+
+#define VNOW(u)	vdom(V, VI(u)->block, V->st.block)  /* does every way to here lead over 'u'? */
+
+/* a number that is the same for sums of the same values; where 'x' is, is 'y' */
+static uint64_t vsum (const VC *V, VR r, VR x, uint64_t y) {
+  const VIns *i = VI(r);
+  uint64_t h = r * 0x9e3779b97f4a7c15u;
+  if (r == 0) return 0;
+  if (r == x) return y;
+  if (ISK(r)) return l_castS2U(KINT(r));
+  if (i->ty == TY_INT) switch (i->op) {
+    case VO_ADD: return vsum(V, i->a, x, y) + vsum(V, i->b, x, y);
+    case VO_SUB: return vsum(V, i->a, x, y) - vsum(V, i->b, x, y);
+    case VO_NEG: return 0 - vsum(V, i->a, x, y);
+    default: break;
+  }
+  return (h ^ h >> 29) * 0xbf58476d1ce4e5b9u;
+}
+
+/* did the comparison 'u' go on by its way 'j' to come here? */
+static int vcameby (const VC *V, VR u, int j) {
+  int b = V->blocks[VI(u)->block].succ[j];
+  return b != 0 && V->blocks[b].np == 1 && vdom(V, b, V->st.block);
+}
+
+/* what says that 'v' is the constant 'c' (0: one that is not 0) */
+static VR vsaysis (const VC *V, VR v, uint64_t c) {
+  VR u;
+  int j;
+  for (j = 0; j < 2; j++)
+    for (u = V->chain[j ? VO_CMP : VO_IS]; u; u = VI(u)->prev) {
+      const VIns *i = VI(u);
+      uint64_t b = ISK(i->b) ? l_castS2U(KINT(i->b)) : 0;
+      if (i->a == v && b != 0 && (c == 0 || b == c) &&
+          (j ? i->k == VC_EQ && vcameby(V, u, 0) : i->k == 0 && VNOW(u))) return u;
+    }
+  return 0;
+}
+
+#define VIS0(r)	((r) == 0 || (ISK(r) && KINT(r) == 0))
+
+/* what says that 'v' - 'less' is not 0 */
+static VR vsaysnot0 (const VC *V, VR v, int less) {
+  uint64_t x = vsum(V, v, 0, 0) - (uint64_t)less;
+  VR u;
+  if (less == 0 && ISK(v) && !VIS0(v)) return v;
+  for (u = less ? 0 : V->chain[VO_NZ]; u; u = VI(u)->prev) if (VI(u)->a == v && VNOW(u)) return u;
+  for (u = less ? 0 : V->chain[VO_IS]; u; u = VI(u)->prev)
+    if (VI(u)->a == v && VI(u)->k && VIS0(VI(u)->b) && VNOW(u)) return u;
+  for (u = V->chain[VO_CMP]; u; u = VI(u)->prev) {
+    const VIns *i = VI(u);
+    int first = VIS0(i->a) && vsum(V, i->b, 0, 0) == x;  /* 0 < x; else not x <= 0, or x == 0 */
+    if ((first || (VIS0(i->b) && vsum(V, i->a, 0, 0) == x)) &&
+        (i->k != VC_EQ && first ? i->k == VC_LT && vcameby(V, u, 0)
+                                : i->k != VC_LT && vcameby(V, u, 1))) return u;
+  }
+  return less ? 0 : vsaysis(V, v, 0);
+}
+
+/* the place that 'r' reads, writes or says something of */
+static VAt vplacein (const VC *V, VR r) {
+  const VIns *i = VI(r), *x = VI(i->a);
+  int item = i->k < VFIELD / 2, k = item ? i->k : i->k - VFIELD;
+  VAt P = {IN_ARRAY, i->a, i->b, 0, 0, i->ty};
+  switch (i->op) {
+    case VO_BOUND: case VO_GROW: P.ty = 0; break;
+    case VO_ITEM: k = -1; P.ty = 0; break;
+    case VO_RUN: case VO_RUNM: P.ty = k; k = 0; break;
+    case VO_ALL: k = (k & 255) - 127 - 1; break;
+    case VO_KEY: P.in = IN_NODES; P.at = (uint64_t)(k >> 8); P.ty = 0; return P;
+    case VO_LID: P.in = IN_NODES; P.ty = 0; return P;
+    case VO_ATIS: case VO_ATTAG: P.in = IN_FOUND; P.ty = k; return P;
+    case VO_LOAD: case VO_STORE: case VO_TAG: case VO_STAG:
+    case VO_ITEMN: case VO_ITEMT: case VO_PUTNUM: {  /* by an address */
+      int num = i->op == VO_ITEMN || i->op == VO_ITEMT || i->op == VO_PUTNUM;
+      int val = num ? i->op != VO_ITEMT || !item
+                    : i->op == VO_STORE || (i->op == VO_LOAD && i->ty != TY_BOOL);
+      if (num) P.ty = TY_MIX;
+      P.in = x->op == VO_FIND ? IN_FOUND : x->ty == TY_POS || x->op == VO_NODE ? IN_ENTRY :
+             x->op == VO_UPV ? IN_UPVAL : IN_ELSE;
+      if (x->op == VO_PTR && !ISK(x->a)) {
+        const VIns *y = VI(x->a);
+        if (y->op == VO_PTR && VI(y->a)->ty != TY_TAB) P.in = IN_UPVAL;  /* (of a function) */
+        else if (y->ty == TY_TAB) {
+          P.in = x->k == (int)offsetof(Table, array) ? IN_ARRAY :
+                 x->k == (int)offsetof(Table, node) ? IN_NODES : IN_ELSE;
+          if (P.in != IN_ELSE) P.o = x->a;
+        }
+      }
+      if (P.in == IN_ARRAY)
+        k = !val ? k - (int)sizeof(unsigned) : num ? k - 1 : -(k / 8) - 1;
+      else {
+        if (!val) k -= k % (int)sizeof(Node) == (int)offsetof(Node, u.key_tt) && P.in != IN_UPVAL ?
+                       (int)(offsetof(Node, u.key_tt) - offsetof(Node, u.key_val)) :
+                       (int)offsetof(TValue, tt_);
+        P.at = l_castS2U((lua_Integer)k);
+        return P;
+      }
+      break;
+    }
+    default: vmust(V, 0, r, "says something of memory that this check does not know");
+  }
+  P.k = l_castS2U((lua_Integer)k); P.at = vsum(V, P.index, 0, 0) + P.k;
+  return P;
+}
+
+/* is 'P' one of the items from 'at' on that 'u', a VO_ALL, checked for all turns of a loop? */
+static int vofall (const VC *V, const VIns *u, uint64_t at, const VAt *P) {
+  int l;
+  if (P->at == at) return 1;
+  for (l = V->loop; l; l = V->loops[l].outer) {
+    const VLoop *L = &V->loops[l];
+    uint64_t by = vsum(V, P->index, L->index, 1) - vsum(V, P->index, L->index, 0);
+    if (L->index && u->c == L->count &&
+        vsum(V, P->index, L->index, vsum(V, L->init, 0, 0)) + P->k == at &&
+        by * l_castS2U((lua_Integer)L->step) == l_castS2U((lua_Integer)(u->k >> 8))) return 1;
+  }
+  return 0;
+}
+
+/* is 'P' one of the items from 'at' on that 'u', a VO_RUN, counted?  In a loop over them, or
+   where comparisons say that they are 1, 2 and so on */
+static int vofrun (const VC *V, VR u, uint64_t at, const VAt *P) {
+  int l, j;
+  for (l = V->loop; l; l = V->loops[l].outer)
+    if (V->loops[l].run && V->loops[l].tab == P->o &&
+        vsum(V, V->loops[l].index, 0, 0) - 1 == P->at) return 1;
+  for (j = 0; j < 64 && vsaysnot0(V, u, j); j++)
+    if (P->at == at + (uint64_t)j) return 1;
+  return 0;
+}
+
+/* does what 'u' said of the 'ty' at 'P' (0: any, but that it is there) still hold? */
+static int vinforce (const VC *V, VR u, const VAt *P, int ty) {
+  const VProof *Q = &V->proof[u];
+  int put = VI(u)->op == VO_STAG || VI(u)->op == VO_PUTNUM;
+  int kind = P->in == IN_UPVAL ? VK_UPTAG : ty && put ? VK_TAGS : VK_TAG(ty);
+  VR m = V->st.v[VK_WORLD];
+  if (!VNOW(u)) return 0;
+  if (ty) return V->st.v[kind] == (put ? u : Q->tags[kind - VK_TAGINT]);
+  while (m != Q->world && VI(m)->op == VO_STORE) m = VI(m)->mem;  /* (of a metatable) */
+  return m == Q->world;
+}
+
+/* does 'u' say that 'P' is there or, if 'P' has a type, that this is there? */
+static int vsays (const VC *V, VR u, const VAt *P) {
+  VAt U = vplacein(V, u);
+  uint64_t node = P->at / sizeof(Node);
+  if (U.in != P->in || U.o != P->o || (P->ty && U.ty != P->ty)) return 0;
+  if (!vinforce(V, u, P, P->ty) && !(U.ty && !P->ty && vinforce(V, u, P, U.ty))) return 0;
+  switch (VI(u)->op) {
+    case VO_ALL: return vofall(V, VI(u), U.at, P);
+    case VO_RUN: case VO_RUNM: return vofrun(V, u, U.at, P);
+    case VO_LID: return node < V->proof[u].nodes;
+    case VO_ATIS: return vsaysnot0(V, u, 0) != 0;
+    default: return U.at == P->at || (P->in == IN_NODES && !P->ty && U.at / sizeof(Node) == node);
+  }
+}
+
+/* does the value 'o' that 'P' is in say by itself that it is there?  Then what says so, or 0 */
+static VR vinitself (const VC *V, const VAt *P) {
+  const Table *h = P->in == IN_ARRAY || P->in == IN_NODES ? (const Table *)V->example[P->o] : NULL;
+  const VIns *x = VI(P->index);
+  if (VISMADE(P->o) && h && P->index == 0 && vinforce(V, P->o, P, 0) &&  /* made with it */
+      (P->in == IN_ARRAY ? P->at < h->asize : P->at / sizeof(Node) < sizenode(h))) return P->o;
+  if (P->ty) return 0;
+  switch (P->in) {
+    case IN_UPVAL: case IN_FOUND: return P->o;
+    case IN_ENTRY: return VI(P->o)->op == VO_NODE ? P->o : vsaysnot0(V, P->o, 0);
+    case IN_NODES: return P->at < sizeof(Node) ? P->o : 0;  /* (each table has one) */
+    default: return x->op == VO_NEXT && x->a == P->o && P->k + 1 == 0 ?
+                    vsaysnot0(V, P->index, 0) : 0;
+  }
+}
+
+/* what older than 'r' says so: 'guard', if that does, else another value; or 0 */
+static VR vsaysof (const VC *V, const VAt *P, VR r, VR guard) {
+  int op;
+  VR u, by = vinitself(V, P);
+  for (op = 0; op < VO_MAX; op++)
+    if (vopinfo[op].memory & (P->ty ? P_TYPE : P_PLACE))
+      for (u = V->chain[op]; u; u = VI(u)->prev)
+        if (u < r && (u == guard || by == 0) && vsays(V, u, P)) by = u;
+  return by;
+}
+
+/* what says that 'f' is a function of the Proto 'p' (NULL: which it is) */
+static VR vsaysfn (const VC *V, VR f, const Proto *p) {
+  VR u, by = V->proof[f].fn;
+  if (VI(f)->op == VO_FUN || VISFNEW(f) || ISK(f)) return f;
+  for (u = V->chain[VO_SELF]; u; u = VI(u)->prev) if (VI(u)->a == f && VNOW(u)) return u;
+  for (u = V->chain[VO_PTR]; u; u = VI(u)->prev)
+    if (VI(u)->a == f && VI(u)->k == (int)offsetof(LClosure, p)) {
+      VR is = vsaysis(V, u, ADDR(p));
+      if (is) return is;
+    }
+  return by && VNOW(by) && (VI(by)->op != VO_CMP || vcameby(V, by, 0)) ? by : 0;
+}
+
+/* the same, if 'f' is the function of the current frame, read again from its slot */
+static VR vframefn (const VC *V, VR f) {
+  return V->frame && vinslot(V, f, VFUNC(VF)) ? V->callee[V->frame] : 0;
+}
+
+/* the next frame, or a closure made here, takes 'f' for a function of 'p' */
+void vprovefn (VC *V, VR f, const Proto *p) {
+  VR by;
+  if (V->R->why || f == 0) return;
+  if ((by = vsaysfn(V, f, p)) == 0) by = vframefn(V, f);
+  V->callee[V->nframes] = V->proof[f].fn = by;
+  vmust(V, by != 0, f, "is maybe another function");
+}
+
+/* 'r' was just made */
+void vmade (VC *V, VR r) {
+  VProof *Q = &V->proof[r];
+  const VIns *i = VI(r), *x = VI(i->a);
+  memset(Q, 0, sizeof(*Q));
+  Q->world = V->st.v[VK_WORLD];
+  memcpy(Q->tags, &V->st.v[VK_TAGINT], sizeof(Q->tags));
+  if (i->op == VO_LID) Q->nodes = sizenode(vtable(V, i->a));
+  if (V->R->why || !(vopinfo[i->op].memory & N_OBJECT)) return;
+  if (x->op == VO_PTR && x->ty == TY_TAB && VI(x->a)->ty == TY_TAB &&
+      x->k == (int)offsetof(Table, metatable)) {
+    Q->obj = vsaysnot0(V, i->a, 0);
+    vmust(V, Q->obj != 0, r, "looks into a metatable that may be none");
+  }
+}
+
+/* what says that 'r', which 'guard' is to make safe, may read what it does */
+void vprove (VC *V, VR r, VR guard) {
+  const VIns *i = VI(r);
+  int needs = vopinfo[i->op].memory;
+  VProof *Q = &V->proof[r];
+  if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
+  Q->guard = guard ? guard : VF->guard; Q->a = i->a;
+  if (needs & N_UPVALS) {
+    int ty = VI(i->a)->ty;
+    if (i->k < (int)UPVOFF(0) ||
+        (ty != TY_FN && ty != TY_CCL && ty != TY_CFN && ty != TY_WAYS)) return;
+    if ((Q->by = vsaysfn(V, i->a, NULL)) == 0) Q->guard = Q->by = vframefn(V, i->a);
+  }
+  else if ((needs & N_VALUE) && i->k) Q->by = vsaysnot0(V, VI(i->k)->b, 0);
+  else {
+    VAt P = vplacein(V, needs & N_VALUE ? i->a : r);
+    if (P.in == IN_ELSE && (ISK(i->a) || i->k == (int)offsetof(Table, metatable))) return;
+    if (!(needs & (N_TYPE | N_VALUE))) P.ty = 0;
+    Q->by = vsaysof(V, &P, r, guard);
+    if (P.in == IN_FOUND && (needs & N_TYPE) && (Q->by == 0 || guard == 0)) {  /* 'vfound' */
+      Q->by = P.o; Q->early = 1;
+    }
+  }
+  vmust(V, Q->by != 0, r, "reads what may not be there, or of another type");
+}
+
+/* is 'u' made before 'r', or is it that? */
+static int vbefore (const VC *V, VR u, VR r) {
+  int b = VI(u)->block, c = VI(r)->block;
+  return u == r || ISK(u) || (b == c ? V->pos[u] < V->pos[r] : vdom(V, b, c));
+}
+
+/* is 'r' behind 'by' because of the guards that it and its operands name? */
+static int vnames (const VC *V, VR r, VR by) {
+  const VProof *Q = &V->proof[r];
+  if (r == 0 || ISK(r)) return 0;
+  return r == by || (Q->guard && vbefore(V, by, Q->guard) && vbefore(V, Q->guard, r)) ||
+         (Q->a && vnames(V, Q->a, by)) || VI(r)->b == by;
+}
+
+/* is 'r' behind what makes it safe, by its guard or by an operand? */
+static void vlintproof (VC *V, VR r) {
+  const VProof *Q = &V->proof[r];
+  const VIns *i = VI(r);
+  int needs = vopinfo[i->op].memory, j, n;
+  VR o[4];
+  vmust(V, vbefore(V, Q->obj, r) && vbefore(V, Q->by, r), r, "comes before what makes it safe");
+  if (Q->by && !VISEFF(i->op) && !(needs & N_VALUE))  /* (these stay where they are made) */
+    vmust(V, vnames(V, r, Q->by), r, "has not the guard that it needs");
+  if ((needs & N_PLACE) && Q->by == 0)
+    vmust(V, ISK(i->a) || i->k == (int)offsetof(Table, metatable), r, "was not proved");
+  for (n = voperands(V, r, o), j = 0; j < n; j++)
+    vmust(V, !(o[j] && V->proof[o[j]].early && ISPTR(VI(o[j])->ty)) || i->op == VO_OPT ||
+             i->op == VO_SOME || i->op == VO_PUT || i->op == VO_VERIFY,
+          r, "uses what may be a nil");
+}
+
 /* the operand 'o' of 'r' is made before place 'p' of block 'b', on every way */
 static void vlintuse (VC *V, VR r, VR o, int b, int p, const char *what) {
   int ob;
@@ -220,6 +518,7 @@ int vlint (VC *V) {
     for (r = B->first; r; r = VI(r)->next) {
       if (V->need[r] < 2) continue;
       if (VI(r)->op == VO_LEADS) vlintleads(V, r);
+      vlintproof(V, r);
       for (n = voperands(V, r, o), j = 0; j < n; j++)
         vlintuse(V, r, o[j], b, V->pos[r], "operand");
       if (vexitof(VI(r))) {
@@ -411,6 +710,9 @@ void vlintcut (const VC *V, int nir) {
     vmust(V, !(((uses & 1) && i->a >= nir) || ((uses & 2) && i->b >= nir) ||
                ((uses & 4) && i->c >= nir) || ((uses & 8) && i->d >= nir) || i->mem >= nir),
           (VR)r, "names one that is gone");
+#if defined(LUAJ_T2CHECK)
+    if (V->proof[r].fn >= nir) V->proof[r].fn = 0;
+#endif
   }
 }
 
