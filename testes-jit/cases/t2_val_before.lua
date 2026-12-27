@@ -43,3 +43,27 @@ do
   for r = 1, 300 do a = a + f(r % 5, { x = 1 }) end
   print(a)
 end
+-- a number of either type that is read before a loop and in it, which is compiled again: the
+-- older value named the check of the last reader (the check build stopped)
+do
+local acc = 0
+local function H (v) local t = type(v) if t == "number" then acc = (acc * 31 + math.floor(v)) % 1000003 elseif t == "string" then acc = (acc * 33 + #v) % 1000003 elseif t == "nil" then acc = (acc + 5) % 1000003 elseif t == "boolean" then acc = (acc * 2 + (v and 1 or 0)) % 1000003 elseif t == "table" then acc = (acc * 7 + (type(rawget(v, "x")) == "number" and rawget(v, "x") or 3)) % 1000003 else acc = (acc * 3 + 1) % 1000003 end end
+local function f1 (o, q, n, k, T1, T2, T3)
+  local l1, l2 = 0, nil
+  local i = 0 while i < n do i = i + 1
+    o.a = T1
+    H(o.a.x) H(o.a.y)
+    if i % 4 == 0 then
+    o[k], o.b = U2, o[2]
+    end
+    l1, o[2] = o[1], U3
+    if type(l1) == 'table' then H(l1.x) H(rawget(l1, 'y')) end
+    H(l2)
+  end return l1, l2
+end
+for r = 1, 30 do i = r
+  if r % 7 == 3 then T1, T3 = setmetatable({x = 1.5, y = 'y'}, C2), setmetatable({x = 5, w = 1}, C1) end
+  local o = {a = setmetatable({x = i, y = i}, C3), b = ("x"):rep(i % 5), c = {i, i + 1, x = 1}, d = {}, i % 3, nil} local q = {a = 1, 's'}
+  do local ok, a, b = pcall(f1, o, q, r % 5, 1, T1, T2, T3) H(ok) H(type(a)) if ok then H(a) H(b) else H((tostring(a):gsub('0x%x+', ''))) end end
+  if r % 10 == 0 or r < 4 then print(r, acc) end end print(acc)
+end
