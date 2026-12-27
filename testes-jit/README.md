@@ -242,7 +242,7 @@ the same bytes. **To add a test, drop a `.lua` file into a folder**; to run some
   Check a new test for this against stock itself:
   `run.sh --lua ../bench/.build/lua-stock --mode off,def,tier1,thr0,exit FILE`.
 - `run.sh` limits the CPU time of a process (30 s, `DIFF_TIMEOUT`), so that a busy machine fails no test.
-- Lines a file may have: `-- no hooks` (mode `force`), `-- may crash` (stock dies of it too), `-- release only` (not with `--self`).
+- Lines a file may have: `-- no hooks` and `-- force seed N` (mode `force`; that seed instead of a new one), `-- may crash` (stock dies of it too), `-- release only` (not with `--self`).
 - The whole must stay under a minute in stock Lua (the last line of `run.sh` says how long it was; on a busy machine more).
 
 `coverage.sh` shows what the tests cover of stock's C code. What they miss (3% of the lines) needs the C API, a failed
