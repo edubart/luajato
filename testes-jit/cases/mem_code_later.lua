@@ -1,4 +1,4 @@
--- decide: compiled 14, rejected 0;
+-- decide: compiled 15, rejected 0;
 -- a loop gets hot while the 64 MB of code are full: it gets its region when a
 -- collection has made room, and so does one that wants a new version then
 local function sum (a, n)
@@ -22,7 +22,9 @@ end
 print(fill())
 collectgarbage()
 print(sum(ints, 100000))
+collectgarbage("stop")  -- (then the JIT makes no room by itself, either)
 print(fill())
+collectgarbage("restart")
 print(sum(mixed, 40000))
 collectgarbage()
 print(sum(mixed, 100000))
