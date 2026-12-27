@@ -47,17 +47,20 @@ local p, c = nums(1), nums(1)
 for r = 1, 120 do if r % 5 == 0 then p, c = nums(1), nums(1) end count(p, c, 1, 11); p[0] = r % 3 end
 print(count(p, c, 1, 11), count(p, nums(1 << 40), 1 << 40, 11), count(p, nums(-(1 << 40)), -(1 << 40), 11), pcall(count, p, c, 1 << 40, 3))
 -- a load before the loop goes behind the check of its index, also where a store is first
-local function early (a, d, w, x, n)
-  local z = a[1] + w
+local function early (t, o, w, x, n)
+  local z = t[1] + w
   if x == 0 then return z end
-  d.s = x
-  while n > 0 do a[w] = a[w] + x; n = n - 1 end
+  o.s = x
+  while n > 0 do t[w] = t[w] + x; n = n - 1 end
   return z
 end
-local a, d = {}, {}
-for r = 1, 20000 do
-  if r % 7 == 1 then a = mk(40, some) end
-  early(a, d, r % 20 + 1, r % 3 == 0 and 1 or 0.5, 2)
+local t, o
+for r = 1, 1000 do
+  if r % 7 == 1 then
+    t, o = mk(40, some), {s = 0}
+    t[0] = 1
+  end
+  early(t, o, r % 20 + 1, r % 3 == 0 and 1 or 0.5, r % 3 + 1)
 end
-print(pcall(early, a, d, 1 << 40, 0.5, 2)); a[1 << 40] = 5
-print(early(a, d, 1 << 40, 0.5, 2), a[1 << 40])
+print(pcall(early, t, o, 1 << 40, 0.5, 2)); t[1 << 40] = 5
+print(early(t, o, 1 << 40, 0.5, 2), t[1 << 40])

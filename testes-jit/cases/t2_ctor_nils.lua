@@ -16,15 +16,15 @@ local function names (f)  -- (other places in each)
   return table.concat(s, ", ")
 end
 local bad = 0
-for f = 1, 40 do
+for _, opt in ipairs{"step", "collect"} do for f = 1, 160 do
   local new = load("return function (x, y, g) return {" .. names(f) .. "} end")()
-  for _, g in ipairs{function () return 1 end, function () collectgarbage() return 1 end} do
+  for _, g in ipairs{function () return 1 end, function () collectgarbage(opt) return 1 end} do
     local first = order(new(1, nil, g))
-    for i = 1, 40 do
+    for i = 1, 20 do
       if order(new(i, nil, g)) ~= first then bad = bad + 1 end
     end
   end
-end
+end end
 print("other orders:", bad)
 
 local stored = {}

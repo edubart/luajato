@@ -26,6 +26,31 @@ for k, e in ipairs{each, down, twice} do
   end
 end
 
+-- so that this slot is the step of the second loop, which changes while a region runs
+for m = 5, 8 do for late = 0, 1 do
+  local v = {}
+  for i = 1, m do v[i] = "local v" .. i .. " = " .. i end
+  local w = "v" .. m - late
+  local f = load(([[
+    local function each (n, st, f) for i = 1, n, st do f(i) end end
+    local S, U = 0, 0
+    return function (a, b)
+      S = 0
+      do %s; each(20, a, function (i) W = W + i end) S = S + W end
+      each(14, b, function (i) S = S + i * 3 end)
+      do local q, r, x, y, z = 1, 2, 3, 4, 5
+        each(9, b, function (i) r = r + i; z = z + r end)
+        U = (U + q + r + x + y + z) %% 1000003 end
+      return S, U
+    end]]):format(table.concat(v, " ")):gsub("W", w))()
+  local x, y = 0
+  for r = 1, 60 do
+    local p, q = f(r > 40 and r % 3 + 1 or 1, r > 50 and 2 or 4)
+    x = x * 3 % 100003 + p; y = q
+  end
+  print(m, late, x, y)
+end end
+
 -- a closure that is there after the loop, with what a turn knew: the index, one by it, sums
 local function K (x) return function (y) return x + y end end
 local after = {}
