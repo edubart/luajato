@@ -1012,6 +1012,7 @@ V_FUNC unsigned char *finish (TR *R);
 V_FUNC int force (TR *R);
 V_FUNC int vunlucky (const VC *V, int frame, int pc, int head);
 V_FUNC int vchancepeel (const VC *V, int pc);
+V_FUNC void vchancetype (VC *V, int pc);
 V_FUNC int vchancereal (VC *V, int pc);
 V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
 V_FUNC uint64_t vlintsum (const VC *V);
@@ -1021,6 +1022,7 @@ V_FUNC void vlintnames (const VC *V);
 #define force(R)	1
 #define vunlucky(V,f,pc,head)	0
 #define vchancepeel(V,pc)	0
+#define vchancetype(V,pc)	((void)0)
 #define vchancereal(V,pc)	1
 #define vmust(V,ok,r,what)	((void)0)  /* the compiler stops unless 'ok': value 'r' 'what' */
 #define VCHECKSUM(x)	((void)0)

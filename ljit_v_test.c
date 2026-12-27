@@ -939,6 +939,21 @@ int vchancereal (VC *V, int pc) {
   return V->R->why == NULL;
 }
 
+/* a slot whose type is only a guess, and on which nothing depends yet, is expected to be of
+   another type.  Not what a loop around here has for itself: no instruction asks for that */
+void vchancetype (VC *V, int pc) {
+  static const unsigned char other[] = {TY_INT, TY_FLT, TY_STR, TY_TAB, TY_BOOL, TY_NIL, TY_FN};
+  int s, l;
+  for (s = 0; s < V->top; s++) {
+    VR r = V->st.s[s];
+    if (!VKNOWN(r) || !VGUESSED(r) || VI(r)->guess != 0 ||
+        !vchance(V, V->frame, pc + s * 8, 3, 8)) continue;
+    for (l = VLOOP; l; l = V->loops[l].outer)
+      if (V->loops[l].a >= 0 && s >= V->loops[l].a && s <= V->loops[l].a + 2) break;
+    if (l == 0) vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
+  }
+}
+
 int force (TR *R) {
   int it, k, n = R->nitems, *map;
   Item *old = R->items;
