@@ -312,7 +312,7 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   VIns *i = VI(r);
   VBlock *B = &V->blocks[i->block];
   VR *p, last = 0;
-  for (p = &V->chain[VO_LOAD]; *p != r; p = &VI(*p)->prev) ;
+  for (p = &V->chain[i->op]; *p != r; p = &VI(*p)->prev) ;
   *p = i->prev;
   for (p = &B->first; *p != r; p = &VI(*p)->next) last = *p;
   *p = i->next;
@@ -326,6 +326,14 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   i->block = L->first;
 }
 
+/* has the loop 'L' as many numbers of type 'ty' as registers? */
+static int vmanyphis (VC *V, const VLoop *L, int ty) {
+  int n = 0;
+  VR r;
+  for (r = V->blocks[L->first].phi; r != 0; r = VI(r)->next) n += (VI(r)->ty == ty);
+  return n >= 6;
+}
+
 /* A number that the last store of kind 'm' in each turn of the loop 'l' leaves where the
    next turn loads it (the same place, or the next item): it is loaded before the loop, and
    then a value of the loop.  Only if every turn comes to that store (else a marker is the
@@ -333,7 +341,7 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
 static void vcarry (VC *V, int l, int m) {
   VLoop *L = &V->loops[l];
   const VIns *S = VI(V->st.v[m]), *i;
-  int ty = S->ty, sub = 0, k = S->k, n;
+  int ty = S->ty, sub = 0, k = S->k;
   VR r, inv = 0, b = S->b, from;
   if (S->op != VO_STORE || !ISNUMTY(ty) || !vdom(V, VI(S->a)->block, L->pre) ||
       (L->kill >> (VISUP(m) ? VK_UPTAG : VK_TAG(ty)) & 1)) return;
@@ -348,9 +356,7 @@ static void vcarry (VC *V, int l, int m) {
   }
   if (r < L->nir || i->d == 0 ||
       (!vdom(V, VI(i->d)->block, L->pre) && !luaJ_mutated("t2.val.carrychk"))) return;
-  for (n = 0, from = V->blocks[L->first].phi; from != 0; from = VI(from)->next)
-    n += (VI(from)->ty == ty);
-  if (n >= 6) return;  /* (one more has no register) */
+  if (vmanyphis(V, L, ty)) return;
   {
     VState st = V->st;
     V->st = L->in; V->loop = L->outer; V->st.block = L->pre;
@@ -359,6 +365,48 @@ static void vcarry (VC *V, int l, int m) {
     V->loop = l; V->st = st;
     vtophi(V, L, r, from, S->c);
   }
+}
+
+/* The same for one that may be an integer or a float: its item, or a field that holds
+   'c' (a float then) or (d, c) as in VO_NUM */
+static void vcarrynum (VC *V, int l, int m, VR poll) {
+  VLoop *L = &V->loops[l];
+  const VIns *S = VI(V->st.v[m]);
+  int put = (S->op == VO_PUTNUM), item = m == VK_NUM || m == VK_ITEM(TY_FLT), sub = 0;
+  int k = put ? S->k : item ? S->k / -8 : S->k + VFIELD;
+  VR r, t, inv = 0, b = S->b, v = put ? S->d : S->c, x;
+  VR to = put ? S->c : vconstint(V, LUA_VNUMFLT);
+  int pc = V->pc;
+  VState st = V->st;
+  VPlace P;
+  if (!(put ? S->ty == TY_MIX : S->op == VO_STORE && S->ty == TY_FLT) ||
+      (item ? !put && V->st.v[VK_ITEM(TY_INT)] > V->st.v[m] &&
+              !luaJ_mutated("t2.val.carrylast") : m < VK_FIELD0) ||
+      !vdom(V, VI(S->a)->block, L->pre)) return;
+  if (!vdom(V, VI(b)->block, L->pre)) {
+    if (vinduct(V, b, &inv, &sub) != l) return;
+    k -= sub * L->step;
+  }
+  for (t = V->chain[VO_ITEMT]; t >= L->nir; t = VI(t)->prev) {
+    const VIns *i = VI(r = VI(t)->d);
+    if (i->a == S->a && i->b == b && i->mem == L->mark &&
+        (i->k == k || luaJ_mutated("t2.val.carrynum"))) break;
+  }
+  if (t < L->nir || VI(r)->d == 0 || !vdom(V, VI(VI(r)->d)->block, L->pre) ||
+      vmanyphis(V, L, TY_FLT) || vmanyphis(V, L, TY_INT)) return;
+  V->st.snap = poll;
+  if (put && !luaJ_mutated("t2.val.carryfit"))  /* (as an item: see 'vlargest') */
+    PURE(VO_FIT, TY_FLT, v, to, 0);
+  st.snap = V->st.snap;
+  V->st = L->in; V->loop = L->outer; V->st.block = L->pre; V->pc = L->head;
+  if (sub) b = vfirst(V, L, inv, sub, k, &k);
+  P = item ? vitemat(S->a, b, k, NULL) : vfieldat(S->a, k - VFIELD, m, NULL);
+  if (!luaJ_mutated("t2.val.carryguard")) P.guard = VI(r)->d;  /* (behind that check) */
+  x = vloadnum(V, &P);
+  V->loop = l; V->st = st; V->pc = pc;
+  if (V->R->why) return;
+  vtophi(V, L, r, VI(x)->a, v);
+  vtophi(V, L, t, VI(x)->b, to);
 }
 
 /* the value 'v' of slot 's' does not fit into 'p', the one at the start of the turns of
@@ -521,7 +569,9 @@ static int vclose (VC *V, int pc) {
   if (R->why) return 0;
   if ((i = vnextvals(V, L, pc, poll)) <= 0) return i;
   if (!L->mem) {
-    for (i = 0; i < 64; i++) if (L->kill >> i & 1) vcarry(V, V->loop, i);
+    for (i = 0; i < 64; i++) if (L->kill >> i & 1) {
+      vcarry(V, V->loop, i); vcarrynum(V, V->loop, i, poll);
+    }
     if (R->why) return 0;
   }
   b = V->st.block;

@@ -650,6 +650,23 @@ static int vnumbers (VC *V, VR a, VR b) {
   return ISNUM(a) && ISNUM(b);
 }
 
+/* the largest that the number 'r' may be, but for its sign, where it is an integer and is
+   made of few items: a VO_ITEMN has none above this (with VO_FIT for what 'vcarrynum'
+   takes for one) */
+#define VMAXITEM	0x1p50
+static double vlargest (VC *V, VR r, int depth) {
+  VIns *i = VI(r);
+  double a, b;
+  if (ISK(r)) return l_mathop(fabs)(knum(V, r));
+  if (i->op == VO_ITEMN) {
+    if (!luaJ_mutated("t2.val.largestexact")) i->exact = 1;
+    return VMAXITEM;
+  }
+  if (depth == 0 || i->op < VO_ADD || i->op > VO_MUL) return HUGE_VAL;
+  a = vlargest(V, i->a, depth - 1); b = vlargest(V, i->b, depth - 1);
+  return i->op == VO_MUL ? a * b : a + b;
+}
+
 static VR varith (VC *V, int op, VR a, VR b) {
   if (V->R->why) return 1;
   if (!vnumbers(V, a, b)) { V->R->why = "v:operand"; return 1; }
@@ -674,7 +691,8 @@ static VR varith (VC *V, int op, VR a, VR b) {
     if (op == VO_MOD || op == VO_IDIV ||  /* (a NaN or -0.0) */
         (op == VO_MUL && !(ISK(a) && knum(V, a) > 0) && !(ISK(b) && knum(V, b) > 0)))
       f = PURE(VO_FIX, TY_FLT, f, ta, 0);
-    else PURE(VO_FIT, TY_FLT, f, ta, 0);
+    else if (vlargest(V, f, 4) > (luaJ_mutated("t2.val.largest") ? 0x1p60 : 0x1p53))
+      PURE(VO_FIT, TY_FLT, f, ta, 0);
     return PURE(VO_NUM, TY_MIX, f, ta, 0);
   }
   a = vtoflt(V, a); b = vtoflt(V, b);
