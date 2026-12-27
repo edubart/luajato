@@ -90,9 +90,6 @@ Environment variables, read when a state is created:
 | `LUA_JIT_TIER=1` | 2 | only the simple first compiler |
 | `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | how often something runs before it is compiled by the first and by the second compiler, and how often a check fails before that compiles again; sets all three |
 | `LUA_JIT_MAXCODE=n` | 64 | megabytes of machine code per state, 1 to 512 |
-| `LUA_JIT_MAXREGION=n` | 2500 | bytecodes compiled as one piece by the second compiler |
-| `LUA_JIT_MAXINLINE=n` | 900 | bytecodes of the functions inlined into it |
-| `LUA_JIT_MAXVALUES=n` | 8000 | size of its tables |
 | `LUA_JIT_STATS=1` | off | prints what was compiled |
 | `LUA_JIT_DUMP=dir` | off | writes the machine code into files |
 | `LUA_JIT_COUNT=n` | no limit | the second compiler (with `LUA_JIT_TIER=1`: the first) compiles only n times and names the last one; `testes-jit/blame.sh` uses it |
