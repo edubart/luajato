@@ -477,13 +477,6 @@ T2_STENCIL(tr_noclose) {
   T2_X0IF(L->tbclist.p >= ra)
   T2_X0IF(jit_likely(L->openupval != NULL) && uplevel(L->openupval) >= ra)
   T2_NEXT(); }
-/* 'a' < 'b', both of which are 'n' as floats */
-static inline __attribute__((always_inline))
-int t2_lttie (const TValue *a, const TValue *b, lua_Number n) {
-  int ia = ttisinteger(a), ib = ttisinteger(b);
-  if ((!ia && !ib) || (n == 0x1p63 && !(ia && ib))) return ia && !ib;
-  return (ia ? ivalue(a) : (lua_Integer)n) < (ib ? ivalue(b) : (lua_Integer)n);
-}
 
 
 /* the top after an open call: the slot after its only result */

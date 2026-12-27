@@ -206,7 +206,7 @@ static void freeblock (Memcontrol *mc, memHeader *block) {
     fillmem(block, sizeof(memHeader) + size + MARKSIZE);  /* erase block */
     free(block);  /* actually free block */
     mc->numblocks--;  /* update counts */
-    mc->total -= size;
+    mc->total -= cast(unsigned long, size);
   }
 }
 
@@ -275,7 +275,7 @@ void *debug_realloc (void *ud, void *b, size_t oldsize, size_t size) {
       *(cast_charp(newblock + 1) + size + i) = MARK;
     newblock->d.size = size;
     newblock->d.type = type;
-    mc->total += size;
+    mc->total += cast(unsigned long, size);
     if (mc->total > mc->maxmem)
       mc->maxmem = mc->total;
     mc->numblocks++;

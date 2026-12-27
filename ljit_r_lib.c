@@ -175,7 +175,7 @@ unsigned luaJ_num2str (const TValue *o, char *buff) {
     const lua_Number n = fltvalue(o), a = l_mathop(fabs)(n);
     lua_Unsigned u = 0;
     int k = 0;
-    neg = (signbit(n) != 0);
+    neg = (__builtin_signbit(n) != 0);
     if (a < 1e15 && a == cast_num((lua_Unsigned)a)) u = (lua_Unsigned)a;
     else if (a < 1e12) {  /* most have few decimals */
       do u = (lua_Unsigned)(a * p10[++k] + 0.5);
@@ -956,7 +956,7 @@ static int f_format (lua_State *L, StkId a, int n) {
       else {
         lua_Number x = 0;
         if (!tonumberns(o, x) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
-        neg = (signbit(x) != 0);
+        neg = (__builtin_signbit(x) != 0);
       }
       l = cast_sizet(e - s);
     }

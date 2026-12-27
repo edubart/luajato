@@ -35,7 +35,11 @@
 
 /* bytes of an array part ('concretesize', ltable.c) */
 #define ARRBYTES(n)	((n) * (sizeof(Value) + 1) + sizeof(unsigned))
+#if defined(__clang__)
+#define NOVECTOR	/* empty: clang does not know it */
+#else
 #define NOVECTOR	_Pragma("GCC novector")
+#endif
 
 #define MAXTPLARRAY	64
 
@@ -760,9 +764,14 @@ static CallInfo *setslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
 JIT_PN uintptr_t luaJ_h_tabslow (lua_State *L, CallInfo *ci, StkId base,
                           void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
-  int prot = 0;
-  CallInfo *nci = (GET_OPCODE(i) >= OP_SETTABUP && GET_OPCODE(i) <= OP_SETFIELD)
-                  ? setslow(L, ci, base, i, cont, &prot) : getslow(L, ci, base, i, cont, &prot);
+  int prot;
+  CallInfo *nci;
+  {  /* (no address of a local variable may live on at the tail calls) */
+    int p = 0;
+    nci = (GET_OPCODE(i) >= OP_SETTABUP && GET_OPCODE(i) <= OP_SETFIELD)
+          ? setslow(L, ci, base, i, cont, &p) : getslow(L, ci, base, i, cont, &p);
+    prot = p;
+  }
   if (nci != NULL) {  /* a metamethod to run (ljit_r_mm.c) */
     JitCont entry = (JitCont)ci_func(nci)->p->jit_entry;
     JIT_CONTINUE(entry, luaJ_h_tabslow, nci, nci->func.p + 1, NULL);

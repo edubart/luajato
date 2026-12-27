@@ -536,7 +536,8 @@ static int validate (const Proto *p) {
   for (pc = 0; pc < n; pc++) {
     Instruction i = p->code[pc];
     OpCode op = GET_OPCODE(i);
-    OpCode next = (pc + 1 < n) ? GET_OPCODE(p->code[pc + 1]) : NUM_OPCODES;
+    OpCode next = (pc + 1 < n) ? GET_OPCODE(p->code[pc + 1])
+                                 : cast(OpCode, NUM_OPCODES);
     if (isarith(op) && !ismmbin(next)) return 0;
     if (iscmp(op) && next != OP_JMP) return 0;
     if (usesextra(i) && next != OP_EXTRAARG) return 0;

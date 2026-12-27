@@ -14,6 +14,9 @@
 #pragma GCC diagnostic ignored "-Wattributes"  /* (with 'inline': slower) */
 /* (text of strings lies after their header; ways that are never taken) */
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
+#define NOVECTOR	_Pragma("GCC novector")
+#else
+#define NOVECTOR	/* empty: clang does not know it */
 #endif
 
 /* most strings are short: they are copied without a call */
@@ -40,7 +43,7 @@ YES int differ (const char *a, const char *b, __SIZE_TYPE__ l) {
   if (l < 4)
     return l > 0 && (DIFF(char, 0) || DIFF(char, l / 2) || DIFF(char, l - 1));
   if (l < 8) return DIFF(int, 0) || DIFF(int, l - 4);
-  _Pragma("GCC novector") _Pragma("GCC unroll 1")
+  NOVECTOR _Pragma("GCC unroll 1")
   for (i = 0; i < l - 8; i += 8)
     if (DIFF(long long, i)) return 1;
   return DIFF(long long, l - 8);
