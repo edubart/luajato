@@ -15,7 +15,7 @@ LUA=$HERE/.build/release/lua V=
 while [ $# -gt 0 ]; do case "$1" in --lua) LUA=$(realpath "$2"); shift ;; -v) V=1 ;; *) sed -n 2,13p "$0"; exit 2 ;; esac; shift; done
 [ -x "$LUA" ] || { echo "recover: no $LUA"; exit 2; }
 KNOWN="|__index function: grow object|"
-SLOW="|library function in callees: back|library function in callees: own|ipairs: back|argument: back|field load: back|field store: back|upvalue: back|"
+SLOW="|method: back|item load: one type|"
 entries() { LUA_JIT_STATS=1 timeout 60 "$LUA" "$HERE/recover.lua" "$@" 2>&1 | sed -n 's/.*; entries \([0-9]*\);.*/\1/p'; }
 # (on the CPU where it is just now: perf counts wrong when a process changes
 # between CPUs of two kinds)
@@ -24,8 +24,9 @@ one() {
   local k=$1 c=$2 x y r i0= i1=
   x=$(entries "$k" none 5000) y=$(entries "$k" "$c" 5000)
   if [ -n "$PERF" ]; then
-    i0=$(( ($(instr "$k" none 1200) - $(instr "$k" none 200)) / 10000 ))   # (tenths)
-    i1=$(( ($(instr "$k" "$c" 1200) - $(instr "$k" "$c" 200)) / 10000 ))
+    # (tenths; late: some loops get their last version thousands of runs after the change)
+    i0=$(( ($(instr "$k" none 30000) - $(instr "$k" none 20000)) / 100000 ))
+    i1=$(( ($(instr "$k" "$c" 30000) - $(instr "$k" "$c" 20000)) / 100000 ))
   fi
   r=ok; [ -n "$PERF" ] && [ $((10 * i1)) -gt $((16 * i0)) ] && r=slow
   # (6100 calls: a caller's loop that has the callee inlined enters less)

@@ -203,7 +203,6 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 - `fuzz.sh` fails when every seed of a run is RARE (`--gen zero --seeds 1373..1373 --stock --mode thr0,r1,r3`), so `soak.sh` can report a harmless seed.
 - A stress mode that gives regions up at random is missing: real give-ups take many failures, so tests seldom reach them.
 - coroutines rarely (about 1 process in 80) took 30 to 65% more cycles for the same instructions; not looked at since 2026-12-23.
-- `testes-jit/recover.sh` fails where `perf` can count instructions: its lists of loops that stay slower are from a machine without. About 14 of its kinds differ (2026-12-26, i9-14900K; the results of the programs are right).
 - No code of the JIT was run on real arm64, riscv64 or Windows.
 - `fuzzgen_method.lua` keeps methods in weak tables: what such a program prints depends on when a collection comes, which differs from stock in the generational mode (seed 11521187; the same as stock after `collectgarbage("incremental")`).
 - The checks of regions compare values with memory. Wrong exits and wrong ways through a program are not their business: only the comparison with stock Lua shows those.
@@ -226,8 +225,9 @@ Results are right in all of them. Found by the reviews of 2026-12-26 and, `lua-b
 - Big integers with the library `lua-bint`: secp256k1 alone still takes longer than on `jit-next2`, 13%, and spends that on compiling, as it runs only about 45 ms. risc0 takes 0.89 of the time, rsa2048 0.83, secp521r1 0.97 (86aec184); on 3feed500 all four took 13 to 30% longer. Cured by an operation for `{table.unpack(t)}` (02a6c059) and better guesses for the items of a table that the compiler does not know (86aec184).
 - Functions made by `load` and run once, with loops of about 100 turns, take 2 to 4 times as long as without the JIT: tier 1 compiles them for a few turns. With 1,000 turns both are level, with 1,600 the JIT loses again (1.2 to 2 times, tier 2), with 5,000 it takes 0.6 to 0.7 of the time. Counting a function's size into the threshold may help.
 - Methods shared by classes whose objects have different layouts: about 1.2 times slower than before 27e84e15, which made arena_game 15 to 33% faster.
+- A loop that calls a method, after objects of another class went through it for a while: 89 to 111 instructions a turn instead of 8, 3.2 ns instead of 0.34 (the interpreter: 18.8), and it stays so. It is in its regions, so counting entries does not show it (`method: back` of `recover.sh`; 27 December 2026, i9-14900K).
 - With the collector stopped, a loop that makes tables which nothing needs until `collectgarbage("count")` has grown: 100 times slower than the interpreter, since those tables are not made and the count hardly grows.
 
 ### Loops that do not come back
 
-`testes-jit/recover.sh` changes once what a compiled loop assumes. Most kinds recover: tables that grow, other types, other objects. What gets slower for good has one cause: the version for the new thing becomes the entry of the region, and versions only get less typed, so what is known to fail is not tried again. The kinds that are known to stay slower are `KNOWN` and `SLOW` in the script.
+`testes-jit/recover.sh` changes once what a compiled loop assumes. Most kinds recover: tables that grow, other types, other objects. What gets slower for good has one cause: the version for the new thing becomes the entry of the region, and versions only get less typed, so what is known to fail is not tried again. The kinds that are known to stay slower are `KNOWN` and `SLOW` in the script. `SLOW` is only checked where `perf` can count instructions: run the script on such a machine after changes to the region compiler.
