@@ -121,6 +121,7 @@ static int vcheckmem (lua_State *L, StkId s, int n) {
       if (gnode(h, 0)->u.lid != (unsigned)k &&
           !luaJ_h_haslid(L, (Table *)(uintptr_t)a, (int)k) && !vcheckdead(h))
         vcheckfailed(s, "a layout", gnode(h, 0)->u.lid, l_castS2U(k));
+      if (!luaJ_lidtrue(L, h)) vcheckfailed(s, "the keys of a layout", 0, l_castS2U(k));
       return 1;
     case VO_BOUND:
       if (b + l_castS2U(k) >= h->asize) vcheckfailed(s, "an index", b + l_castS2U(k), h->asize);

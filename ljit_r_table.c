@@ -93,7 +93,8 @@ static int hashfull (const Table *t) {
 }
 
 /* a node for the short string 'k', which is not there, among 'mask' + 1 nodes of
-   which those from 'top' on are taken.  As 'insertkey' (ltable.c) */
+   which those from 'top' on are taken; the layout is another one then.  As
+   'insertkey' (ltable.c) */
 static inline Node *newnode (Node *node, unsigned mask, TString *k, Node **top) {
   Node *mp = node + (k->hash & mask);
   if (!keyisnil(mp)) {
@@ -114,6 +115,7 @@ static inline Node *newnode (Node *node, unsigned mask, TString *k, Node **top) 
   }
   mp->u.key_tt = ctb(LUA_VSHRSTR);
   keyval(mp).gc = obj2gco(k);
+  node->u.lid = 0;  /* (it came along if the first node was the free one) */
   return mp;
 }
 
@@ -243,7 +245,6 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
     if (size > 0) luaM_freemem(L, (char *)old - NODEHEAD(l - 1), NODEBYTES(l - 1));
   }
   n = newnode(t->node, sizenode(t) - 1u, tsvalue(key), &top);
-  gnode(t, 0)->u.lid = 0;  /* another layout */
   if (t->lsizenode >= 3) LASTFREE(t->node) = top;
   setobj(L, gval(n), v);
   invalidateTMcache(t);
@@ -256,9 +257,10 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
 /*
 ** Layouts.  All tables with the same strings as keys at the same nodes can have
 ** the same number, in their first node: one comparison then tells where the
-** fields of a table are.  A new hash part has none ('allochash'), a key that is
-** put into a node takes the number away ('insertkey', 'T_NEWKEY', 'revive'), and copies of
-** a template have that of the template.
+** fields of a table are.  Who changes which string is the key of a node takes the number
+** away: 'allochash', 'insertkey', 'T_NEWKEY', and here 'clearnodes', 'newnode', 'revive' and
+** 'dropkey'.  Nothing else has to: it says nothing of values and metatables, and a copy of
+** all nodes has it, too.  The check build compares ('luaJ_lidtrue').
 ** (Nodes with other keys, or with dead ones, count as free: nothing is said of
 ** them.  A string may die: then its number means whatever has its address, and
 ** no table with that number has it as a key.)
@@ -272,6 +274,20 @@ typedef struct JitLid {
   const void *key[1 << LIDBITS];
 } JitLid;
 #define KEYOF(n)	(keyisshrstr(n) ? (const void *)keystrval(n) : NULL)
+
+#if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
+/* has 't' the layout of its number?  (A key that the collector took is still found there) */
+int luaJ_lidtrue (lua_State *L, const Table *t) {
+  unsigned k, n = sizenode(t), id = gnode(t, 0)->u.lid;
+  const JitLid *y = id ? &HINT(L)->lids[id] : NULL;
+  if (id == 0) return 1;
+  for (k = 0; k < n && y->lsize == t->lsizenode; k++) {
+    const Node *o = gnode(t, k);
+    if (KEYOF(o) != y->key[k] && !(keyisdead(o) && keyval(o).gc == y->key[k])) return 0;
+  }
+  return k == n;
+}
+#endif
 
 /* the table 't' of a region has not the number 'want': has it that layout? */
 int luaJ_h_haslid (lua_State *L, Table *t, int want) {
@@ -304,6 +320,7 @@ int luaJ_givelid (lua_State *L, Table *t) {
   JitLid y;
   unsigned k, id, n = sizenode(t), x = n;
   if (isdummy(t) || t->lsizenode > LIDBITS) return 0;
+  lua_assert(luaJ_lidtrue(L, t));
   if ((id = gnode(t, 0)->u.lid) != 0) return cast_int(id);
   memset(&y, 0, sizeof(y));
   y.lsize = t->lsizenode;

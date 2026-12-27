@@ -436,6 +436,9 @@ LUAJ_FUNC JitTpl *luaJ_tplkey (lua_State *L, const JitTpl *tpl, TString *key);
 LUAJ_FUNC const JitTpl *luaJ_tplitems (const JitTpl *tpl, unsigned na);
 LUAJ_HELPER int luaJ_h_haslid (lua_State *L, Table *t, int want);
 LUAJ_HELPER int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i);
+#if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
+LUAJ_FUNC int luaJ_lidtrue (lua_State *L, const Table *t);
+#endif
 LUAJ_FUNC int luaJ_givelid (lua_State *L, Table *t);
 LUAJ_FUNC int luaJ_lidlacks (lua_State *L, const Table *t, const void *key);
 LUAJ_HELPER void luaJ_h_growlist (lua_State *L, Table *t, unsigned na);
