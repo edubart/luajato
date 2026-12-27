@@ -170,7 +170,7 @@ int vtoslot (VC *V, VR v, int slot) {
 }
 
 /* is 'v' made by exits? */
-#define VSUNK(v)	(VISOBJ(v) || VISFNEW(v))
+#define VSUNK(v)	(VOBNAME(v) || VISFNEW(v))
 
 /* An exit's list 'e' has values for slots, then, from its first VS_OBJ on, the objects to make,
    each with the values of its fields.  These wait in slots of their own: which one of them
@@ -210,7 +210,7 @@ static int vexitvalues (VC *V, const VSnap *s, int first) {
   for (j = first; j < s->n; j = k) {  /* the objects, those in fields first ... */
     for (k = j + 1; k < s->n && e[k].s != VS_OBJ; k++)
       if (VSUNK(e[k].v) && !vobcopy(V, e, k, area)) return 0;
-    if (!(VISOBJ(e[j].v) ? vobmake : vfnmake)(V, e[j].v, area + vobat(e, j), &e[j + 1],
+    if (!(VOBNAME(e[j].v) ? vobmake : vfnmake)(V, e[j].v, area + vobat(e, j), &e[j + 1],
                                             k - j - 1, at)) return 0;
   }
   for (j = 0; j < first; j++)  /* ... and the slots that have them */

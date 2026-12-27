@@ -243,7 +243,7 @@ static int vopen (VC *V, int head, int a, int run) {
     V->blocks[pre].snap = V->st.snap;
   }
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
-  if (run) { if (VISOBJ(RD(a + 1))) vreal(V, RD(a + 1)); RD(a + 3); }
+  if (run) { VR t = RD(a + 1); if (VISOBJ(t)) vreal(V, t); RD(a + 3); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
   l = V->nloops + 1; L = &V->loops[l];
   L->mem = mem;
@@ -444,7 +444,7 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
   else {  /* of an object: that is a table before the loop */
     for (k = 0; k < V->nobnames; k++) {
       VR r = L->start[k];
-      if (!VISOBJ(r)) continue;
+      if (!VOBNAME(r)) continue;
       for (j = 0; j < OB(r)->n; j++)
         if (OB(r)->f[j].name == s) V->bad = OB(r)->loop == L - V->loops ? OB(r)->from : r;
     }

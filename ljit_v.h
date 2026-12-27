@@ -479,7 +479,7 @@ typedef struct VOb {   /* an object */
   int bare;            /* a key of that got nil: others may be at other places */
   int n, loop;         /* n: of keys; loop: it stands for those of all turns */
   VR from;             /* of which it is a copy */
-  VR real;             /* the table that was made of it last, see 'vnow' */
+  VR real;             /* the table that was made of it last, see 'vstillob' */
   VObField f[VMAXKEYS];
 } VOb;
 
@@ -663,9 +663,12 @@ typedef struct VC {
 #define VGUESSED(r)	(VI(r)->op == VO_SLOT || VI(r)->op == VO_TMP)
 #define VDECIDED(r)	((void)(VGUESSED(r) && (VOLD(r)->guess = VG_DECIDED)))
 
-/* objects: tables that are not made */
-#define VISOBJ(r)  \
-	(VKNOWN(r) && VI(r)->ty == TY_OBJ)
+/* objects: tables that are not made.  'vreal' makes one, and gives its new name to all of the
+   state, but not to the variables of C.  So VISOBJ, which has to be asked before any use of an
+   object, looks up what the variable 'r' is now, and sets it to that: an old name is never used.
+   VOBNAME: is 'r' the name of an object?  In a state that is not the current one, or after it */
+#define VOBNAME(r)	(VKNOWN(r) && VI(r)->ty == TY_OBJ)
+#define VISOBJ(r)	(VOBNAME(r) && vstillob(V, &(r)))
 #define OB(r)	(&V->objs[VI(r)->k])
 static const char vmt = 0;
 #define VMT	((const TString *)&vmt)  /* the 'key' of its metatable */
@@ -849,6 +852,7 @@ V_FUNC VSet vlivearound (const VC *V, const VState *q, const VFrame *F);
 V_FUNC VR vobvalue (VC *V, VR r, const TString *key, lua_Integer i);
 /* the metatable of object 'r', or 0 */
 #define vobmeta(V,r)	vobvalue(V, r, VMT, 0)
+V_FUNC int vstillob (const VC *V, VR *r);
 V_FUNC VR vreal (VC *V, VR r);
 V_FUNC void vsnapobs (VC *V, VState *q, int at);
 

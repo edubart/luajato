@@ -123,7 +123,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
   int s;
   vlive(V, pc, on);
   for (s = 0; s < V->top; s++)  /* (first: it may leave) */
-    if (on[s] && VISOBJ(q->s[s])) vrealinstate(V, q, q->s[s]);
+    if (on[s] && VOBNAME(q->s[s])) vrealinstate(V, q, q->s[s]);
   for (s = 0; s < V->top; s++) {
     VR r = q->s[s], before = B->last;
     int any = VKNOWN(r) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
@@ -459,7 +459,7 @@ static int vcmpopt (VC *V, int pc, VR *x, VR *y) {
    other value.  Then '*x' and '*y' are booleans to compare instead */
 static void vcmpobj (VC *V, VR *x, VR *y) {
   if (*x != *y) {
-    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) { *x = vreal(V, *x); *y = vnow(V, *y); }
+    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) *x = vreal(V, *x);
     if (VISOBJ(*y) && vobevent(V, *y, TM_EQ)) *y = vreal(V, *y);
     if (V->R->why) return;
   }

@@ -796,10 +796,7 @@ static VR vsetmetatable (VC *V, VLibCall *c) {
   uint32_t nc;
   if (t == m) return (VR)fail(V->R, "v:metatable");
   if (VI(m)->ty == TY_NIL && VISOBJ(t) && vobmeta(V, t) == 0) return t;
-  if (VISOBJ(m)) {
-    m = vreal(V, m);
-    t = vnow(V, t);
-  }
+  if (VISOBJ(m)) m = vreal(V, m);
   if (V->R->why) return 0;
   if (VI(m)->ty == TY_TAB && V->example[m] != NULL &&
       nodeof(vtable(V, m), VEVENT(V, TM_GC), &nc) == NULL) {

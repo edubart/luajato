@@ -46,7 +46,7 @@ VSet vlivearound (const VC *V, const VState *q, const VFrame *F) {
 static void vholds (VC *V, const VState *q, VR r, VHeld *h) {
   int j;
   const VOb *o;
-  if (!VISOBJ(r) || h->n[VI(r)->k]++ > 0) return;
+  if (!VOBNAME(r) || h->n[VI(r)->k]++ > 0) return;
   o = OB(r);
   for (j = 0; j < o->n; j++)
     if (q->s[o->f[j].name] != 0) {
@@ -190,26 +190,29 @@ static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x)
     VOLD(t)->mem = t;  /* (not ISFRESH: the tag in 'e' is one of several) */
 }
 
-/* what 'r' is now: a table, if it was an object that has become one on the way to here
-   ('vreal' replaces it in the state, but a C variable may still name it) */
-static VR vnow (VC *V, VR r) {
-  int s;
-  VR t = VISOBJ(r) ? OB(r)->real : 0;
-  if (t == 0 || !vdom(V, VI(t)->block, V->st.block)) return r;
-  for (s = 0; s < V->nobnames; s++) if (V->st.s[s] == r) return r;
-  return t;
+/* is object '*r' still one?  Else '*r' becomes the table that was made of it on the way to here.
+   (No name of the state is that of an object with a table) */
+int vstillob (const VC *V, VR *r) {
+  VR t = OB(*r)->real;
+  if (t == 0 || !vdom(V, VI(t)->block, V->st.block)) return 1;
+#if defined(LUAI_ASSERT)
+  { int s; for (s = 0; s < V->nobnames; s++) lua_assert(V->st.s[s] != *r); }
+#endif
+  *r = t;
+  return 0;
 }
 
 /* a table for object 'r', for all names in the current state, and for the objects that it
-   holds: who used one of these before asks 'vnow' */
+   holds */
 VR vreal (VC *V, VR r) {
   int k = VI(r)->k, j, s, n = 0;
   unsigned char on[VMAXKEYS];
-  VR t, x, m = vobmeta(V, r);
+  VR t, x, m;
   VModel *e;
   VOb *o = &V->objs[k];
   const JitTpl *d;
-  if ((t = vnow(V, r)) != r) return t;
+  if (!vstillob(V, &r)) return r;
+  m = vobmeta(V, r);
   for (j = 0; j < o->n; j++) {
     const VObField *f = &o->f[j];
     if (V->st.s[f->name] == 0 || f->key == VMT) continue;
@@ -523,8 +526,8 @@ static int vobmeet (VC *V, VState *x, VState *y, int pc) {
   for (s = 0; s < V->nobnames; s++) {  /* (it grows) */
     VR u = x->s[s], v = y->s[s];
     if (!hx.on[s] || !hy.on[s]) continue;
-    if (!VISOBJ(u) && !VISOBJ(v)) continue;
-    if (VISOBJ(u) && VISOBJ(v) && vsameob(V, x, u, y, v)) {
+    if (!VOBNAME(u) && !VOBNAME(v)) continue;
+    if (VOBNAME(u) && VOBNAME(v) && vsameob(V, x, u, y, v)) {
       VR p;
       if (u == v) continue;
       if (hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) {
@@ -539,8 +542,8 @@ static int vobmeet (VC *V, VState *x, VState *y, int pc) {
         goto again;
       }
     }
-    if (VISOBJ(u)) vrealinstate(V, x, u);
-    if (VISOBJ(v)) vrealinstate(V, y, v);
+    if (VOBNAME(u)) vrealinstate(V, x, u);
+    if (VOBNAME(v)) vrealinstate(V, y, v);
     goto again;
   }
   return 1;
@@ -642,7 +645,7 @@ static int vobclose (VC *V, VLoop *L) {
     VR h = q[i].h, v = q[i].v;
     const VOb *o;
     if (h == VDEAD) continue;
-    if (!VISOBJ(h)) {
+    if (!VOBNAME(h)) {
       if (!VISOBJ(v)) { then.s[q[i].s] = v; continue; }
       if (seen->peel == PEEL_NONE) { seen->peel = PEEL_NOW; return -1; }
       vreal(V, v);
@@ -662,7 +665,7 @@ static int vobclose (VC *V, VLoop *L) {
         q[n++].v = VISOBJ(V->st.s[m]) || V->st.s[m] == VDEAD ? V->st.s[m] : vread(V, &V->st, m);
       }
     }
-    then.s[q[i].s] = h;
+    then.s[q[i].s] = h; OB(h)->real = 0;  /* (that of the next turn, a new one) */
   }
   V->st = then;
   return V->R->why == NULL;
@@ -674,7 +677,7 @@ static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
   int j;
   if (!VKNOWN(r)) return;
   if (VISFNEW(r)) { vsnapfn(V, q, r, done); return; }
-  if (!VISOBJ(r) || done[VI(r)->k]) return;
+  if (!VOBNAME(r) || done[VI(r)->k]) return;
   done[VI(r)->k] = 1;
   o = OB(r);
   for (j = 0; j < o->n; j++) vsnapob(V, q, q->s[o->f[j].name], done);
