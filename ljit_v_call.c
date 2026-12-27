@@ -83,9 +83,9 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   uint32_t n[3];
   int id;
   VR r, f, guard;
-  h = (const Table *)V->example[t];
+  h = vtable(V, t);
   if (h == NULL || nodeof(h, key, n) != NULL) return vnamed(V, t, key, 0, 0);
-  id = luaJ_givelid(V->R->L, (Table *)V->example[t]);
+  id = luaJ_givelid(V->R->L, vtable(V, t));
   if ((!isdummy(h) &&
        (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id)) ||  /* (it may be there with nil) */
       (o = vmethodof(V, h->metatable, key, n)) == NULL)
@@ -346,7 +346,7 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
   if (V->example[key] == NULL || V->example[t] == NULL ||
       (i->op == VO_NEW && !luaJ_mutated("t2.val.newex"))) return;  /* (made as seen) */
   setgcovalue(V->R->L, &k, (GCObject *)V->example[key]);
-  if (vhasmethod(V, (const Table *)V->example[t], &k, p)) return;
+  if (vhasmethod(V, vtable(V, t), &k, p)) return;
   V->example[t] = NULL;
   for (j = 1; j <= 16 && i->op == VO_LOAD && VI(i->a)->op == VO_PTR; j++) {
     setnilvalue(&o);
@@ -355,7 +355,7 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
     }
   }
   for (j = V->nir - 1; j > 1 && n < 32; j--) {
-    const Table *h = (const Table *)V->example[j];
+    const Table *h = vtable(V, (VR)j);
     if (VI(j)->ty != TY_TAB || h == NULL || h->tt != LUA_VTABLE) continue;
     n++;
     if (vhasmethod(V, h, &k, p)) { V->example[t] = V->example[j]; return; }
@@ -643,11 +643,11 @@ VR vevent (VC *V, VR x, TMS e) {
   uint32_t nc;
   VR m;
   if (VISOBJ(x)) {
-    if ((m = vobmeta(V, x)) == 0 || (mt = (const Table *)V->example[m]) == NULL ||
+    if ((m = vobmeta(V, x)) == 0 || (mt = vtable(V, m)) == NULL ||
         nodeof(mt, G(V->R->L)->tmname[e], &nc) == NULL) return 0;
     return vnamed(V, m, G(V->R->L)->tmname[e], 0, 0);
   }
-  if (VI(x)->ty != TY_TAB || (h = (const Table *)V->example[x]) == NULL ||
+  if (VI(x)->ty != TY_TAB || (h = vtable(V, x)) == NULL ||
       (mt = h->metatable) == NULL ||
       nodeof(mt, G(V->R->L)->tmname[e], &nc) == NULL) return 0;
   m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
@@ -657,7 +657,7 @@ VR vevent (VC *V, VR x, TMS e) {
 
 /* a check that table 't' has a layout without 'key', as the one seen; or 0 */
 int vlacks (VC *V, VR t, const TString *key, VR guard) {
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   int id = h ? luaJ_givelid(V->R->L, h) : 0;
   if (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id) return 0;
   WORLDG(VO_LID, 0, t, 0, id, guard);
@@ -666,7 +666,7 @@ int vlacks (VC *V, VR t, const TString *key, VR guard) {
 
 /* checks that table 'x' has no metamethod 'e'; or 0 */
 static int vnoevent (VC *V, VR x, TMS e) {
-  const Table *h = (const Table *)V->example[x];
+  const Table *h = vtable(V, x);
   VR m, guard;
   if (h == NULL) return 0;
   m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
@@ -726,7 +726,7 @@ static int vopcall (VC *V, int pc) {
 /* the '__index' function, or with 'v' the '__newindex' function, of table 't', which
    has no 'key'; or 0 */
 static VR vindexer (VC *V, VR t, const TString *key, VR v) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   TMS e = v ? TM_NEWINDEX : TM_INDEX;
   const TValue *o;
   uint32_t nc;
@@ -734,7 +734,7 @@ static VR vindexer (VC *V, VR t, const TString *key, VR v) {
   if (VISOBJ(t) && (m = vobmeta(V, t)) != 0) {
     VR x = vobvalue(V, t, key, 0);
     if (x != 0 && !visnil(V, x)) return 0;
-    return ((h = (const Table *)V->example[m]) != NULL &&
+    return ((h = vtable(V, m)) != NULL &&
             (o = nodeof(h, G(V->R->L)->tmname[e], &nc)) != NULL && ttisLclosure(o)) ?
            vevent(V, t, e) : 0;
   }

@@ -558,7 +558,7 @@ static VR vkeyof (VC *V, int a) {
 
 /* the table 't' seen has a class: an '__index' */
 int vclassed (const VC *V, VR t) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   return h != NULL && fasttm(V->R->L, h->metatable, TM_INDEX) != NULL;
 }
 
@@ -824,7 +824,7 @@ static int vfieldcall (VC *V, int pc) {
 
 /* may 'r' have a metamethod?  A table without a metatable may be a wrong guess, too */
 static int vhasmeta (const VC *V, VR r) {
-  const Table *h = (const Table *)V->example[r];
+  const Table *h = vtable(V, r);
   return VISOBJ(r) || (VI(r)->ty == TY_TAB && h != NULL && h->metatable != NULL);
 }
 

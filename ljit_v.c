@@ -72,6 +72,31 @@ static int valiases (const Proto *p) {
 #define VNEEDST1(op)  \
 	((op) == OP_LOADKX || (op) == OP_TBC || (op) == OP_CLOSURE)
 
+/* Would an instruction of a loop run as in tier 1 in the region, though the loop has a
+   region of its own where none does?  Then that is better, if the loop makes many turns.  (A
+   call of a known function is as good, and so is a way out) */
+static int vworse (VC *V) {
+  TR *R = V->R;
+  VR i;
+  int k;
+  for (i = V->chain[VO_T1]; i; i = VI(i)->prev) {
+    int f = VI(i)->k >> 25, pc = VI(i)->k & 0x1ffffff;
+    const VBlock *B = &V->blocks[VI(i)->block];
+    if (B->loop == 0 || B->term == VT_LAST || VI(i)->ty) continue;
+    R->ver->nt1++;
+    for (; f >= 0; pc = V->frames[f].callpc, f = V->frames[f].parent) {
+      const JitT2Proto *tp = luaJ_t2_of(V->frames[f].scan->p);
+      for (k = 0; tp && k < tp->n; k++) {
+        const JitT2Ref *r = &tp->r[k];
+        if (r != R->ref && !r->fun && r->state == T2S_ON && r->head <= pc && pc <= r->end &&
+            r->ver->nt1 == 0 && r->manyturns && !luaJ_mutated("t2.val.worse"))
+          return R->worse = 1, !fail(R, "v:worse");
+      }
+    }
+  }
+  return 0;
+}
+
 /* the whole region: its code, or NULL */
 static unsigned char *vregion (TR *R) {
   VC *V;
@@ -115,7 +140,7 @@ static unsigned char *vregion (TR *R) {
   V->eras = (VEra *)tmemraw(R, (size_t)VMAXER * sizeof(VEra));
   V->pend = (VPend *)tmemraw(R, (size_t)VMAXPEND * sizeof(VPend));
   if (R->why) return NULL;
-  if (vbuild(V) && vneeds(V) &&
+  if (vbuild(V) && !vworse(V) && vneeds(V) &&
       vlint(V) &&
       vregs(V) &&
 #if defined(VDUMP)
@@ -141,6 +166,14 @@ static unsigned char *vregion (TR *R) {
   return NULL;
 }
 
+/* is 'pc' in the function of region 'r' before all of its loops? */
+static int beforeloops (const JitT2Ref *r, const Instruction *pc) {
+  const JitT2Proto *tp = r->owner;
+  int i, n = tp->p->sizecode;
+  for (i = 1; i < tp->n; i++) if (tp->r[i].head < n) n = tp->r[i].head;
+  return n < tp->p->sizecode && pc >= tp->p->code && pc < tp->p->code + n;
+}
+
 /* compile region 'r' for the live frame 'ci', whose registers are in their slots: the
    first version, or one for the guard 'g'.  0: there is none */
 int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) {
@@ -153,6 +186,8 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   if (g == NULL) luaJ_keepfn(L, NULL);
   if ((R->ver = newver(L, r, g)) == NULL) return 0;
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
+  R->early = r->fun && (g ? beforeloops(r, g->v->checks[r->failed].at.pc) :
+                            r->owner->later == NULL);
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) {
     R->mem->next = NULL; *kept = NULL;
@@ -178,7 +213,10 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
               "%d bytes, %d inlined, version %d\n", what, r->head + 1,
               r->end + 1, line, (int)R->ver->size, R->nfn, r->nver + 1);
   }
-  if (code == NULL) freever(G(L)->jit, R->ver);
+  if (code == NULL) {
+    if (R->worse && r->nver) luaJ_t2_unprobe(r);  /* its loops have regions of their own */
+    freever(G(L)->jit, R->ver);
+  }
   else {
     JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;

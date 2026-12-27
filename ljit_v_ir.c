@@ -233,6 +233,30 @@ static int vjoin (int a, int b) {
   return TY_WAYS;
 }
 
+/* a table that was made here, and since then nothing changed any type or layout */
+#define ISFRESH(t)	(VI(t)->op == VO_NEW && VI(t)->mem == V->st.v[VK_TAGS])
+
+/* the table that was seen as 't', or NULL: of one that is made here, and was changed, the
+   one in its slot when this was compiled ('vseenlive'), or else what it was made from */
+static Table *vtable (const VC *V, VR t) {
+  Table *e = (Table *)V->example[t];
+  return e && VI(t)->op == VO_NEW && !ISFRESH(t) && EXLIVE(e) ? EXLIVE(e) : e;
+}
+
+/* the object now in slot 's' is an example of its value 'r', if there is no better one:
+   the frame is in the middle of the region, where most slots have what they will have.
+   (That object is only a guess: what is made from it is checked) */
+static VR vseenlive (VC *V, VR r, int s) {
+  const TValue *o = frameval(V->R, s);
+  int ty = VI(r)->ty;
+  if (V->R->early || s >= V->R->p->maxstacksize || ISK(r) || !ISPTR(ty) || o == NULL ||
+      vtypeof(o) != ty || !(iscollectable(o) || ttislcf(o))) return r;
+  if (VI(r)->op == VO_NEW) EXLIVE(V->example[r]) = hvalue(o);
+  else if (V->example[r] == NULL || (VI(r)->op == VO_PHI && VI(VI(r)->a)->op == VO_NEW))
+    V->example[r] = val_(o).p;
+  return r;
+}
+
 /* the value that slot 's' has at the start of each turn of 'L'.  Its next one comes
    in 'vclose' */
 static VR vloopphi (VC *V, VLoop *L, int s) {
@@ -319,10 +343,10 @@ VR vread (VC *V, VState *q, int s) {
       L->phiof[s] = vloopphi(V, L, s);
       L->slots[L->nphi++] = (VR)s;
     }
-    return L->phiof[s];
+    return vseenlive(V, L->phiof[s], s);
   }
-  if (r != 0) return VI(r)->op == VO_NONE ? vconstbits(V, TY_NIL, 0) : r;
-  return vslot(V, V->blocks[q->block].era, s);
+  if (r == 0) r = vslot(V, V->blocks[q->block].era, s);
+  return VI(r)->op == VO_NONE ? vconstbits(V, TY_NIL, 0) : vseenlive(V, r, s);
 }
 
 /* the same in the state now, but for one of any type: that has the type that it had when a

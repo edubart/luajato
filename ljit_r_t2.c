@@ -158,12 +158,47 @@ static void freedeps (JitT2Ref *r) {
 /* }====================================================== */
 
 
-/*
-** The probe of a candidate without code: compile its region from the live
-** frame.  Never throws, allocates no Lua memory, runs no Lua code.
-*/
-void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
+/* a function that has just begun has nothing in its slots that its region could be compiled
+   for.  If it has a loop with a region, the last such one tells the time: its next turn comes
+   to the probe again */
+#define LATERCALLS	64	/* (after so many calls that did not get there it is no more waited) */
+
+static int waitforloop (JitT2Proto *tp) {
+  JitT2Ref *r = &tp->r[tp->n - 1];
+  while (r > tp->r && !(r->state == T2S_ON && r->nentry)) r--;
+  if (r == tp->r || luaJ_mutated("t2.later")) return 0;
+  tp->later = r; tp->laterentry = r->entry;
+  r->entry = NULL; r->nhot = 1;
+  tp->r[0].nhot = LATERCALLS;
+  luaJ_t2_relink(r, r->probe.at);
+  return 1;
+}
+
+/* the loop has its region again */
+static void endwait (JitT2Proto *tp) {
+  JitT2Ref *r = tp->later;
+  if (r->state == T2S_ON && r->entry == NULL) {
+    r->entry = tp->laterentry;
+    luaJ_t2_relink(r, r->entry);
+  }
+  tp->later = NULL;
+}
+
+/* were there at least 32 turns of loop 'r' for each turn of the one around it, or call? */
+static int hasmanyturns (lua_State *L, const JitT2Ref *r) {
+  const JitT2Proto *tp = r->owner;
+  uint32_t n = luaJ_threshold(L, 0);
+  int i;
+  for (i = 0; i < tp->n; i++) {
+    const JitT2Ref *a = &tp->r[i];
+    if (a != r && a->head <= r->head && r->end <= a->end && (n - a->nhot) * 32 > n) return 0;
+  }
+  return 1;
+}
+
+static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   r->state = T2S_OFF;
+  r->manyturns = hasmanyturns(L, r);
   if (luaJ_t2_stats(G(L)->jit)->off ||
       !costof(2, luaJ_tr_compile(L, ci, r, NULL))) {
     luaJ_t2_stats(G(L)->jit)->nrejected++;
@@ -172,6 +207,25 @@ void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   }
   r->state = T2S_ON;
   return r->entry;
+}
+
+/*
+** The probe of a candidate without code: compile its region from the live
+** frame.  Never throws, allocates no Lua memory, runs no Lua code.
+*/
+void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
+  JitT2Proto *tp = r->owner;
+  if (r == tp->later) {
+    tp->r[0].nhot = 0;
+    (void)enter(L, ci, &tp->r[0]);
+    endwait(tp);
+    return r->entry;
+  }
+  if (r->fun) {
+    if (tp->later != NULL) endwait(tp);
+    else if (waitforloop(tp)) return NULL;
+  }
+  return enter(L, ci, r);
 }
 
 

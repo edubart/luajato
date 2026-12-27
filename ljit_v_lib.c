@@ -728,14 +728,14 @@ static VR vsetmetatable (VC *V, const VLibCall *c) {
   }
   if (V->R->why) return 0;
   if (VI(m)->ty == TY_TAB && V->example[m] != NULL &&
-      nodeof((const Table *)V->example[m], VEVENT(V, TM_GC), &nc) == NULL) {
+      nodeof(vtable(V, m), VEVENT(V, TM_GC), &nc) == NULL) {
     vhasnt(V, m, TM_GC, 0);
     if (VISOBJ(t) && vobmeta(V, t) == 0) {
       if (vobset(V, t, VMT, 0, m)) return t;
       t = vreal(V, t);
     }
     if (V->R->why) return 0;
-    if (VISCOPY(t) ? ((const Table *)V->example[t])->metatable == NULL :
+    if (VISCOPY(t) ? vtable(V, t)->metatable == NULL :
                      VI(t)->op == VO_NEW && VI(t)->c == 0) {
       VR guard;
       (void)vmeta(V, t, &guard);  /* (it has none) */
@@ -752,7 +752,7 @@ static VR vsetmetatable (VC *V, const VLibCall *c) {
    failed: wherever it is, a value of any type */
 static VR vfieldof (VC *V, const VLibCall *c) {
   VR t = c->arg[0], key = c->arg[1], guard = 0;
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   const TString *s = (const TString *)V->example[key];
   if (h && ISK(key) && strisshr(s) && vfact(V, VF->code + V->pc) == NULL &&
       vlayout(V, t, &guard)) {
@@ -780,8 +780,8 @@ static VR vcopylist (VC *V, const VLibCall *c) {
   if ((e = (Table *)tmem(V->R, sizeof(*e))) == NULL) return 0;
   *e = d->t;
   if (V->example[t]) {
-    e->array = ((const Table *)V->example[t])->array;
-    e->asize = ((const Table *)V->example[t])->asize;
+    e->array = vtable(V, t)->array;
+    e->asize = vtable(V, t)->asize;
   }
   if (V->nargs < 2) V->nargs = 2;
   x = vsnapnow(V);
@@ -797,7 +797,7 @@ static VR vcopylist (VC *V, const VLibCall *c) {
 /* table.unpack(t, i, j) of a list that has as many items as are wanted, or as this one */
 static VR vunpack (VC *V, const VLibCall *c) {
   VR t = c->arg[0], i = c->n > 1 ? c->arg[1] : vconstint(V, 1), r[8], u, v;
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   int want = c->want, j;
   lua_Integer x, y, n;
   if (want < 0 && c->n == 1 && GET_OPCODE(VF->code[c->pc + 1]) == OP_SETLIST)

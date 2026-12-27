@@ -745,7 +745,7 @@ static int vturn (VC *V, int pc) {
 /* what a loop over 'next' finds in table 't': the types of its keys and values, and
    the first ones; TY_WAYS: several.  Tables with both parts are refused */
 static int ventries (VC *V, VR t, int *ty, TValue *o) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   unsigned i, n;
   if (vfact(V, VF->code + V->pc)) ty[0] = ty[1] = TY_WAYS;  /* (others had other types) */
   else ty[0] = ty[1] = 0;
@@ -778,7 +778,7 @@ static int ventries (VC *V, VR t, int *ty, TValue *o) {
   return 1;
 }
 
-#define VHASHED(t)	(V->example[t] == NULL || ((const Table *)V->example[t])->asize == 0)
+#define VHASHED(t)	(V->example[t] == NULL || vtable(V, t)->asize == 0)
 #define VNODES(t)	WORLD(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, node))
 
 /* what the spare slot k has got, like 'o' if that is not nil */
@@ -890,7 +890,7 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   hash = VHASHED(t);
   whole = (F->scan->kill[head - F->scan->head] == ~(uint64_t)0 ||
            vfailed(V, &F->code[call]) || vfailed(V, &F->code[V->pc]) ||
-           (V->example[t] && !hash && !isdummy((const Table *)V->example[t])));
+           (V->example[t] && !hash && !isdummy(vtable(V, t))));
   if (first) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)) ||
         !visnil(V, RD(a + 2)) || !visnil(V, RD(a + 3)) || n > 2) {
@@ -976,7 +976,7 @@ static int vpairs (VC *V, int a, int b) {
   vconstfn(V, f);
   t = RD(a + 1);
   if (V->R->why || !ISTAB(t)) return -1;
-  h = (const Table *)V->example[t];
+  h = vtable(V, t);
   if (b != 2 || (h != NULL && h->metatable != NULL && !tagisempty(luaH_getshortstr(
                      h->metatable, luaJ_name(V->R->L, NM_PAIRS), &o)))) {
     V->R->why = "v:pairs"; return -1;

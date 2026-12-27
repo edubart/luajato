@@ -28,9 +28,6 @@ static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
   return r;
 }
 
-/* a table that was made here, and since then nothing changed any type or layout */
-#define ISFRESH(t)	(VI(t)->op == VO_NEW && VI(t)->mem == V->st.v[VK_TAGS])
-
 /* the loops around here change this, too: those that did not know it begin again.
    'which': 0: these kinds of memory; 1: these slots of the region's function */
 static void vchanges (VC *V, int which, VSet m) {
@@ -165,7 +162,7 @@ static void vbarrier (VC *V, VR a, VR b, int k) {
 /* 't' has the keys of the table that was seen, at the same nodes, and no others.
    '*guard': what 't' needs, and then this check */
 static int vlayout (VC *V, VR t, VR *guard) {
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   int id = 0;
   if (ISFRESH(t)) return 1;
   if (h == NULL || (!isdummy(h) && (id = luaJ_givelid(V->R->L, h)) == 0))
@@ -178,7 +175,7 @@ static int vlayout (VC *V, VR t, VR *guard) {
 
 /* the metatable of 't', or 0 if there is none; '*guard': the check for that */
 static VR vmeta (VC *V, VR t, VR *guard) {
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   VR m;
   *guard = 0;
   if (ISFRESH(t) && VI(t)->d == V->st.v[VK_WORLD]) return VI(t)->c;  /* (as it was
@@ -203,7 +200,7 @@ static const TValue *vseenkey (VC *V, Table *h, const TString *key) {
 /* the metatable 'm' (0: none) has no metamethod 'e'.  One with too many keys for a layout
    says so by its 'flags', where any new key clears that */
 static void vhasnt (VC *V, VR m, TMS e, VR guard) {
-  Table *h = (Table *)V->example[m];
+  Table *h = vtable(V, m);
   if (m && h && e <= TM_EQ && !isdummy(h) && luaJ_givelid(V->R->L, h) == 0) {
     if (gfasttm(G(V->R->L), h, e) != NULL) V->R->why = "v:metamethod";  /* (it sets them) */
     else {
@@ -213,7 +210,7 @@ static void vhasnt (VC *V, VR m, TMS e, VR guard) {
         PURE(VO_NZ, 0, vintarith(V, VO_BAND, f, vconstint(V, 1 << e)), 0, 0);
     }
   }
-  else if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, (Table *)V->example[m], VEVENT(V, e))))
+  else if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, vtable(V, m), VEVENT(V, e))))
     V->R->why = "v:metamethod";
 }
 
@@ -373,7 +370,7 @@ static GCObject *vseenobj (VC *V, VR r) {
 /* t[i], where i is a string or an object; 'v': the value to be stored, or 0 */
 static VR vkeyed (VC *V, VR t, VR i, VR v) {
   TRFact *f = VFACT;
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   int ty = VI(i)->ty, k;
   GCObject *obj;
   VR r;
@@ -412,7 +409,7 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
 
 /* the item of a table that was seen */
 static int vseen (VC *V, VR t, lua_Integer k, TValue *o) {
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   if (h == NULL || h->asize == 0) return 0;
   if (l_castS2U(k) - 1u >= h->asize || tagisempty(*getArrTag(h, k - 1))) k = 1;
   if (tagisempty(*getArrTag(h, k - 1))) return 0;
@@ -513,7 +510,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
    loop?  Then its turns append items */
 static int vappends (const VC *V, VR t, VR b, lua_Integer k) {
   const VLoop *L = &V->loops[V->loop];
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   const TValue *o = s2v(V->R->base + (L->a < 0 ? 0 : L->a));
   if (V->frame || !V->loop || L->outer || L->a < 0 || L->index != b || h == NULL ||
       !ttisinteger(o) || ivalue(o) <= 0 || !ttisinteger(o + 1) || !ttisinteger(o + 2)) return 0;
@@ -524,7 +521,7 @@ static int vappends (const VC *V, VR t, VR b, lua_Integer k) {
 /* '*o' is a value of type 'ty' (0: any but nil) that the table which was seen as 't' has
    anywhere, or nil.  Its type, or 0 */
 static int vsuchitem (VC *V, VR t, int ty, TValue *o) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   int i, is, n = h == NULL || isdummy(h) ? 0 : (int)sizenode(h);
   for (i = 1; h != NULL && i <= 64 && i <= (int)h->asize; i++)
     if ((is = vseen(V, t, i, o)) != 0 && (is == ty || ty == 0)) return is;
@@ -622,7 +619,7 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
     VI(r)->exit = sn;
   }
   else if (ty == 0 || ty == TY_NIL || (failed & FAILED_TYPE) ||
-           (!ttisnil(&o) && ((const Table *)V->example[t])->asize == 0))  /* (in the hash part) */
+           (!ttisnil(&o) && vtable(V, t)->asize == 0))  /* (in the hash part) */
     r = vany(V, t, b, 0, (int)k, ty ? ty : TY_FLT);
   else {
     VPlace P = vitemat(ARRAYOF(t), b, k, &o);
@@ -651,7 +648,7 @@ static VR vtake (VC *V, VR t, VR i) {
    'guard' says is there */
 static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
   const TString *ix = VEVENT(V, TM_INDEX);
-  if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, (Table *)V->example[m], ix))) {
+  if (m && vlayout(V, m, &guard) && !isabstkey(vseenkey(V, vtable(V, m), ix))) {
     m = vnamed(V, m, ix, 0, guard);
     if (V->R->why || VI(m)->ty != TY_TAB || V->deep == VMAXINDEX) {
       if (V->R->why == NULL) V->R->why = "v:__index";
@@ -714,7 +711,7 @@ static int vnametypes (VC *V, const void *key, int types) {
    failure is made when all slots have their values.  RECURSION: no value changes that */
 static const char RECURSION[] = "v:recursion";
 static int vtooearly (const VC *V) {
-  return V->loop && V->R->ref->fun && V->R->ref->nver == 0 && luaJ_threshold(V->R->L, 0) > 1;
+  return V->loop && V->R->early && luaJ_threshold(V->R->L, 0) > 1;
 }
 
 /* does the slot that 't' comes from hold no table now? (a version made when it does is
@@ -730,7 +727,7 @@ static int vother (VC *V, VR t) {
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
 static int vfieldtypes (VC *V, VR t, VR key, const TRFact *f, TValue *o, int *has) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
   int seen = f ? f->types : 0, i;
   TValue k;
@@ -796,7 +793,7 @@ static VR vanynamed (VC *V, VR t, const TString *key) {
 
 /* rawget(t, key), a string, of tables of more than one layout */
 static VR vrawany (VC *V, VR t, VR key) {
-  const Table *h = (const Table *)V->example[t];
+  const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
   TRFact *f = VFACT;
   TValue o, k;
@@ -826,7 +823,7 @@ static VR vrawany (VC *V, VR t, VR key) {
    (or did for three keys of 't': its 'moved' counts them), or tier 1 saw it at several
    places (in an inlined function: maybe for other callers); 'any': or else ('f->failed') */
 static int vfixed (VC *V, VR t, const TString *key, const TRFact *f, int any) {
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   const TValue *o;
   if (h == NULL || ISFRESH(t)) return h != NULL;
   /* what fails here will for its other keys */
@@ -874,7 +871,7 @@ static VR vinherit (VC *V, VR t, const TString *key) {
    that; the absent key as 'P->seen': 't' does not have it.  'guard': what 't' needs */
 static int vfieldplace (VC *V, VR t, const TString *key, VR guard, VPlace *P) {
   const TRFact *f = VFACT;
-  Table *h = (Table *)V->example[t];
+  Table *h = vtable(V, t);
   const TValue *o;
   if (h != NULL && !isabstkey(o = vseenkey(V, h, key)) && !ISFRESH(t) &&
       (const char *)o - (const char *)h->node < 1 << 24 &&  /* ('nodenc') */

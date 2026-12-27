@@ -900,6 +900,7 @@ static void t2probed (Comp *C, JitProto *jp) {
     pr = &luaJ_t2_ref(C->J.t2, pc)->probe;
     kind = coderef(C, &C->items[C->probe[pc]], JIT_HOLE_TARGET, &t);
     pr->to = jp->code + C->items[resolve(C, kind, t)].off;
+    pr->at = jp->code + C->items[C->probe[pc]].off;
     pr->code = jp->code + item->off;
     pr->cold = jp->code + item->coff - jit_stencils[item->st].size;
     pr->size = item->size;
@@ -1207,6 +1208,12 @@ void luaJ_freeproto_ (lua_State *L, Proto *p) {
       (void)luaH_pset(own, &at, &G(L)->nilvalue);
   }
   freejp(js, jp);
+}
+
+
+/* the region candidates of 'p', or NULL */
+const JitT2Proto *luaJ_t2_of (const Proto *p) {
+  return p->jit ? (const JitT2Proto *)p->jit->t2 : NULL;
 }
 
 

@@ -199,6 +199,7 @@ typedef struct TRVer {
   int nfailed;
   struct { int check, tag, n; } failed[MAXFAILED];  /* which ones, with what tag last,
                                    and how often */
+  int nt1;             /* instructions of loops that run as in tier 1 */
   int nfact;
   TRFact fact[1];      /* [nfact]: what it was compiled with */
 } TRVer;
@@ -264,6 +265,9 @@ typedef struct TR {
   JitT2Ref *ref; TRVer *ver;
   int head, end;
   const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
+  int worse;           /* it was given up for the regions of its loops */
+  int early;           /* its function has not come to its loops: what is in the slots was
+                          left there by earlier calls, but for the arguments */
   int usesci;          /* a value is in the register of 'ci' */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
@@ -607,6 +611,8 @@ static const char vmt = 0;
 ** Slots, and their values in the current state
 */
 #define VNEXT(s)	((s) + 1 == V->top ? VFLD : (s) + 1)  /* the name after 's' that is used */
+/* behind a table made here ('vexample'), for 'vtable': that in its slot */
+#define EXLIVE(e)	(((Table **)(void *)(e))[-2])
 /* reading them, RDSLOT and RDANY as they are: maybe of any type (TY_WAYS).  RDOPT gives that one
    type, and RD also asks that it is no nil; both may make a check for it.  RDSLOT takes a slot,
    the others a register of the frame */

@@ -120,18 +120,19 @@ static uint32_t vobplace (const VOb *o, const JitTpl *d, int j, int *item) {
   return isabstkey(v) ? 0 : nodenc(t, v);
 }
 
-/* a table that looks like the copies of the template 'd' (for V->example), behind 'd' */
-#define EXTPL(e)	(((const JitTpl *const *)(const void *)(e))[-1])
+/* a table that looks like the copies of the template 'd' (for V->example), behind 'd' and
+   room for EXLIVE */
+#define EXTPL(e)	(((const JitTpl **)(void *)(e))[-1])
 
 static Table *vexample (VC *V, const JitTpl *d) {
   const Table *s = &d->t;
   size_t nb = isdummy(s) ? 0 : d->nbytes;
   size_t na = s->asize * (sizeof(Value) + 1) + sizeof(unsigned);
-  const JitTpl **p = (const JitTpl **)tmem(V->R, sizeof(*p) + sizeof(Table) + nb + na);
-  char *b = (char *)(p + 1);
+  const JitTpl **p = (const JitTpl **)tmem(V->R, 2 * sizeof(*p) + sizeof(Table) + nb + na);
+  char *b = (char *)(p + 2);
   Table *t = (Table *)(void *)b;
   if (p == NULL) return NULL;
-  *p = d;
+  EXTPL(t) = d;
   *t = *s;
   if (nb != 0) {
     memcpy(b + sizeof(Table), (const char *)s->node - d->nhead, nb);
@@ -274,7 +275,7 @@ static int vobevent (VC *V, VR r, TMS e) {
   const Table *mt;
   uint32_t nc;
   if (m == 0) return 0;
-  if ((mt = (const Table *)V->example[m]) == NULL) return -1;
+  if ((mt = vtable(V, m)) == NULL) return -1;
   if (nodeof(mt, G(V->R->L)->tmname[e], &nc) != NULL) return 1;
   vhasnt(V, m, e, 0);
   return 0;

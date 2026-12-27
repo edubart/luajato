@@ -56,6 +56,7 @@ typedef struct JitT2Probe {
   uint32_t size;               /* hot bytes kept (tail jump stripped) */
   int st, hole;                /* its stencil */
   void *to;                    /* the address without the probe */
+  void *at;                    /* the probe's, which it had first */
 } JitT2Probe;
 
 /* one candidate (C heap; the address is patched into its probe, so it
@@ -63,6 +64,8 @@ typedef struct JitT2Probe {
 typedef struct JitT2Ref {
   void *entry;            /* region code entry, or NULL */
   int state;              /* T2S_* */
+  int manyturns;          /* when it was compiled, those of the loop were many for each
+                             turn of the loop around it, or call */
   int head, end;          /* first and last pc (loops: the back-edge) */
   int fun;                /* a function body, entered from its prologue
                              (with '...': after OP_VARARGPREP) */
@@ -86,6 +89,9 @@ typedef struct JitT2Proto {
   int n;
   struct JitState *js;  /* (luaJ_t2_unprobe) */
   uint32_t work;        /* see LUAJ_MAXWORK */
+  JitT2Ref *later;      /* the loop in which the region of the function is compiled, or
+                           NULL, ... */
+  void *laterentry;     /* ... and the entry of its own region */
   JitT2Ref r[1];  /* [n] */
 } JitT2Proto;
 
@@ -151,6 +157,7 @@ T2_FUNC JitT2Stats *luaJ_t2_stats (struct JitState *js);
 T2_FUNC void luaJ_t2_relink (JitT2Ref *r, const void *to);
 T2_FUNC void luaJ_t2_unprobe (JitT2Ref *r);
 T2_FUNC void **luaJ_t2_depsof (lua_State *L, Proto *p);
+T2_FUNC const JitT2Proto *luaJ_t2_of (const Proto *p);
 
 /* -DLUAJ_STATS (make stats): what compiling costs, printed at exit.
    costof: the value of 'e', its time counted for tier 't'; costadd: one
