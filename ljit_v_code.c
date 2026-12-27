@@ -384,7 +384,6 @@ static double vabout (VC *V, VR r, int depth) {
   a = vabout(V, i->a, depth - 1); b = vabout(V, i->b, depth - 1);
   if (i->op == VO_MUL) return a * b;
   if (i->op == VO_BAND) return a < b ? a : b;
-  if (i->op == VO_PHI) return a < b ? b : a;
   return a + b;
 }
 
@@ -936,7 +935,7 @@ static int vmoves (VC *V, int b, int to) {
   VR r;
   for (r = V->blocks[to].phi; r; r = VI(r)->next) {
     VR s = way ? VI(r)->b : VI(r)->a;
-    if (V->need[r] < 2 || s == r || s == 0 || PLACE(s) == PLACE(r)) continue;
+    if (V->need[r] < 2 || s == 0 || PLACE(s) == PLACE(r)) continue;
     if (n == 2 * VNAMES) return fail(V->R, "v:moves");
     m[n].v = r; m[n].src = s; m[n].to = PLACE(r); m[n++].from = PLACE(s);
   }
@@ -958,8 +957,7 @@ static int vearly (VC *V, int b, int to) {
   int p = V->bpos[b];
   VR r, u;
   for (r = V->blocks[to].phi; r; r = VI(r)->next) {
-    if (V->need[r] < 2 || VI(r)->b == 0 || VI(r)->b == r ||
-        V->loc[VI(r)->b] == V->loc[r]) continue;
+    if (V->need[r] < 2 || VI(r)->b == 0 || V->loc[VI(r)->b] == V->loc[r]) continue;
     for (u = 1; u < V->nir; u++)
       if (V->loc[u] == V->loc[r] && VISFLT(u) == VISFLT(r) && V->pos[u] < p &&
           V->end[u] > p) return 0;
