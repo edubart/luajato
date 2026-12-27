@@ -346,7 +346,7 @@ w[[
   "no-exceptions", "no-strict-aliasing", "no-tree-vectorize", "no-math-errno",  \
   "align-functions=1", "align-loops=1", "align-jumps=1", "align-labels=1", "no-ipa-icf",  \
   "live-range-shrinkage", "no-crossjumping", "no-reorder-blocks-and-partition", "no-inline",  \
-  "no-ipa-ra", "omit-frame-pointer")
+  "no-ipa-ra", "omit-frame-pointer", "no-ivopts", "no-tree-slsr", "no-tree-reassoc")
 ]]
 hmacros.ljit_stencil_h = nil
 expand(read("ljit_x86_64.h"))

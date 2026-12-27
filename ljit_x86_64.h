@@ -157,6 +157,7 @@ JIT_VALUE(jit_u64, uint64_t, "movabs $0x7ffffffffffffff0, %0" JIT_HOLEHERE(8, 0,
 #define MAINPOSK(t,h)	__extension__ ({ size_t k_ = JIT_BIT((t)->lsizenode) - 1;  \
 	__asm__("andq $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0) : "+r"(k_) : JIT_H(h) : "cc");  \
 	gnode(t, k_); })
+#define JIT_OPAQUE(p)	__asm__("" : "+r"(p));
 /* (a pragma cannot set -fno-math-errno for a function of the C library) */
 #define JIT_SQRT(f)	({ double r_; __asm__("sqrtsd %1, %0" : "=x"(r_) : "xm"((double)(f))); r_; })
 #if defined(__PIC__)
@@ -398,6 +399,7 @@ typedef struct JitIns {
   uint8_t term, slow, call;   /* the code ends; as in ljitgen.lua */
   uint8_t cc;                 /* condition of a branch */
   uint8_t bad;                /* holes were joined */
+  uint8_t nop;
   uint8_t imm;                /* it may have a hole that is noted */
   uint8_t relat, relkind;     /* place of the relocation to 'dst'... */
   int8_t bias;                /* ... and what is added */
@@ -416,11 +418,15 @@ static void jit_arch_magic (JitIns *x, int k, int at, int kind) {
   memcpy(&v, x->src + at, 4);
   a = (uint32_t)v - JIT_MAGIC0 + JIT_MAGICSTEP / 2;
   h = a / JIT_MAGICSTEP;
-  if (h >= 64) {  /* the sum or the difference of two? */
-    a = (uint32_t)v - 2u * JIT_MAGIC0;
-    if (a > 0x80000000u) a = (v < 0 ? 0u - (uint32_t)v : (uint32_t)v);
-    x->bad |= (a < 128u * JIT_MAGICSTEP && a >= JIT_MAGICSTEP / 2 &&
-               (a + 0x400) % JIT_MAGICSTEP < 0x800);
+  if (h >= 64) {  /* is it what is left of two or more: M + N, M - N, -M? */
+    static const uint32_t from[4] = { 2u * JIT_MAGIC0, 0u - JIT_MAGIC0, 0, 0 };
+    int i;
+    for (i = 0; i < 4; i++) {
+      uint32_t d = (uint32_t)v - from[i];
+      if (i == 1 || i == 3) d = 0u - d;
+      x->bad |= (d >= (i < 2 ? 0u : JIT_MAGICSTEP / 2u) && d < 128u * JIT_MAGICSTEP &&
+                 (d + 0x400) % JIT_MAGICSTEP < 0x800);
+    }
     return;
   }
   x->mhole[k] = (uint8_t)(h + 1);
@@ -470,10 +476,12 @@ static int jit_arch_decode (const unsigned char *p, JitIns *x) {
     else if ((op >= 0x70 && op <= 0x73) || op == 0xa4 || op == 0xac || op == 0xba ||
              op == 0xc2 || (op >= 0xc4 && op <= 0xc6)) immsize = 1;
     else if (op == 0x0b) x->term = 1;
+    else if (op == 0x1f) x->nop = 1;
     else if (!hasmodrm && (op < 0xc8 || op > 0xcf) && op != 0x05 && op != 0xa2) return 0;
   }
   else if (!two) {
     int z = op16 ? 2 : 4;
+    x->nop = (op == 0x90 && p == s + 1);
     if (op < 0x40) {
       if ((op & 7) == 4) immsize = 1;
       else if ((op & 7) == 5) immsize = z;

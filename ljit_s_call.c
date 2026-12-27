@@ -223,6 +223,7 @@ TAILCALLN(v, top, top - ra, func,
   int nparams1 = (int)JIT_U32(C);  \
   int n = JIT_U32(B) ? (int)JIT_U32(B) - 1 : (int)(L->top.p - ra);  \
   int i, wanted = get_nresults(cs);  \
+  JIT_OPAQUE(ra)  \
   if (jit_unlikely(L->hookmask))  \
     RET_WITHHOOK(n, nparams1);  \
   if (nparams1)  \

@@ -40,9 +40,6 @@
 #include "ljit_t2.h"
 #define JIT_STENCIL_TABLES
 #include "ljit_stencils.h"
-#if defined(JIT_INFILE)
-#include "ljit_gen.h"
-#endif
 
 /* trampoline into compiled code (backend) */
 #if !defined(luaJ_enter_asm)
@@ -107,7 +104,7 @@ typedef struct JitState {
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
 #if defined(JIT_INFILE)
-  void *helpers[GEN_MAXABS + 1];
+  struct JitGen *gen;  /* its stencils, from the first compilation on */
 #else
   void *helpers[JIT_NHELPERS + 1];
 #endif
@@ -132,6 +129,11 @@ typedef struct JitProto {
   JitTpl *tpls;                 /* templates of its constructors */
 } JitProto;
 
+#if defined(JIT_INFILE)
+#include "ljit_gen.h"
+#endif
+
+
 JitT2Stats *luaJ_t2_stats (JitState *js) { return &js->t2; }
 
 
@@ -142,18 +144,19 @@ static int envint (const char *name, int def) {
 
 
 #if !defined(JIT_INFILE)
-#define jit_stname(i)	(jit_stencil_nblob + jit_stencil_noff[i])
+#define jit_stencil(js,i)	(&jit_stencils[i])
+#define jit_stname(js,i)	(jit_stencil_nblob + jit_stencil_noff[i])
 
 /* the stencil of a name, by the generated hash table 'jit_byname' (numbers + 1;
    one that finds its place taken is in the next free one).  hash: by 'JIT_ADDHASH',
    another one for each stencil */
-int luaJ_findstencil (const char *name, uint64_t hash) {
+int luaJ_findstencil (lua_State *L, const char *name, uint64_t hash) {
   int i;
   uint32_t h = (uint32_t)hash * 2654435761u >> (32 - JIT_NAMEBITS);
-  (void)name;
+  (void)L; (void)name;
   for (; (i = jit_byname[h]) != 0; h = (h + 1) & ((1u << JIT_NAMEBITS) - 1))
     if (jit_namehash[i - 1] == hash) {  /* (64 bits: no other name has them) */
-      lua_assert(strcmp(jit_stname(i - 1), name) == 0);
+      lua_assert(strcmp(jit_stname(NULL, i - 1), name) == 0);
       return i - 1;
     }
   return JIT_ST_NONE;
@@ -178,13 +181,9 @@ static int limit (const char *name, int def, int min, int max) {
 void luaJ_initstate (lua_State *L) {
   global_State *g = G(L);
   JitState *js;
-  int op;
   g->jit = NULL;
   if (envint("LUA_JIT", 1) == 0)
     return;
-#if defined(JIT_INFILE)
-  if (!gen_ready()) return;
-#endif
   js = (JitState *)calloc(1, sizeof(JitState));
   if (js == NULL)
     return;  /* JIT off */
@@ -206,12 +205,6 @@ void luaJ_initstate (lua_State *L) {
   js->left = limit("LUA_JIT_COUNT", -1, -1, INT_MAX);
   js->dump = getenv("LUA_JIT_DUMP");
   if (js->dump != NULL && *js->dump == '\0') js->dump = NULL;
-  for (op = 0; op < NUM_OPCODES; op++) {
-    const char *s = opnames[op];
-    uint64_t h = 0;
-    while (*s != '\0') h = JIT_ADDHASH(h, *s++);
-    js->st[op] = (short)luaJ_findstencil(opnames[op], h);
-  }
   g->jit = js;
 }
 
@@ -224,6 +217,9 @@ void luaJ_closestate (lua_State *L) {
   luaJ_costprint();
 #endif
   if (js->arena != NULL) jit_os_unmap(js->arena, ARENA_SIZE);
+#if defined(JIT_INFILE)
+  free(js->gen);
+#endif
   free(js->t2.mem);
   free(js->hint.lids);
   free(js);
@@ -336,9 +332,18 @@ static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
 #endif
 
 
-static int arenainit (JitState *js) {
+static int arenainit (lua_State *L, JitState *js) {
   size_t off;
   int i;
+#if defined(JIT_INFILE)
+  if (js->gen == NULL && !gen_init(js)) { js->on = 0; return 0; }
+#endif
+  for (i = 0; i < NUM_OPCODES; i++) {
+    const char *s = opnames[i];
+    uint64_t h = 0;
+    while (*s != '\0') h = JIT_ADDHASH(h, *s++);
+    js->st[i] = (short)luaJ_findstencil(L, opnames[i], h);
+  }
   js->arena = mapnear(js, 4 * ARENA_SIZE < MAXREACH ? 4 * ARENA_SIZE : MAXREACH);
   if (js->arena == NULL && JIT_ARCH_NEAR != 0) {
     if (ARENA_CODE > ARENA_MANY) ARENA_CODE = ARENA_MANY;
@@ -358,6 +363,7 @@ static int arenainit (JitState *js) {
   memcpy(js->arena, jit_rodata, sizeof(jit_rodata));
   off = (sizeof(jit_rodata) + 15) & ~(size_t)15;
 #endif
+#if !defined(JIT_INFILE)
   for (i = 0; i < JIT_NHELPERS; i++) {
     void *h = jit_helper_addr[i];
     if (reachable(js, h))
@@ -369,6 +375,7 @@ static int arenainit (JitState *js) {
       off += (JIT_ARCH_VENEERSIZE + 15) & ~(size_t)15;
     }
   }
+#endif
   if (jit_arch_flush(js->arena, off) &&
       jit_os_protect(js->arena, ARENA_PAGE, JIT_OS_RX))
     return 1;
@@ -645,7 +652,7 @@ static int leadsto (Comp *C, const Item *it, int h) {
 static void needexits (Comp *C) {
   int it, r, n = C->nitems;  /* (exits need no others) */
   for (it = 0; it < n; it++) {
-    const JitStencil *s = &jit_stencils[C->items[it].st];
+    const JitStencil *s = jit_stencil(C->js, C->items[it].st);
     for (r = 0; r < s->nrel; r++) {
       const JitReloc *R = &jit_strel(s)[r];
       if (R->target != JIT_T_HOLE || !iscodehole(R->id)) break;
@@ -719,7 +726,7 @@ static inline uint64_t valuehole (Comp *C, JitProto *jp, int pc, int h) {
 
 /* the stencil of item 'it' ends in a jump to the next item? */
 static int strippable (Comp *C, int it) {
-  const JitStencil *s = &jit_stencils[C->items[it].st];
+  const JitStencil *s = jit_stencil(C->js, C->items[it].st);
   return s->tail_hole >= 0 && it + 1 < C->nitems &&
          probeof(C, &C->items[it]) < 0 &&  /* (its TARGET jumps are patched later: keep them all) */
          leadsto(C, &C->items[it], s->tail_hole) == it + 1;
@@ -741,8 +748,12 @@ int patchreloc (const JitState *js, const JitStencil *s, unsigned char *code,
       return jit_arch_patch(P, R->kind, v + (uint64_t)(int64_t)R->id);
     case JIT_T_HOLE: v = hv; break;
     case JIT_T_HELPER:  /* where a call goes (maybe a veneer), or the address */
+#if defined(JIT_INFILE)
+      v = (uint64_t)(uintptr_t)js->gen->addr[R->id];
+#else
       v = (uint64_t)(uintptr_t)(JIT_ARCH_ISCALL(R->kind) ? js->helpers[R->id]
                                                          : jit_helper_addr[R->id]);
+#endif
       break;
     case JIT_T_SELF: v = (uint64_t)(uintptr_t)code; break;
     case JIT_T_RODATA: v = (uint64_t)(uintptr_t)js->arena; break;
@@ -760,7 +771,7 @@ int luaJ_patchreloc (lua_State *L, const JitStencil *s, unsigned char *code,
 
 static int patchitem (Comp *C, JitProto *jp, int it) {
   Item *item = &C->items[it];
-  const JitStencil *s = &jit_stencils[item->st];
+  const JitStencil *s = jit_stencil(C->js, item->st);
   unsigned char *code = jp->code + item->off;
   unsigned char *cold = jp->code + item->coff - s->size;  /* image-based */
   uint64_t v = 0;
@@ -816,15 +827,17 @@ static void dumpcode (Comp *C, JitProto *jp, size_t codesize) {
           (void *)jp->code, (unsigned long)codesize, (void *)jp->data,
           (unsigned long)jp->datasize, (void *)js->arena,
           (unsigned long)ARENA_PAGE);
+#if !defined(JIT_INFILE)
   for (it = 0; it < JIT_NHELPERS; it++)
     fprintf(f, "helper %p %p\n", js->helpers[it], jit_helper_addr[it]);
+#endif
   for (it = 0; it < C->nitems; it++) {
     const Item *item = &C->items[it];
-    const JitStencil *s = &jit_stencils[item->st];
+    const JitStencil *s = jit_stencil(C->js, item->st);
     fprintf(f, "%6x %4u cold %6x %4u  pc %3d %-8s %s\n", item->off,
             item->size, item->coff, s->csize, item->pc,
             opnames[GET_OPCODE(p->code[item->pc])],
-            jit_stname(item->st));
+            jit_stname(js, item->st));
   }
   for (it = 0; it < p->sizecode; it++)
     fprintf(f, "pcmap %d %x\n", it, (unsigned)jp->pcmap[it]);
@@ -868,7 +881,7 @@ static void t2probed (Comp *C, JitProto *jp) {
     pr->to = jp->code + C->items[leadsto(C, &C->items[C->probe[pc]], JIT_HOLE_TARGET)].off;
     pr->at = jp->code + C->items[C->probe[pc]].off;
     pr->code = jp->code + item->off;
-    pr->cold = jp->code + item->coff - jit_stencils[item->st].size;
+    pr->cold = jp->code + item->coff - jit_stencil(C->js, item->st)->size;
     pr->size = item->size;
     pr->st = item->st;
     pr->hole = isprologue(C, item) ? JIT_HOLE_CONT : JIT_HOLE_TARGET;
@@ -968,7 +981,7 @@ static void placeall (Comp *C) {
   size_t size = 0;
   int it;
   for (it = 0; it < C->nitems; it++) {
-    const JitStencil *s = &jit_stencils[C->items[it].st];
+    const JitStencil *s = jit_stencil(C->js, C->items[it].st);
     C->items[it].off = (uint32_t)size;
     C->items[it].size = s->size - (strippable(C, it) ? JIT_ARCH_JUMPSIZE : 0u);
     size += C->items[it].size;
@@ -977,7 +990,7 @@ static void placeall (Comp *C) {
   size = alignup(size);
   for (it = 0; it < C->nitems; it++) {
     C->items[it].coff = (uint32_t)size;
-    size += jit_stencils[C->items[it].st].csize;
+    size += jit_stencil(C->js, C->items[it].st)->csize;
   }
   C->coldend = size;
 }
@@ -1114,7 +1127,7 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
   }
   if (js->arena == NULL) {
     unsigned n = ++js->nwant;  /* (looking for room 128 times takes long) */
-    if (((n & (n - 1)) != 0 && n % 64 != 0) || !costof(1, arenainit(js))) {
+    if (((n & (n - 1)) != 0 && n % 64 != 0) || !costof(1, arenainit(L, js))) {
       p->jithot = JIT_HOT_ROOM;  /* (another state may have ended) */
       return 0;
     }
@@ -1305,8 +1318,9 @@ void luaJ_interp (lua_State *L, CallInfo *ci) {
 ** Tier-2 emitter support (ljit_v.c): stencils, code blocks in the
 ** arena (RW until sealed) and relocation patching.
 */
-const JitStencil *luaJ_stencil (int st) {
-  return &jit_stencils[st];
+const JitStencil *luaJ_stencil (lua_State *L, int st) {
+  (void)L;
+  return jit_stencil(G(L)->jit, st);
 }
 
 unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
@@ -1376,7 +1390,7 @@ void luaJ_t2_relink (JitT2Ref *r, const void *to) {
   uint32_t off;
   int i;
   if (pr->code == NULL) return;
-  s = &jit_stencils[pr->st];
+  s = jit_stencil(js, pr->st);
   off = (uint32_t)(pr->code - js->arena);
   size = (size_t)(pr->cold + s->size + s->csize - pr->code);
   if (!opencode(js, off, size))
@@ -1428,7 +1442,10 @@ uint64_t luaJ_t1hole (lua_State *L, const Proto *p, int pc, int h) {
   return valuehole(&C, p->jit, pc, h);
 }
 
-const char *luaJ_stencilname (int st) { return jit_stname(st); }
+const char *luaJ_stencilname (lua_State *L, int st) {
+  (void)L;
+  return jit_stname(G(L)->jit, st);
+}
 
 int luaJ_statson (lua_State *L) {
   return G(L)->jit->stats;

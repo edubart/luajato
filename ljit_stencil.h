@@ -344,6 +344,9 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 #if !defined(JIT_EQ8)
 #define JIT_EQ8(m,h)	((m) == JIT_U32(h))
 #endif
+#if !defined(JIT_OPAQUE)  /* GCC cannot see what the pointer 'p' is (JIT_MAGIC) */
+#define JIT_OPAQUE(p)
+#endif
 #if !defined(JIT_SQRT)
 #define JIT_SQRT(f)	__builtin_sqrt(f)
 #endif

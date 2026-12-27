@@ -169,7 +169,7 @@ VR vverify (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR r, in
 
 /* the integer 'v' into slot 's' */
 static int vcheckput (TR *R, lua_Integer v, int s) {
-  return kitem(R, stencilnamed("t2_imov_%d_k", ISCR), pooli(R, v)) &&
+  return kitem(R, stencilnamed(R, "t2_imov_%d_k", ISCR), pooli(R, v)) &&
          storeslot(R, TY_INT, ISCR, s);
 }
 
@@ -831,7 +831,7 @@ static int forceitem (TR *R, int st, const Exit *x, const Item *t, uint64_t h) {
   f->n = forcenum(h);
   f->period = (h >> 32 & 3) || st == JIT_ST_tr_hook ? 0 : forcenum(h >> 40);
   f->count = forcenum(h >> 20) / 8 + 1;
-  f->what = luaJ_stencilname(st == JIT_ST_tr_exit ? st : t->st);
+  f->what = luaJ_stencilname(R->L, st == JIT_ST_tr_exit ? st : t->st);
   f->kind = x->kind; f->ver = R->ref->nver + 1;
   R->items[it].pc0 = (uint64_t)(uintptr_t)offhook;
   R->items[it].pc1 = (uint64_t)(uintptr_t)f;
@@ -845,7 +845,7 @@ static Ref *forceable (TR *R, Item *t, int *st) {
   int k;
   if (t->st == JIT_ST_t2_jmp) return NULL;
   if (t->st == JIT_ST_t2_pollj) t++;  /* (its exit is that jump) */
-  s = luaJ_stencil(t->st);
+  s = luaJ_stencil(R->L, t->st);
   for (k = 0; k < s->nrel; k++) {
     int h = jit_strel(s)[k].id;
     const Exit *x;
@@ -933,7 +933,7 @@ static void vdumpitems (const VC *V) {
     const Item *t = &R->items[k];
     for (b = 0; b < V->nblocks + V->nloops; b++)
       if (R->stubs[b] == k) fprintf(stderr, " B%d:", b);
-    fprintf(stderr, " %d %s a=%d", k, luaJ_stencilname(t->st), (int)t->a);
+    fprintf(stderr, " %d %s a=%d", k, luaJ_stencilname(R->L, t->st), (int)t->a);
     if (t->target.kind != K_NEXT) fprintf(stderr, " -> %c%d", "?NBXIA"[t->target.kind], t->target.v);
     if (t->x0.kind) fprintf(stderr, " x%d", t->x0.v);
     fprintf(stderr, "\n");

@@ -5,7 +5,7 @@
 */
 
 
-int stencilnamed (const char *fmt, ...) {
+int stencilnamed (TR *R, const char *fmt, ...) {
   char buf[64], *b = buf;
   uint64_t h = 0;  /* (its hash) */
   va_list ap;
@@ -30,10 +30,10 @@ int stencilnamed (const char *fmt, ...) {
   va_end(ap);
   *b = '\0';
 #if defined(VDUMP)
-  if (luaJ_findstencil(buf, h) < 0) fprintf(stderr, "no stencil %s\n", buf);
+  if (luaJ_findstencil(R->L, buf, h) < 0) fprintf(stderr, "no stencil %s\n", buf);
 #endif
 #undef ADDC
-  return luaJ_findstencil(buf, h);
+  return luaJ_findstencil(R->L, buf, h);
 }
 
 Ref ref (int kind, int v) {
@@ -109,12 +109,12 @@ int jump (TR *R, Ref to) {
 }
 
 int storeslot (TR *R, int ty, int reg, int slot) {
-  return slotitem(R, stencilnamed("t2_st%c_%d", "?ift"[ty], reg), slot) >= 0;
+  return slotitem(R, stencilnamed(R, "t2_st%c_%d", "?ift"[ty], reg), slot) >= 0;
 }
 
 /* register 'd' := register 's', of type 'ty' */
 int movereg (TR *R, int ty, int d, int s) {
-  return d == s || newitem(R, stencilnamed(ty == TY_FLT ? "t2_fmov_%d_%d"
+  return d == s || newitem(R, stencilnamed(R, ty == TY_FLT ? "t2_fmov_%d_%d"
                                                  : "t2_imov_%d_%d", d, s)) >= 0;
 }
 
@@ -127,7 +127,7 @@ int ispow2f (lua_Number x) {
 
 /* shift Id by the constant 'n', 0 to 63 */
 int shiftk (TR *R, const char *op, int d, lua_Integer n) {
-  Item *t = item(R, stencilnamed("t2_i%s_%d", op, d));
+  Item *t = item(R, stencilnamed(R, "t2_i%s_%d", op, d));
   if (t != NULL) t->a = (uint32_t)n;
   return t != NULL;
 }
@@ -144,7 +144,7 @@ int shiftk (TR *R, const char *op, int d, lua_Integer n) {
 int idivk (TR *R, int mod, int d, lua_Integer c) {
   int s = 63 - __builtin_clzll((unsigned long long)c);
   if ((c & (c - 1)) == 0)
-    return mod ? kitem(R, stencilnamed("t2_iop_band_%d_k", d), pooli(R, c - 1))
+    return mod ? kitem(R, stencilnamed(R, "t2_iop_band_%d_k", d), pooli(R, c - 1))
                : shiftk(R, "sar", d, s);
   else {
     int small = (mod == 2 && c >> 32 == 0);
@@ -153,7 +153,7 @@ int idivk (TR *R, int mod, int d, lua_Integer c) {
     k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) + 1;
     k[1] = (uint64_t)c;
     if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
-    it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
+    it = item(R, stencilnamed(R, small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
     if (it != NULL) { it->kc = poolk(R, k, 2 + small); it->a = (uint32_t)s; }
     return it != NULL;
   }
@@ -218,7 +218,7 @@ static size_t placeitems (TR *R) {
   int it;
   for (it = 0; it < R->nitems; it++) {
     Item *item = &R->items[it];
-    const JitStencil *st = luaJ_stencil(item->st);
+    const JitStencil *st = luaJ_stencil(R->L, item->st);
     __builtin_prefetch(jit_stcode(st)); __builtin_prefetch(jit_strel(st));
     item->off = (uint32_t)size;
     item->size = st->size;
@@ -230,7 +230,7 @@ static size_t placeitems (TR *R) {
   }
   for (it = 0; it < R->nitems; it++) {
     R->items[it].coff = (uint32_t)size;
-    size += luaJ_stencil(R->items[it].st)->csize;
+    size += luaJ_stencil(R->L, R->items[it].st)->csize;
   }
   return size;
 }
@@ -251,7 +251,7 @@ static const uint32_t *nodehole (const Item *item, int h) {
 /* a hole that cannot be filled: a fault of the compiler, at which the check build stops */
 static int badhole (TR *R, const Item *item, int h, const char *why) {
 #if defined(LUAJ_T2CHECK)
-  fprintf(stderr, "value compiler check: %s, hole %d of %s\n", why, h, luaJ_stencilname(item->st));
+  fprintf(stderr, "value compiler check: %s, hole %d of %s\n", why, h, luaJ_stencilname(R->L, item->st));
   abort();
 #endif
   UNUSED(item); UNUSED(h);
@@ -297,7 +297,7 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
 /* the template of item 'it' into the code, with its holes filled */
 static int copyitem (TR *R, int it, const unsigned char *pool, unsigned char *code) {
   const Item *item = &R->items[it];
-  const JitStencil *st = luaJ_stencil(item->st);
+  const JitStencil *st = luaJ_stencil(R->L, item->st);
   unsigned char *hot = code + item->off, *cold = code + item->coff - st->size;
   uint64_t v = 0;
   int k, h = -1;  /* 'v': of hole 'h' */

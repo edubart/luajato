@@ -24,14 +24,14 @@ int vmemof (VC *V, VR v) {
    slots above the frame are no part of it */
 int vget (VC *V, VR v, int d) {
   TR *R = V->R;
-  return slotitem(R, stencilnamed(VISFLT(v) ? "t2_lmf_%d" : "t2_lmi_%d", d), vmemof(V, v)) >= 0 ? d : -1;
+  return slotitem(R, stencilnamed(R, VISFLT(v) ? "t2_lmf_%d" : "t2_lmi_%d", d), vmemof(V, v)) >= 0 ? d : -1;
 }
 
 /* the number in register 'd' to slot 's', in the era 'e' */
 static int vputslot (VC *V, int ty, int d, int s, int e) {
   int k = s - V->top;
   if (k < 0 || k >= 64 || !(V->eras[e].bare >> k & 1)) return storeslot(V->R, ty, d, s);
-  return slotitem(V->R, stencilnamed(ty == TY_FLT ? "t2_smf_%d" : "t2_smi_%d", d), s) >= 0;
+  return slotitem(V->R, stencilnamed(V->R, ty == TY_FLT ? "t2_smf_%d" : "t2_smi_%d", d), s) >= 0;
 }
 
 /* what an earlier call left in such slots may be the tag of an object, and the
@@ -52,7 +52,7 @@ static int vput (VC *V, VR v, int d) {
 int vintreg (VC *V, VR v, int scr) {
   TR *R = V->R;
   vlintnamed(V, v);
-  if (ISK(v)) return kitem(R, stencilnamed("t2_imov_%d_k", scr), pooli(R, KINT(v))) ? scr : -1;
+  if (ISK(v)) return kitem(R, stencilnamed(R, "t2_imov_%d_k", scr), pooli(R, KINT(v))) ? scr : -1;
   if (VHASREG(v)) return V->loc[v];
   return vget(V, v, scr);
 }
@@ -60,7 +60,7 @@ int vintreg (VC *V, VR v, int scr) {
 int vfltreg (VC *V, VR v, int scr) {
   TR *R = V->R;
   vlintnamed(V, v);
-  if (ISK(v)) return kitem(R, stencilnamed("t2_fmov_%d_k", scr), poolf(R, knum(V, v))) ? scr : -1;
+  if (ISK(v)) return kitem(R, stencilnamed(R, "t2_fmov_%d_k", scr), poolf(R, knum(V, v))) ? scr : -1;
   if (VHASREG(v)) return V->loc[v];
   return vget(V, v, scr);
 }
@@ -127,7 +127,7 @@ static int vothertoslot (VC *V, VR v, int slot) {
   if (k && ty == TY_STR) tag = ctb(((const GCObject *)(uintptr_t)c)->tt);
   if (k && ty == TY_BOOL) tag = LUA_VFALSE | (int)c << 4;
   if (!k && (d = vintreg(V, v, ISCR)) < 0) return 0;
-  if ((d = slotitem(R, k ? JIT_ST_tm_vputk : stencilnamed(ty == TY_STR ? "tm_vputs_%d" :
+  if ((d = slotitem(R, k ? JIT_ST_tm_vputk : stencilnamed(R, ty == TY_STR ? "tm_vputs_%d" :
                     ty == TY_BOOL ? "tm_vputb_%d" : "tm_vputp_%d", d), slot)) < 0) return 0;
   R->items[d].bn[0].off = (uint32_t)tag;
   R->items[d].pc0 = c;
@@ -145,7 +145,7 @@ static int vsumtoslot (VC *V, VR v, int slot) {
     w = VI(w)->d;
   }
   if ((d = slotitem(R, VHASREG(w) ?
-                       stencilnamed(rest ? "tm_vrest_5_%d" : "t2_sts_%d", V->loc[w]) :
+                       stencilnamed(R, rest ? "tm_vrest_5_%d" : "t2_sts_%d", V->loc[w]) :
                        rest ? JIT_ST_tm_vrest_5_m : JIT_ST_t2_sts_m, slot)) < 0) return 0;
   if (!VHASREG(w)) R->items[d].rb = SLOTS(vmemof(V, w));
   R->items[d].ko = (uint32_t)((sum ? KINT(VI(v)->b) : 0) + 127);
@@ -163,9 +163,9 @@ int vtoslot (VC *V, VR v, int slot) {
     return 1;
   }
   if (slot & (VTAGOF | VISOF)) {
-    if (ISK(v) ? !kitem(R, stencilnamed("t2_imov_%d_k", d = ISCR), pooli(R, KINT(v))) :
+    if (ISK(v) ? !kitem(R, stencilnamed(R, "t2_imov_%d_k", d = ISCR), pooli(R, KINT(v))) :
         (d = vintreg(V, v, ISCR)) < 0) return 0;
-    return slotitem(R, stencilnamed(slot & VISOF ? "tm_vnil_%d" : "tm_vint_%d", d),
+    return slotitem(R, stencilnamed(R, slot & VISOF ? "tm_vnil_%d" : "tm_vint_%d", d),
                     slot & (VTAGOF - 1)) >= 0;
   }
   if (!ISNUM(v)) return vothertoslot(V, v, slot);
@@ -427,29 +427,29 @@ static int vintbinop (VC *V, const VIns *i, int d) {
       KINT(i->b) == (int)KINT(i->b)) {
     Item *t;
     if ((a = vintreg(V, i->a, ISCR)) < 0 ||
-        !(t = item(R, stencilnamed("t2_iop_add_%d_%d_k", d, a)))) return 0;
+        !(t = item(R, stencilnamed(R, "t2_iop_add_%d_%d_k", d, a)))) return 0;
     t->a = (uint32_t)KINT(i->b);
     return 1;
   }
   if (!shift && (i->op == VO_NEG || i->op == VO_SHL || i->op == VO_SHR || ISK(i->b))) {
     if ((a = vintreg(V, i->a, d)) < 0 || !movereg(R, TY_INT, d, a)) return 0;
-    if (i->op == VO_NEG) return newitem(R, stencilnamed("t2_ineg_%d", d)) >= 0;
+    if (i->op == VO_NEG) return newitem(R, stencilnamed(R, "t2_ineg_%d", d)) >= 0;
     if (i->op == VO_SHL) return shiftk(R, "shl", d, i->k);
     if (i->op == VO_SHR) return shiftk(R, "shr", d, i->k);
     if (i->op == VO_MOD) return vmodk(V, i, d);
     if (i->op == VO_IDIV) return idivk(R, 0, d, KINT(i->b));
-    return kitem(R, stencilnamed("t2_iop_%s_%d_k", op, d), pooli(R, KINT(i->b)));
+    return kitem(R, stencilnamed(R, "t2_iop_%s_%d_k", op, d), pooli(R, KINT(i->b)));
   }
   b = VHASREG(i->b) ? V->loc[i->b] : -1;
   if ((b == d && i->a != i->b) || (b < 0 && shift && d != ISCR)) {
     if (i->op == VO_SUB || i->op == VO_MOD || i->op == VO_IDIV || shift)
       return vintbinop(V, i, ISCR) && movereg(R, TY_INT, d, ISCR);
     if ((a = vintreg(V, i->a, ISCR)) < 0) return 0;
-    return newitem(R, stencilnamed("t2_iop_%s_%d_%d", op, d, a)) >= 0;
+    return newitem(R, stencilnamed(R, "t2_iop_%s_%d_%d", op, d, a)) >= 0;
   }
   if ((a = vintreg(V, i->a, d)) < 0 || !movereg(R, TY_INT, d, a)) return 0;
-  if (b < 0) return slotitem(R, stencilnamed("t2_iop_%s_%d_m", op, d), vmemof(V, i->b)) >= 0;
-  return newitem(R, stencilnamed("t2_iop_%s_%d_%d", op, d, b)) >= 0;
+  if (b < 0) return slotitem(R, stencilnamed(R, "t2_iop_%s_%d_m", op, d), vmemof(V, i->b)) >= 0;
+  return newitem(R, stencilnamed(R, "t2_iop_%s_%d_%d", op, d, b)) >= 0;
 }
 
 /* Fd := Fa op the second operand of 'i' */
@@ -461,16 +461,16 @@ static int vfltbinop (VC *V, const VIns *i, int d, int a) {
   if (ISK(i->b)) {
     lua_Number n = knum(V, i->b);
     if (i->op == VO_MUL && n == 2)
-      return newitem(R, stencilnamed("t2_fop_add_%d_%d_%d", d, a, a)) >= 0;
+      return newitem(R, stencilnamed(R, "t2_fop_add_%d_%d_%d", d, a, a)) >= 0;
     if (i->op == VO_DIV && ispow2f(n)) { op = "mul"; n = 1 / n; }
-    return kitem(R, stencilnamed("t2_fop_%s_%d_%d_k", op, d, a), poolf(R, n));
+    return kitem(R, stencilnamed(R, "t2_fop_%s_%d_%d_k", op, d, a), poolf(R, n));
   }
   if (!VHASREG(i->b))
-    return slotitem(R, stencilnamed("t2_fop_%s_%d_%d_m", op, d, a), vmemof(V, i->b)) >= 0;
+    return slotitem(R, stencilnamed(R, "t2_fop_%s_%d_%d_m", op, d, a), vmemof(V, i->b)) >= 0;
   if (b == d && a != d && (a == 7 || V->end[i->a] <= V->pos[i - V->ir]))  /* (two moves less) */
-    return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
+    return newitem(R, stencilnamed(R, "t2_fop_%s_%d_%d_%d", op, a, a, b)) >= 0 &&
            movereg(R, TY_FLT, d, a);
-  return newitem(R, stencilnamed("t2_fop_%s_%d_%d_%d", op, d, a, b)) >= 0;
+  return newitem(R, stencilnamed(R, "t2_fop_%s_%d_%d_%d", op, d, a, b)) >= 0;
 }
 
 static int vfltop (VC *V, const VIns *i, int d) {
@@ -478,10 +478,10 @@ static int vfltop (VC *V, const VIns *i, int d) {
   int a;
   if (i->op == VO_I2F)
     return (a = vintreg(V, i->a, ISCR)) >= 0 &&
-           newitem(R, stencilnamed("t2_fcvt_%d_%d", d, a)) >= 0;
+           newitem(R, stencilnamed(R, "t2_fcvt_%d_%d", d, a)) >= 0;
   if (i->op == VO_NEG)
     return (a = vfltreg(V, i->a, d)) >= 0 && movereg(R, TY_FLT, d, a) &&
-           newitem(R, stencilnamed("t2_fneg_%d", d)) >= 0;
+           newitem(R, stencilnamed(R, "t2_fneg_%d", d)) >= 0;
   if ((a = vfltreg(V, i->a, 7)) < 0) return 0;
   if (i->op == VO_IDIV)  /* (its templates work there) */
     return movereg(R, TY_FLT, 7, a) && vfltbinop(V, i, 7, 7) && movereg(R, TY_FLT, d, 7);
@@ -541,7 +541,7 @@ Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes) {
   }
 #undef ADDC
   *s = '\0';
-  if (!(t = item(R, luaJ_findstencil(buf, h)))) return NULL;
+  if (!(t = item(R, luaJ_findstencil(R->L, buf, h)))) return NULL;
   if (holes & H_K) t->a = (uint32_t)i->k;
   if (holes & H_SLOT) t->ra = SLOTS(vslotin(V, i));
   if (holes & H_MEMA) t->ra = SLOTS(vmemof(V, i->a));
@@ -564,14 +564,14 @@ static int vslotcode (VC *V, VR r, int d, int k) {
   TR *R = V->R;
   int ty = VI(r)->ty;
   if (ty <= TY_TAB) {
-    if (slotitem(R, stencilnamed("t2_ld%c_%d", "?ift"[ty], d), k) < 0) return 0;
+    if (slotitem(R, stencilnamed(R, "t2_ld%c_%d", "?ift"[ty], d), k) < 0) return 0;
   }
   else if (!vtagitem(R, VEITHER(ty) ? JIT_ST_tm_vise : JIT_ST_tm_vis, k, vtags[ty])) return 0;
   if (!exititem(R, R->nitems - 1, vcheckref(V, VI(r)))) return 0;
   if (ty <= TY_TAB || ty == TY_NIL) return 1;
   if (ty == TY_BOOL)
     return slotitem(R, JIT_ST_tm_vbool_5, k) >= 0 && movereg(R, TY_INT, d, ISCR);
-  return slotitem(R, stencilnamed("t2_lmi_%d", d), k) >= 0;
+  return slotitem(R, stencilnamed(R, "t2_lmi_%d", d), k) >= 0;
 }
 
 /* VO_STAG */
@@ -581,7 +581,7 @@ static int vstagcode (VC *V, const VIns *i) {
   if (i->ty == TY_BOOL || i->ty == TY_STR) {
     if (!ISK(i->c))  /* from the value */
       return (c = vintreg(V, i->c, ISCR)) >= 0 &&
-             newitem(V->R, stencilnamed("tm_vtagof%c_5_%d", i->ty == TY_STR ? 's' : 'b', c)) >= 0 &&
+             newitem(V->R, stencilnamed(V->R, "tm_vtagof%c_5_%d", i->ty == TY_STR ? 's' : 'b', c)) >= 0 &&
              vtemplate(V, i, 0, "tm_vputb_5_%B_%a", H_K | H_IN5) != NULL;
     tag = i->ty == TY_STR ? ctb(((const GCObject *)V->example[i->c])->tt) :
           KINT(i->c) ? LUA_VTRUE : LUA_VFALSE;
@@ -612,7 +612,7 @@ static int vallcode (VC *V, const VIns *i) {
   TRCheck c = vcheckof(V, i);
   Item *t;
   if (!first && !(i->b ? vinreg(V, i->b, ISCR) :
-                         kitem(R, stencilnamed("t2_imov_%d_k", ISCR), pooli(R, 0)))) return 0;
+                         kitem(R, stencilnamed(R, "t2_imov_%d_k", ISCR), pooli(R, 0)))) return 0;
   t = vtemplate(V, i, 0, names[first ? 2 : i->k >> 8 == 1][known], H_IN5);
   if (t == NULL) return 0;
   if (known) t->kc = pooli(R, KINT(i->c));
@@ -682,7 +682,7 @@ static int vroomcode (VC *V, const VIns *i) {
   const VFrame *F = &V->frames[V->snaps[i->exit].frame];  /* the exit's */
   Ref x = vexitref(V, i->exit, EX_T1);
   Item *t;
-  if (!x.kind || !(t = item(V->R, stencilnamed("t2_room_%d", i->k + 1)))) return 0;
+  if (!x.kind || !(t = item(V->R, stencilnamed(V->R, "t2_room_%d", i->k + 1)))) return 0;
   V->R->exits[x.v].room = NEEDROOM(V->calltop + LUA_MINSTACK - F->off, i->k - F->depth + 1);
   t->a = SLOTS(V->calltop + LUA_MINSTACK); t->x0 = x;
   return 1;
@@ -837,7 +837,7 @@ static int vvaluecode (VC *V, VR r) {
     case VO_FIX:  /* (it changes its operand) */
       if ((a = vfltreg(V, i->a, 7)) < 0 || (b = vintreg(V, i->b, ISCR)) < 0 ||
           !movereg(R, TY_FLT, k = (a == d) ? d : 7, a) ||
-          !(t = item(R, stencilnamed("tm_vfix_%d_%d", k, b)))) return 0;
+          !(t = item(R, stencilnamed(R, "tm_vfix_%d_%d", k, b)))) return 0;
       t->x0 = vcheckref(V, i);
       if (!movereg(R, TY_FLT, d, k)) return 0;
       break;
@@ -852,7 +852,7 @@ static int vvaluecode (VC *V, VR r) {
     case VO_NEW: if (!vnewcode(V, r, d)) return 0; break;
     case VO_SOME: if (!vinreg(V, i->a, d)) return 0; break;
     case VO_FUN:
-      if (!kitem(R, stencilnamed("t2_imov_%d_k", d), pooli(R, KINT(i->a)))) return 0;
+      if (!kitem(R, stencilnamed(R, "t2_imov_%d_k", d), pooli(R, KINT(i->a)))) return 0;
       break;
     case VO_UPV: USE("tm_vupv_%r", 0); t->uvb = UPVOFF(i->k); break;
     case VO_BYTE:
@@ -995,21 +995,21 @@ static int vcmpcode (VC *V, const VBlock *B, const VIns *i) {
   int a, b, it;
   if (VISFLT(i->a)) {
     if ((a = vfltreg(V, i->a, 7)) < 0 || !movereg(R, TY_FLT, 7, a)) return 0;
-    if (ISK(i->b)) it = kitem(R, stencilnamed("t2_fcmp_%s_7_k", c), poolf(R, knum(V, i->b)));
-    else if (VHASREG(i->b)) it = newitem(R, stencilnamed("t2_fcmp_%s_7_%d", c, V->loc[i->b])) >= 0;
-    else it = slotitem(R, stencilnamed("t2_fcmp_%s_7_m", c), vmemof(V, i->b)) >= 0;
+    if (ISK(i->b)) it = kitem(R, stencilnamed(R, "t2_fcmp_%s_7_k", c), poolf(R, knum(V, i->b)));
+    else if (VHASREG(i->b)) it = newitem(R, stencilnamed(R, "t2_fcmp_%s_7_%d", c, V->loc[i->b])) >= 0;
+    else it = slotitem(R, stencilnamed(R, "t2_fcmp_%s_7_m", c), vmemof(V, i->b)) >= 0;
   }
   else if (ISK(i->a)) {
     if ((b = vintreg(V, i->b, ISCR)) < 0) return 0;
-    it = kitem(R, stencilnamed("t2_icmp_%s_k_%d", c, b), pooli(R, KINT(i->a)));
+    it = kitem(R, stencilnamed(R, "t2_icmp_%s_k_%d", c, b), pooli(R, KINT(i->a)));
   }
   else {
     if ((a = vintreg(V, i->a, ISCR)) < 0) return 0;
-    if (ISK(i->b)) it = kitem(R, stencilnamed("t2_icmp_%s_%d_k", c, a), pooli(R, KINT(i->b)));
+    if (ISK(i->b)) it = kitem(R, stencilnamed(R, "t2_icmp_%s_%d_k", c, a), pooli(R, KINT(i->b)));
     else {
       vlintscratch(V, i->b, 7);
       if ((b = vintreg(V, i->b, 7)) < 0) return 0;
-      it = newitem(R, stencilnamed("t2_icmp_%s_%d_%d", c, a, b)) >= 0;
+      it = newitem(R, stencilnamed(R, "t2_icmp_%s_%d_%d", c, a, b)) >= 0;
     }
   }
   if (!it) return 0;
@@ -1020,7 +1020,7 @@ static int vcmpcode (VC *V, const VBlock *B, const VIns *i) {
 /* add 'k' to 'v' where it lives */
 static int vstep (VC *V, VR v, int k) {
   TR *R = V->R;
-  int d = V->loc[v], it = VHASREG(v) ? newitem(R, stencilnamed("t2_iop_add_%d_%d_k", d, d)) :
+  int d = V->loc[v], it = VHASREG(v) ? newitem(R, stencilnamed(R, "t2_iop_add_%d_%d_k", d, d)) :
                           slotitem(R, JIT_ST_t2_iincm, vmemof(V, v));
   if (it < 0) return 0;
   R->items[it].a = (uint32_t)k;
@@ -1067,14 +1067,14 @@ static int vloopcode (VC *V, int b) {
   else if (!exititem(R, poll, out)) return 0;
   if (regs) {
     const char *p = poll < 0 ? "p" : "";
-    it = newitem(R, i->b ? stencilnamed("tm_vloop%s_%d_%d", p, V->loc[i->a], V->loc[i->b])
-                         : stencilnamed("tm_vcount%s_%d", p, V->loc[i->a]));
+    it = newitem(R, i->b ? stencilnamed(R, "tm_vloop%s_%d_%d", p, V->loc[i->a], V->loc[i->b])
+                         : stencilnamed(R, "tm_vcount%s_%d", p, V->loc[i->a]));
     if (it < 0 || (poll < 0 && !exititem(R, it, out))) return 0;
     R->items[it].a = (uint32_t)i->k;
   }
   else {
     if (i->b && !vstep(V, i->b, i->k)) return 0;
-    it = VHASREG(i->a) ? newitem(R, stencilnamed("tm_vcount_%d", V->loc[i->a]))
+    it = VHASREG(i->a) ? newitem(R, stencilnamed(R, "tm_vcount_%d", V->loc[i->a]))
                        : slotitem(R, JIT_ST_tm_vcount_m, vmemof(V, i->a));
     if (it < 0) return 0;
   }

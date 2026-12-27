@@ -718,7 +718,7 @@ static int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top) {
 static int vnewcode (VC *V, VR r, int d) {
   TR *R = V->R;
   Item *t;
-  if (!(t = item(R, stencilnamed("tm_newt_5_%d", vfloats(V, r))))) return 0;
+  if (!(t = item(R, stencilnamed(R, "tm_newt_5_%d", vfloats(V, r))))) return 0;
   t->pc1 = ADDR(vmodel(V, r)->tpl);
   t->x0 = vexitref(V, VI(r)->exit, EX_T1);  /* a collection is due */
   return movereg(R, TY_TAB, d, ISCR);

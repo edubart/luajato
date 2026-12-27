@@ -1121,10 +1121,10 @@ static int vrandcode (VC *V, const VIns *i, int d) {
   if (i->b) vlintscratch(V, i->a, 7);
   if (a < 0) return 0;
   if (i->ty == TY_FLT)
-    return newitem(R, stencilnamed("tm_vrndf_%d", a)) >= 0 && movereg(R, TY_FLT, d, 7);
-  if (ISK(i->b)) b = kitem(R, stencilnamed("t2_imov_%d_k", ISCR), pooli(R, KINT(i->b)));
+    return newitem(R, stencilnamed(R, "tm_vrndf_%d", a)) >= 0 && movereg(R, TY_FLT, d, 7);
+  if (ISK(i->b)) b = kitem(R, stencilnamed(R, "t2_imov_%d_k", ISCR), pooli(R, KINT(i->b)));
   else b = (b = vintreg(V, i->b, ISCR)) >= 0 && movereg(R, TY_INT, ISCR, b);
-  return b && newitem(R, stencilnamed("tm_vrndi_5_%d", a)) >= 0 && movereg(R, TY_INT, d, ISCR);
+  return b && newitem(R, stencilnamed(R, "tm_vrndi_5_%d", a)) >= 0 && movereg(R, TY_INT, d, ISCR);
 }
 
 /* the floats that are needed after 'r', a call, or at its exit are in registers
@@ -1162,11 +1162,11 @@ static int vfastcode (VC *V, VR r, int d) {
     if (VHASSLOT(i->a)) to = vmemof(V, i->a);
     else if ((a = vintreg(V, i->a, ISCR)) < 0 || !storeslot(R, TY_INT, a, to)) return 0;
     if (!vinreg(V, i->b, ISCR)) return 0;
-    it = slotitem(R, stencilnamed("tm_vsub_5_%d", vfloats(V, r)), to);
+    it = slotitem(R, stencilnamed(R, "tm_vsub_5_%d", vfloats(V, r)), to);
     return exititem(R, it, vexitref(V, i->exit, EX_INTERP)) && movereg(R, TY_INT, d, ISCR);
   }
   if (!vargcode(V, i, (n - 1) / 3 * 3) ||
-      (it = slotitem(R, stencilnamed("tm_vfast_%d", vfloats(V, r)), to)) < 0) return 0;
+      (it = slotitem(R, stencilnamed(R, "tm_vfast_%d", vfloats(V, r)), to)) < 0) return 0;
   R->items[it].a = (uint32_t)n;
   R->items[it].pc0 = ADDR(vlibfast(k));
   R->items[it].x0 = vexitref(V, i->exit, EX_INTERP);
@@ -1174,7 +1174,7 @@ static int vfastcode (VC *V, VR r, int d) {
   if (i->ty == 0) return 1;
   if (i->ty == TY_BOOL)
     return slotitem(R, JIT_ST_tm_vsome_5, to) >= 0 && movereg(R, TY_INT, d, ISCR);
-  return slotitem(R, stencilnamed("t2_lmi_%d", d), to + n) >= 0;
+  return slotitem(R, stencilnamed(R, "t2_lmi_%d", d), to + n) >= 0;
 }
 
 /* the float 'v' in F7 */
@@ -1197,12 +1197,12 @@ static int vbinary (VC *V, const VIns *i, int d) {
     if (b == d) { b = vintreg(V, i->a, ISCR); a = d; }
     else a = vintreg(V, i->a, d);
     return a >= 0 && b >= 0 && movereg(R, TY_INT, d, a) &&
-           newitem(R, stencilnamed("%s_%d_%d", f->st, d, b)) >= 0;
+           newitem(R, stencilnamed(R, "%s_%d_%d", f->st, d, b)) >= 0;
   }
   if (!vinf7(V, i->a)) return 0;
-  if (ISK(i->b)) ok = kitem(R, stencilnamed("%s_7_k", f->st), poolf(R, knum(V, i->b)));
-  else if (VHASREG(i->b)) ok = newitem(R, stencilnamed("%s_7_%d", f->st, V->loc[i->b])) >= 0;
-  else ok = slotitem(R, stencilnamed("%s_7_m", f->st), vmemof(V, i->b)) >= 0;
+  if (ISK(i->b)) ok = kitem(R, stencilnamed(R, "%s_7_k", f->st), poolf(R, knum(V, i->b)));
+  else if (VHASREG(i->b)) ok = newitem(R, stencilnamed(R, "%s_7_%d", f->st, V->loc[i->b])) >= 0;
+  else ok = slotitem(R, stencilnamed(R, "%s_7_m", f->st), vmemof(V, i->b)) >= 0;
   return ok && movereg(R, i->ty, d, f->res == TY_FLT ? 7 : ISCR);
 }
 
@@ -1216,16 +1216,16 @@ static int vcallcode (VC *V, VR r, int d) {
   int s, ok;
   if (f->code == C_MOD && m >= 1 && ispow2f(m)) {
     if ((s = vfltreg(V, i->a, 7)) < 0 ||
-        !(t = item(R, stencilnamed("t2_fmodp_%d_%d", d, s)))) return 0;
+        !(t = item(R, stencilnamed(R, "t2_fmodp_%d_%d", d, s)))) return 0;
     memcpy(&t->pc0, &m, sizeof(m));
     t->kc = poolf(R, 1 / m);
     return 1;
   }
   if (i->b == 0) ok = 1;
-  else if (ISK(i->b)) ok = kitem(R, stencilnamed("t2_imov_%d_k", ISCR), poolf(R, m));
-  else ok = (s = vfltreg(V, i->b, 7)) >= 0 && newitem(R, stencilnamed("t2_vbits_5_%d", s)) >= 0;
+  else if (ISK(i->b)) ok = kitem(R, stencilnamed(R, "t2_imov_%d_k", ISCR), poolf(R, m));
+  else ok = (s = vfltreg(V, i->b, 7)) >= 0 && newitem(R, stencilnamed(R, "t2_vbits_5_%d", s)) >= 0;
   if (!ok || !vinf7(V, i->a) ||
-      !(t = item(R, stencilnamed("%s_%d", f->st, vfloats(V, r))))) return 0;
+      !(t = item(R, stencilnamed(R, "%s_%d", f->st, vfloats(V, r))))) return 0;
   t->pc0 = ADDR(f->f);
   return movereg(R, TY_FLT, d, 7);
 }
@@ -1245,14 +1245,14 @@ static int vlibcode (VC *V, VR r, int d) {
       return 1;
     case C_UNARY:
       return (a = VISFLT(i->a) ? vfltreg(V, i->a, d) : vintreg(V, i->a, d)) >= 0 &&
-             movereg(R, VI(i->a)->ty, d, a) && newitem(R, stencilnamed("%s_%d", f->st, d)) >= 0;
+             movereg(R, VI(i->a)->ty, d, a) && newitem(R, stencilnamed(R, "%s_%d", f->st, d)) >= 0;
     case C_BINARY: case C_REM: return vbinary(V, i, d);
     case C_ROUND:
       return vinf7(V, i->a) &&
-             exititem(R, newitem(R, stencilnamed("%s_%d_7", f->st, d)), vcheckref(V, i));
+             exititem(R, newitem(R, stencilnamed(R, "%s_%d_7", f->st, d)), vcheckref(V, i));
     case C_STRINGS:
       if (!vinreg(V, i->b, ISCR) || newitem(R, JIT_ST_tm_vfbits_5) < 0 ||
-          !vinreg(V, i->a, ISCR) || !(t = item(R, stencilnamed("%s_%d", f->st, vfloats(V, r)))))
+          !vinreg(V, i->a, ISCR) || !(t = item(R, stencilnamed(R, "%s_%d", f->st, vfloats(V, r)))))
         return 0;
       t->pc0 = ADDR(f->f);
       return movereg(R, TY_INT, d, ISCR);

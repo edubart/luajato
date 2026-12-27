@@ -983,7 +983,7 @@ V_FUNC int vcode (VC *V);
 
 
 /* ljit_v_link.c */
-V_FUNC int stencilnamed (const char *fmt, ...);
+V_FUNC int stencilnamed (TR *R, const char *fmt, ...);
 V_FUNC Ref ref (int kind, int v);
 V_FUNC int newitem (TR *R, int st);
 V_FUNC int poolk (TR *R, const uint64_t *k, int n);

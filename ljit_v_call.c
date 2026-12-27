@@ -904,7 +904,7 @@ static int vroom (VC *V, int depth, int sn) {
   if (size < V->room) size = V->room;
   if (depth == 0 && more == 0) return 1;
   if (!(t = item(R, !depth ? JIT_ST_tr_roomn_1 :
-                    stencilnamed(V->mm ? "tr_roomc_%d" : "tr_room_%d", depth)))) return 0;
+                    stencilnamed(R, V->mm ? "tr_roomc_%d" : "tr_room_%d", depth)))) return 0;
   t->a = SLOTS(size); t->pc1 = ADDR(&R->ref->entry);
   t->x1 = room = vexitref(V, sn, EX_INTERP);
   if (!room.kind) return 0;

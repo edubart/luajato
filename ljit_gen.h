@@ -1,7 +1,7 @@
 /*
 ** $Id: ljit_gen.h $
 ** Copy-and-patch JIT: the stencils of a program that has them as C functions
-** (miniqlua.h), made ready when the first state with a JIT is created
+** (miniqlua.h), each one made ready when it is first used
 ** See Copyright Notice in lua.h
 **
 ** Included by ljit.c, in the place of ljit_stencils.h's tables; does what ljitgen.lua
@@ -35,21 +35,10 @@ extern JIT_HIDDEN const unsigned char __start_ljit_text[], __stop_ljit_text[],
 
 #define MARKSIZE	256
 #define GEN_MAXINS	1200
-#define GEN_MAXABS	250  /* C functions and constants */
-
-static const char *jit_stencil_names[JIT_MAXSTENCILS];
-static uint64_t jit_namehash[JIT_MAXSTENCILS];
-#define JIT_NAMEBITS	15
-static uint16_t jit_byname[1 << JIT_NAMEBITS];
-static JitStencil *jit_stencils;
-static unsigned char *gen_code;
-static JitReloc *gen_rel;
-LUAI_DDEF const unsigned char *luaJ_stcode;
-LUAI_DDEF const JitReloc *luaJ_strel;
-static void *jit_helper_addr[GEN_MAXABS + 1];
-static int jit_nhelpers;
-#define JIT_NHELPERS	jit_nhelpers
-#define jit_stname(i)	(jit_stencil_names[i])
+#define GEN_MAXADDR	250
+#define GEN_MAXCODE	((size_t)1 << 20)
+#define GEN_MAXREL	65536
+#define GEN_NAMEBITS	15
 
 /* an instruction of the new code */
 typedef struct GenIns {
@@ -59,15 +48,25 @@ typedef struct GenIns {
   uint8_t lng, cold;
 } GenIns;
 
-typedef struct Gen {
+/* the stencils of a state, zeros at first (memory that is not used costs nothing) */
+typedef struct JitGen {
+  uint16_t byname[1 << GEN_NAMEBITS];    /* hash table: numbers + 1 */
+  uint16_t source[JIT_MAXSTENCILS];      /* index in 'ljit_list' + 1 */
+  JitStencil st[JIT_MAXSTENCILS];
+  int nst;
+  int naddr, nrel;
+  size_t ncode;
+  const void *addr[GEN_MAXADDR];         /* the C functions and constants */
+  JitReloc rel[GEN_MAXREL + 256];
+  unsigned char code[GEN_MAXCODE + 0x4000];
+  /* the one that is made */
   GenIns i[GEN_MAXINS];
-  int n;
   const unsigned char *todo[GEN_MAXINS];  /* where the cold part goes on */
-  int ntodo;
-} Gen;
+  int n, ntodo;
+} JitGen;
 
 
-static int gen_find (const Gen *g, const unsigned char *p) {
+static int gen_find (const JitGen *g, const unsigned char *p) {
   int k;
   for (k = 0; k < g->n; k++) if (g->i[k].x.src == p) return k;
   return -1;
@@ -83,11 +82,12 @@ static int gen_hole (const unsigned char *p) {
   return (int)((p - __start_ljit_marks) / MARKSIZE);
 }
 
-/* where a jump to 'p' ends: jumps to jumps are not needed */
+/* where a jump to 'p' ends: jumps to jumps are not needed, nor what aligns a loop */
 static const unsigned char *gen_thread (const unsigned char *p) {
   JitIns x;
   int k;
-  for (k = 0; k < 20 && gen_inside(p) && jit_arch_decode(p, &x) && x.br == 1; k++) p = x.dst;
+  for (k = 0; k < 20 && gen_inside(p) && jit_arch_decode(p, &x) && (x.br == 1 || x.nop); k++)
+    p = x.nop ? p + x.len : x.dst;
   return p;
 }
 
@@ -106,7 +106,7 @@ static int gen_slow (const unsigned char *p) {
 }
 
 /* the code from 'p' on, as it runs, until a jump away */
-static int gen_trace (Gen *g, const unsigned char *p, int cold) {
+static int gen_trace (JitGen *g, const unsigned char *p, int cold) {
   int slow = 0;  /* this block is */
   for (;;) {
     GenIns *i = &g->i[g->n];
@@ -123,14 +123,14 @@ static int gen_trace (Gen *g, const unsigned char *p, int cold) {
       const unsigned char *d = i->x.dst = gen_thread(i->x.dst);
       if (!cold && !slow && gen_slow(gen_thread(p))) {  /* the rare case goes away */
         const unsigned char *next = gen_thread(p);
-        if (!gen_inside(d) || gen_slow(d) || gen_find(g, d) >= 0) { p = next; cold = 2; break; }
-        jit_arch_brinvert(&i->x);
-        i->x.dst = next; p = d; d = next;
+        if (!gen_inside(d) || gen_slow(d) || gen_find(g, d) >= 0) cold = 2;
+        else { jit_arch_brinvert(&i->x); i->x.dst = next; p = d; d = next; }
       }
       if (gen_inside(d)) {
         if (g->ntodo >= GEN_MAXINS) return 0;
         g->todo[g->ntodo++] = d;
       }
+      if (cold == 2) { p = gen_thread(p); break; }
       slow = 0;
     }
   }
@@ -156,15 +156,15 @@ static int gen_addrel (JitStencil *s, JitReloc *r, int at, int kind, int target,
 }
 
 /* a relocation of kind 'kind' at 'at' that leads to 'p' + 'bias' */
-static int gen_leads (JitStencil *s, JitReloc *r, int at, int kind, const unsigned char *p, int bias) {
+static int gen_leads (JitGen *g, JitStencil *s, JitReloc *r, int at, int kind, const unsigned char *p, int bias) {
   int h = gen_hole(p);
   if (h >= 0)
     return gen_addrel(s, r, at, kind, JIT_T_HOLE, h,
                       bias + (p - __start_ljit_marks) - (h * MARKSIZE + 128));
-  for (h = 0; h < jit_nhelpers && jit_helper_addr[h] != (const void *)p; h++) ;
-  if (h == jit_nhelpers) {
-    if (h == GEN_MAXABS) return 0;
-    jit_helper_addr[jit_nhelpers++] = (void *)(uintptr_t)p;
+  for (h = 0; h < g->naddr && g->addr[h] != (const void *)p; h++) ;
+  if (h == g->naddr) {
+    if (h == GEN_MAXADDR) return 0;
+    g->addr[g->naddr++] = p;
   }
   return gen_addrel(s, r, at, kind, JIT_T_HELPER, h, bias);
 }
@@ -187,7 +187,7 @@ static int gen_relcmp (const void *a, const void *b) {
 }
 
 /* stencil 's' from the function at 'p': code to 'to', relocations to 'r' */
-static int gen_stencil (Gen *g, JitStencil *s, const unsigned char *p, unsigned char *to, JitReloc *r) {
+static int gen_stencil (JitGen *g, JitStencil *s, const unsigned char *p, unsigned char *to, JitReloc *r) {
   int k, grew, size;
   g->n = g->ntodo = 0;
   s->nrel = 0; s->tail_hole = -1;
@@ -228,7 +228,7 @@ static int gen_stencil (Gen *g, JitStencil *s, const unsigned char *p, unsigned 
       if (here) continue;
       if (i->to >= 0) { if (!gen_addrel(s, r, at, kind, JIT_T_LOCAL, bias, g->i[i->to].at)) return 0; }
       else {
-        if (!gen_leads(s, r, at, kind, i->x.dst, bias)) return 0;
+        if (!gen_leads(g, s, r, at, kind, i->x.dst, bias)) return 0;
         if (i->x.br == 1 && gen_hole(i->x.dst) >= 0 &&
             i->at + jit_arch_brsize(&i->x, 1) == s->size)
           s->tail_hole = (int8_t)gen_hole(i->x.dst);
@@ -238,7 +238,7 @@ static int gen_stencil (Gen *g, JitStencil *s, const unsigned char *p, unsigned 
     memcpy(c, i->x.src, i->x.len);
     if (i->x.dst != NULL) {  /* a call or an address */
       if (gen_inside(i->x.dst) ||
-          !gen_leads(s, r, i->at + i->x.relat, i->x.relkind, i->x.dst, i->x.bias)) return 0;
+          !gen_leads(g, s, r, i->at + i->x.relat, i->x.relkind, i->x.dst, i->x.bias)) return 0;
       if (i->x.call && gen_hole(i->x.dst) >= 0) return 0;  /* (not a tail call) */
     }
     for (e = 0; e < 2; e++)
@@ -258,87 +258,93 @@ static int gen_stencil (Gen *g, JitStencil *s, const unsigned char *p, unsigned 
 }
 
 
-static uint64_t gen_hash (const char *s) {
-  uint64_t h = 0;
-  while (*s != '\0') h = JIT_ADDHASH(h, *s++);
-  return h;
+#define gen_name(g,i)	(__start_ljit_list[(g)->source[i] - 1].name)
+#define jit_stname(js,i)	gen_name((js)->gen, i)
+
+/* the place of a name in 'byname', where it is or would be */
+static uint16_t *gen_place (JitGen *g, const char *name, uint64_t hash) {
+  uint32_t h = (uint32_t)hash * 2654435761u >> (32 - GEN_NAMEBITS);
+  while (g->byname[h] && strcmp(gen_name(g, g->byname[h] - 1), name) != 0)
+    h = (h + 1) & ((1u << GEN_NAMEBITS) - 1);
+  return &g->byname[h];
 }
 
-static void gen_name (int i, const char *name) {
-  uint64_t hash = gen_hash(name);
-  uint32_t h = (uint32_t)hash * 2654435761u >> (32 - JIT_NAMEBITS);
-  while (jit_byname[h] != 0) h = (h + 1) & ((1u << JIT_NAMEBITS) - 1);
-  jit_byname[h] = (uint16_t)(i + 1);
-  jit_namehash[i] = hash; jit_stencil_names[i] = name;
+int luaJ_findstencil (lua_State *L, const char *name, uint64_t hash) {
+  return *gen_place(G(L)->jit->gen, name, hash) - 1;  /* (0 - 1: JIT_ST_NONE) */
 }
 
-int luaJ_findstencil (const char *name, uint64_t hash) {
-  int i;
-  uint32_t h = (uint32_t)hash * 2654435761u >> (32 - JIT_NAMEBITS);
-  (void)name;
-  for (; (i = jit_byname[h]) != 0; h = (h + 1) & ((1u << JIT_NAMEBITS) - 1))
-    if (jit_namehash[i - 1] == hash) return i - 1;
-  return JIT_ST_NONE;
-}
-
-/* all stencils; 0 if one is not as it must be */
-static int gen_all (void) {
-  static const char *const known[] = { JIT_ST_LIST };
-  static const unsigned char *code[JIT_MAXSTENCILS];
-  int n = (int)(sizeof(known) / sizeof(known[0])), k, bad = 0;
-  const JitSource *s;
-  size_t nc = 0, nr = 0, text = (size_t)(__stop_ljit_text - __start_ljit_text);
-  Gen *g = (Gen *)malloc(sizeof(Gen));
-  jit_stencils = (JitStencil *)calloc(JIT_MAXSTENCILS, sizeof(JitStencil));
-  gen_code = (unsigned char *)malloc(2 * text);
-  gen_rel = (JitReloc *)malloc(65536 * sizeof(JitReloc));
-  if (g == NULL || jit_stencils == NULL || gen_code == NULL || gen_rel == NULL) return 0;
-  luaJ_stcode = gen_code; luaJ_strel = gen_rel;
-  for (k = 0; k < n; k++) gen_name(k, known[k]);
-  for (s = __start_ljit_list; s < __stop_ljit_list; s++) {
-    k = luaJ_findstencil(s->name, gen_hash(s->name));
-    if (k < 0) {
-      if (n == JIT_MAXSTENCILS) return 0;
-      gen_name(k = n++, s->name);
-    }
-    code[k] = (const unsigned char *)(uintptr_t)s->code;
+/* stencil 'i' for the first time.  One that cannot be used gets a relocation that no
+   patch knows: what needs it is not compiled */
+static void gen_make (JitGen *g, int i) {
+  JitStencil *s = &g->st[i];
+  JitReloc *r = g->rel + g->nrel;
+  s->code = g->code + g->ncode; s->rel = r;
+  if (g->nrel >= GEN_MAXREL || g->ncode >= GEN_MAXCODE ||
+      !gen_stencil(g, s, (const unsigned char *)(uintptr_t)__start_ljit_list[g->source[i] - 1].code,
+                   g->code + g->ncode, r)) {
+    if (getenv("LUA_JIT_GEN")) fprintf(stderr, "[jit] bad stencil %s\n", gen_name(g, i));
+    memset(r, 0xff, sizeof(*r));
+    s->size = s->csize = 0; s->tail_hole = -1; s->nrel = 1;
   }
-  for (k = 0; k < n; k++) {
-    JitStencil *st = &jit_stencils[k];
-    if (nr > 65536 - 256) return 0;
-    st->code = (uint32_t)nc; st->rel = (uint16_t)nr;
-    if (code[k] == NULL || !gen_stencil(g, st, code[k], gen_code + nc, gen_rel + nr)) {
-      if (getenv("LUA_JIT_GEN")) fprintf(stderr, "[jit] bad stencil %s\n", jit_stencil_names[k]);
-      bad++; continue;
+  g->ncode += (size_t)s->size + s->csize; g->nrel += s->nrel;
+}
+
+static inline const JitStencil *jit_stencil (const JitState *js, int i) {
+  if (l_unlikely(js->gen->st[i].code == NULL)) gen_make(js->gen, i);
+  return &js->gen->st[i];
+}
+
+/* for tests: all stencils */
+static void gen_all (JitState *js) {
+  JitGen *g = js->gen;
+  int k, j;
+  for (k = 0; k < g->nst; k++) {
+    const JitStencil *s;
+    if (g->source[k] == 0) continue;
+    s = jit_stencil(js, k);
+    if (getenv("LUA_JIT_GENDUMP") == NULL) continue;
+    printf("%s %d %d %d %d ", gen_name(g, k), s->size, s->csize, s->nrel, s->tail_hole);
+    for (j = 0; j < s->size + s->csize; j++) printf("%02x", s->code[j]);
+    for (j = 0; j < s->nrel; j++) {
+      const JitReloc *R = &s->rel[j];
+      printf(" %d:%d:%d:%d:%d", R->offset, R->kind, R->target, R->id, R->addend);
     }
-    nc += (size_t)st->size + st->csize; nr += st->nrel;
-  }
-  free(g);
-  if (getenv("LUA_JIT_GENDUMP")) for (k = 0; k < n; k++) {
-    const JitStencil *st = &jit_stencils[k];
-    int j;
-    printf("%s %d %d %d %d ", jit_stencil_names[k], st->size, st->csize, st->nrel, st->tail_hole);
-    for (j = 0; j < st->size + st->csize; j++) printf("%02x", gen_code[st->code + (unsigned)j]);
-    for (j = 0; j < st->nrel; j++) { const JitReloc *R = &gen_rel[st->rel + j];
-      printf(" %d:%d:%d:%d:%d", R->offset, R->kind, R->target, R->id, R->addend); }
     printf("\n");
   }
-  if (getenv("LUA_JIT_GEN"))
-    fprintf(stderr, "[jit] %d stencils, %d bad, %lu bytes, %lu relocations, %d addresses\n",
-            n, bad, (unsigned long)nc, (unsigned long)nr, jit_nhelpers);
-  return bad == 0;
+  fprintf(stderr, "[jit] %d numbers, %lu bytes, %d relocations, %d addresses\n",
+          g->nst, (unsigned long)g->ncode, g->nrel, g->naddr);
 }
 
-/* (states of several threads: the first one does it) */
-static int gen_ready (void) {
-  static int state = 0;  /* 1: at work, 2: ready, 3: no JIT */
-  int s = 0;
-  if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) < 2) {
-    if (__atomic_compare_exchange_n(&state, &s, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      __atomic_store_n(&state, gen_all() ? 2 : 3, __ATOMIC_RELEASE);
-    else while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) < 2) ;
+/* the names, for the first compilation of a state; 0: no JIT */
+static int gen_init (JitState *js) {
+  static const char *const known[] = { JIT_ST_LIST };
+  const int nknown = (int)(sizeof(known) / sizeof(known[0]));
+  const int n = (int)(__stop_ljit_list - __start_ljit_list);
+  JitGen *g = (JitGen *)calloc(1, sizeof(JitGen));
+  int k;
+  js->gen = g;
+  if (g == NULL || nknown + n >= JIT_MAXSTENCILS) return 0;
+  for (k = nknown; k < nknown + n; k++) {
+    const char *name = __start_ljit_list[k - nknown].name, *s;
+    uint64_t h = 0;
+    for (s = name; *s != '\0'; s++) h = JIT_ADDHASH(h, *s);
+    g->source[k] = (uint16_t)(k - nknown + 1);
+    *gen_place(g, name, h) = (uint16_t)(k + 1);
   }
-  return state == 2;
+  for (k = 0; k < nknown; k++) {  /* those that the C code knows as JIT_ST_... */
+    const char *s;
+    uint64_t h = 0;
+    uint16_t *place;
+    for (s = known[k]; *s != '\0'; s++) h = JIT_ADDHASH(h, *s);
+    place = gen_place(g, known[k], h);
+    if (*place == 0) return 0;
+    g->source[k] = g->source[*place - 1];
+    g->source[*place - 1] = 0;
+    *place = (uint16_t)(k + 1);
+  }
+  g->nst = nknown + n;
+  if (getenv("LUA_JIT_GEN")) gen_all(js);
+  return 1;
 }
 
 #endif

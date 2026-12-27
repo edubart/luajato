@@ -185,8 +185,13 @@ typedef uint8_t JitNRel;
 /* a stencil: offsets into the code and the relocations of all of them (those
    with identical contents share them; no pointers, so a PIE relocates none) */
 typedef struct JitStencil {
+#if defined(JIT_INFILE)
+  const unsigned char *code;  /* NULL: not made yet (ljit_gen.h) */
+  const JitReloc *rel;
+#else
   uint32_t code;     /* offset in luaJ_stcode */
   uint16_t rel;      /* index of the first relocation in luaJ_strel */
+#endif
   uint16_t size;
   uint16_t csize;    /* cold part: 'csize' bytes after the main 'size' ones,
                         placed after the function's hot code */
@@ -195,14 +200,14 @@ typedef struct JitStencil {
 } JitStencil;
 
 #if defined(JIT_INFILE)
-LUAI_FUNC const unsigned char *luaJ_stcode;
-LUAI_FUNC const JitReloc *luaJ_strel;
+#define jit_stcode(s)	((s)->code)
+#define jit_strel(s)	((s)->rel)
 #else
 LUAI_DDEC(const unsigned char luaJ_stcode[];)
 LUAI_DDEC(const JitReloc luaJ_strel[];)
-#endif
 #define jit_stcode(s)	(luaJ_stcode + (s)->code)
 #define jit_strel(s)	(luaJ_strel + (s)->rel)
+#endif
 
 /*
 ** Compilation context passed to selectors.
@@ -273,11 +278,11 @@ LUAJ_FUNC int luaJ_select_cmp (JitCtx *J, int pc);
 LUAJ_FUNC int luaJ_select_table (JitCtx *J, int pc);
 
 /* tier-2 emitter support (ljit.c, for ljit_v.c) */
-LUAJ_FUNC const JitStencil *luaJ_stencil (int st);
+LUAJ_FUNC const JitStencil *luaJ_stencil (lua_State *L, int st);
 LUAJ_FUNC uint32_t luaJ_t1saw (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_t1moved (const Proto *p, int pc);
 LUAJ_FUNC void luaJ_t1forget (const Proto *p, int pc);
-LUAJ_FUNC int luaJ_findstencil (const char *name, uint64_t hash);
+LUAJ_FUNC int luaJ_findstencil (lua_State *L, const char *name, uint64_t hash);
 #define JIT_ADDHASH(h,c)	((h) * 1099511628211u + (unsigned char)(c))  /* (as ljitgen.lua) */
 LUAJ_FUNC unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier);
 LUAJ_FUNC int luaJ_codeseal (struct JitState *js, unsigned char *code, size_t size);
@@ -301,7 +306,7 @@ LUAJ_FUNC uint64_t luaJ_t1hole (lua_State *L, const Proto *p, int pc, int h);
 LUAJ_FUNC int luaJ_target (const Instruction *code, int pc);
 LUAJ_FUNC int luaJ_touches (const Proto *p, Instruction i, int r);
 LUAJ_FUNC int luaJ_t1target (const Proto *p, int pc, int h);
-LUAJ_FUNC const char *luaJ_stencilname (int st);
+LUAJ_FUNC const char *luaJ_stencilname (lua_State *L, int st);
 LUAJ_FUNC const void *luaJ_postaddr (const Proto *p, int pc);
 
 
