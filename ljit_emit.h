@@ -76,66 +76,6 @@ l_sinline int luaJ_trapped (const lua_State *L, CallInfo *ci) {
 
 
 /*
-** {======================================================
-** Mutation points (testes-jit/mutate.sh)
-** =======================================================
-** A mutation point names ONE guard (or kill rule) so that a test build
-** can drop it and check that some test fails.  Compiled in only with
-** -DLUAJ_MUTATE (make TESTS=-DLUAJ_MUTATE, gate.sh config 'mutate');
-** in every other build both forms are the constant 0: no code, no data.
-** At run time LUA_JIT_MUTATE=<name> suppresses the named point (an
-** unknown name is a fatal error); LUA_JIT_MUTATE=list prints every point
-** of the binary ("<name> emit|stencil") and exits.
-**
-**   emitters (ljit.c, ljit_r_*.c), decided when compiling:
-**     if (!luaJ_mutated("t2.entry.tagguard")) emit the guard;
-**   stencils (ljit_s_*.c), decided by a u32 hole of the stencil:
-**     if (!JIT_MUTATED("t1.getfield.keycheck") && key != K) goto slow;
-**
-** A suppressed guard must behave as "the check passed" (take the fast
-** path), never as "it failed".  Names: "<tier>.<area>.<what>", chars
-** [a-z0-9._], at most 47; a name may appear at several sites (one
-** mutant drops all of them).  Stencil points are collected by ljitgen
-** from section '.ljit.mut'; emitter points by the linker from section
-** 'ljit_mutpts'.  Every point must be caught by testes-jit/mutate.sh.
-*/
-/* a hash of the 48 bytes of a name with NULs behind it, 31 bits, never 0: the
-   compiler folds it for a string literal (in few steps: thousands of stencils
-   have such points) */
-static inline __attribute__((always_inline)) uint32_t luaJ_muthash (const char *s) {
-  uint64_t h = 0, w;
-#define JIT_MH(i)  \
-  __builtin_memcpy(&w, s + (i), 8); h = (h ^ w) * 0x9e3779b97f4a7c15u; h ^= h >> 32;
-  JIT_MH(0) JIT_MH(8) JIT_MH(16) JIT_MH(24) JIT_MH(32) JIT_MH(40)
-#undef JIT_MH
-  return ((uint32_t)h & 0x7fffffffu) | 1u;
-}
-#define JIT_MUTPAD(s)	s "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"  \
-	"\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"
-#define JIT_MUTNAMEMAX	47
-
-#if defined(LUAJ_MUTATE)
-/* is emitter point 'name' (a string literal) the active mutant? */
-#define luaJ_mutated(name)  __extension__ ({  \
-	static const char mpn_[] __attribute__((used, section("ljit_mutpts"),  \
-	                                        aligned(1))) = name;  \
-	_Static_assert(sizeof(name) <= JIT_MUTNAMEMAX + 1, "mutation point name too long");  \
-	luaJ_mutated_(mpn_); })
-LUAJ_FUNC int luaJ_mutated_ (const char *name);
-/* value of hole MUT: luaJ_muthash of the active mutant, or 0 */
-LUAJ_FUNC uint32_t luaJ_muthole;
-/* read LUA_JIT_MUTATE (once per process; 'list' prints and exits) */
-LUAJ_FUNC void luaJ_mutate_init (void);
-#else
-#define luaJ_mutated(name)	0
-#define luaJ_muthole		0u
-#define luaJ_mutate_init()	((void)0)
-#endif
-
-/* }====================================================== */
-
-
-/*
 ** Layout fingerprint: every stencil object records these values in its
 ** non-allocated section '.ljit.fp'; ljitgen checks that all objects
 ** agree and ljit.c static-asserts them against its own view, so stencils
@@ -166,11 +106,6 @@ LUAJ_FUNC void luaJ_mutate_init (void);
 #define JIT_FP_COMPILER	__clang_major__
 #else
 #define JIT_FP_COMPILER	0
-#endif
-#if defined(LUAJ_MUTATE)
-#define JIT_FP_MUTATE	1
-#else
-#define JIT_FP_MUTATE	0
 #endif
 
 #define JIT_FINGERPRINT(X) \
@@ -207,7 +142,6 @@ LUAJ_FUNC void luaJ_mutate_init (void);
   X(hardstacktests, JIT_FP_HARDSTACK) \
   X(hardmemtests, JIT_FP_HARDMEM) \
   X(emergencygctests, JIT_FP_EMERGENCY) \
-  X(mutate, JIT_FP_MUTATE) \
   X(compiler, JIT_FP_COMPILER)
 
 

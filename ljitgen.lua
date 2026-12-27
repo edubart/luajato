@@ -46,7 +46,6 @@ local HOLES = {
   { "T2REF", "u64" },
   { "NCACHE", "data" },
   { "UVB", "u32" },
-  { "MUT", "u32" },
   { "TPL", "u64" },
   { "CHANGES", "u64" },
 }
@@ -382,14 +381,7 @@ local function extract (elf, set)
       return data:sub(s.offset + 1, s.offset + s.size):gmatch("%Z+")
     end
     if s.name:match("^%.gnu%.lto") then fail("%s: LTO object (use -fno-lto)", path) end
-    if s.name == ".ljit.mut" then  -- mutation point names (JIT_MUTATED)
-      for name in notes() do
-        if not name:match("^[a-z0-9_.]+$") or #name > 47 then
-          fail("%s: bad mutation point name '%s'", path, name)
-        end
-        set.mut[name] = true
-      end
-    elseif s.name == ".ljit.straight" then
+    if s.name == ".ljit.straight" then
       for name in notes() do straight[name] = true end
     elseif s.name == ".ljit.regions" then regions = true
     elseif s.name == ".ljit.tail" then
@@ -560,7 +552,7 @@ end
 -------------------------------------------------------------------------------
 local out = arg[1]
 if #arg < 2 then fail("usage: lua ljitgen.lua OUT.h OBJ.o ...") end
-local set = { stencils = {}, helpers = {}, mut = {}, rodata = "" }
+local set = { stencils = {}, helpers = {}, rodata = "" }
 for i = 2, #arg do extract(readelf(arg[i]), set) end
 if #set.rodata > 2048 then fail("too many constants for a page ('arenainit')") end
 
@@ -594,10 +586,6 @@ w("  JIT_NHELPERS\n};\n\n")
 w("enum {\n")
 for _, n in ipairs(names) do w("  JIT_ST_%s,\n", n) end
 w("  JIT_NSTENCILS\n};\n\n")
--- mutation points of the stencils (JIT_MUTATED, -DLUAJ_MUTATE builds)
-w("/* stencil mutation points: X(\"name\") */\n#define JIT_MUTATE_STENCIL_LIST(X)")
-for _, n in ipairs(sortedkeys(set.mut)) do w(" \\\n  X(\"%s\")", n) end
-w("\n\n")
 w("/* the tables below are compiled only into ljit.c */\n")
 w("#if defined(JIT_STENCIL_TABLES)\n\n")
 -- stencil names: one sorted string blob (no pointers, so no dynamic

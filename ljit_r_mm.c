@@ -43,10 +43,6 @@
 #include "ljit_emit.h"
 
 
-/* guard 'c' unless mutation point 't1.mm.<p>' drops it */
-#define ok(p,c)		((c) || luaJ_mutated("t1.mm." p))
-
-
 /*
 ** Push the frame of a call f(p1, p2), with one result, or f(p1, p2, p3), with
 ** none ('p3' not NULL), for the current instruction of 'ci' ('savestate'
@@ -63,16 +59,15 @@ static CallInfo *mmframe (lua_State *L, CallInfo *ci, const TValue *f,
 #if defined(HARDSTACKTESTS)
   return NULL;  /* (precall moves the stack at every call) */
 #endif
-  if (p->jit_entry == NULL || nci == NULL ||
-      !ok("ccalls", getCcalls(L) + 1 < LUAI_MAXCCALLS) ||
-      !ok("stack", L->stack_last.p - func > p->maxstacksize + 4))
+  if (p->jit_entry == NULL || nci == NULL || getCcalls(L) + 1 >= LUAI_MAXCCALLS ||
+      L->stack_last.p - func <= p->maxstacksize + 4)
     return NULL;
   setobj2s(L, func, f);
   setobj2s(L, func + 1, p1);
   setobj2s(L, func + 2, p2);
   if (p3 != NULL) setobj2s(L, func + 3, p3);
   L->top.p = func + 3 + (p3 != NULL);
-  if (!luaJ_mutated("t1.mm.count")) L->nCcalls++;
+  L->nCcalls++;
   ci->u.l.jitret = (void *)luaJ_h_mmpost;
   /* ('nres' is for a frame that is closing variables: this one is not) */
   ci->u2.nres = cast_int((char *)cont - (char *)ci_func(ci)->p->jit_entry);
@@ -104,7 +99,7 @@ CallInfo *luaJ_h_tforframe (lua_State *L, CallInfo *ci, StkId func,
 static void mmfinish (lua_State *L) {
   CallInfo *ci = L->ci;
   const Instruction *pc = ci->u.l.savedpc - 1;
-  if (!luaJ_mutated("t1.mm.uncount")) L->nCcalls--;
+  L->nCcalls--;
   if (GET_OPCODE(*pc) == OP_MMBIN) {  /* the usual one, inline */
     L->top.p--;
     setobjs2s(L, ci->func.p + 1 + GETARG_A(pc[-1]), L->top.p);
@@ -119,7 +114,7 @@ uintptr_t luaJ_h_mmpost (lua_State *L, CallInfo *ci, StkId base) {
   mmfinish(L);
   UNUSED(base);
   k = (JitCont)((char *)ci_func(ci)->p->jit_entry + ci->u2.nres);
-  if (ISCMP(*pc) && !luaJ_mutated("t1.mm.cmppost"))  /* its jump, or not */
+  if (ISCMP(*pc))  /* its jump, or not */
     k = (JitCont)luaJ_pcaddr(ci_func(ci)->p, pcRel(ci->u.l.savedpc, ci_func(ci)->p) + 1);
   { __attribute__((musttail)) return k(L, ci, ci->func.p + 1); }
 }
@@ -127,15 +122,15 @@ uintptr_t luaJ_h_mmpost (lua_State *L, CallInfo *ci, StkId base) {
 /* a Lua function returned to 'ci', and compiled code does not go on: was it
    a metamethod called by 'mmframe'? */
 void luaJ_mmreturned (lua_State *L, CallInfo *ci) {
-  if (ci->u.l.jitret == (void *)luaJ_h_mmpost && !luaJ_mutated("t1.mm.interp")) {
+  if (ci->u.l.jitret == (void *)luaJ_h_mmpost) {
     const Instruction *pc = ci->u.l.savedpc;
     mmfinish(L);
     ci->u.l.jitret = NULL;
-    if (GET_OPCODE(pc[-1]) == OP_TFORCALL && !luaJ_mutated("t1.mm.tforloop"))
+    if (GET_OPCODE(pc[-1]) == OP_TFORCALL)
       /* do the TFORLOOP too, which no hook sees after a TFORCALL */
       ci->u.l.savedpc = pc + 1 - (ttisnil(s2v(ci->func.p + 4 + GETARG_A(*pc)))
                                   ? 0 : GETARG_Bx(*pc));
-    if (ISCMP(pc[-1]) && ci->u.l.savedpc == pc && !luaJ_mutated("t1.mm.cmpjump"))
+    if (ISCMP(pc[-1]) && ci->u.l.savedpc == pc)
       ci->u.l.savedpc = pc + 1 + GETARG_sJ(*pc);  /* (nor the JMP of these) */
   }
   if (l_unlikely(L->hookmask)) luaJ_halfmade(L, ci);
@@ -148,7 +143,7 @@ void luaJ_mmreturned (lua_State *L, CallInfo *ci) {
    about to go (a yield) */
 void luaJ_mmunwind (lua_State *L) {
   CallInfo *ci = L->ci;
-  if (G(L)->jit == NULL || luaJ_mutated("t1.mm.unwind")) return;
+  if (G(L)->jit == NULL) return;
   for (; ci != &L->base_ci && !(ci->callstatus & CIST_MMSEEN);
        ci = ci->previous) {
     CallInfo *pci = ci->previous;

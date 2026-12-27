@@ -26,7 +26,7 @@ JIT_NOTE(".ljit.regions", jit_regions_, "");
 register lua_Integer gi7 __asm__(JIT_T2_I7);
 #if !defined(JIT_T2_I7SAVED)
 /* the statement 'call', which calls a function */
-#define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; if (!JIT_MUTATED("t2.keep")) gi7 = i7_; }
+#define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
 #endif
 #define T2_PARAMS37
 #define T2_ARGS37
@@ -49,25 +49,24 @@ static inline __attribute__((always_inline))
 TString *jit_bytestr (global_State *g, unsigned b) {
   TString **known = &g->strcache[0][0] + b % (STRCACHE_N * STRCACHE_M);
   TString *c = *known;
-  if ((jit_unlikely(c->shrlen != 1) && !JIT_MUTATED("t2.char.len")) ||
-      jit_unlikely(cast_uchar(getshrstr(c)[0]) != b)) {
+  if (jit_unlikely(c->shrlen != 1) || jit_unlikely(cast_uchar(getshrstr(c)[0]) != b)) {
     for (c = g->strt.hash[lmod(luaS_hashchar(g->seed, b), g->strt.size)]; ;
          c = c->u.hnext) {
       if (jit_unlikely(c == NULL)) return NULL;
       if (cast_uchar(getshrstr(c)[0]) == b && c->shrlen == 1) break;
     }
-    if (jit_unlikely(isdead(g, c)) && !JIT_MUTATED("t2.char.dead")) return NULL;
-    if (jit_likely(b != 0) || JIT_MUTATED("t2.char.zero"))  /* ('luaS_new' would */
+    if (jit_unlikely(isdead(g, c))) return NULL;
+    if (jit_likely(b != 0))  /* ('luaS_new' would */
       *known = c;  /* find "\0" for "") */
   }
-  return (jit_unlikely(JIT_GCDUE(g)) && !JIT_MUTATED("t2.char.gc")) ? NULL : c;
+  return jit_unlikely(JIT_GCDUE(g)) ? NULL : c;
 }
 
 /* the same for the character at position 'i' (not one from the end) of 's' */
 static inline __attribute__((always_inline))
 TString *jit_charstr (global_State *g, const TString *s, lua_Integer i) {
   size_t k = (size_t)i;
-  if (jit_unlikely(k - 1 >= tsslen(s)) && !JIT_MUTATED("t2.char.range")) return NULL;
+  if (jit_unlikely(k - 1 >= tsslen(s))) return NULL;
   return jit_bytestr(g, cast_uchar(getstr(s)[k - 1]));
 }
 
@@ -137,11 +136,10 @@ extern JIT_PN uintptr_t t2h_X2 (T2_PARAMS) __asm__("_JIT_X2");
 extern JIT_PN uintptr_t t2h_XT (T2_PARAMS) __asm__("_JIT_XT");
 #define T2_NEXT()	{ JIT_T2_PINNED(gi1, gi2) JIT_MUSTTAIL return t2h_CONT(T2_ARGS); }
 #define T2_GOTO(h)	JIT_MUSTTAIL return t2h_##h(T2_ARGS)
-/* a check: when 'c' is true, the code leaves through X0 (or X1), unless the
-   mutant 'mut' is on */
-#define T2_LEAVEIF(h,c,mut)	{ if (jit_unlikely(c) && !JIT_MUTATED(mut)) T2_GOTO(h); }
-#define T2_X0IF(c,mut)	T2_LEAVEIF(X0, c, mut)
-#define T2_X1IF(c,mut)	T2_LEAVEIF(X1, c, mut)
+/* a check: when 'c' is true, the code leaves through X0 (or X1) */
+#define T2_LEAVEIF(h,c)	{ if (jit_unlikely(c)) T2_GOTO(h); }
+#define T2_X0IF(c)	T2_LEAVEIF(X0, c)
+#define T2_X1IF(c)	T2_LEAVEIF(X1, c)
 /* what FCALLK leaves in the float registers from 'k' on: nothing */
 #define FDEAD(k,n)	if ((n) >= (k)) __asm__("# F" #n : "=" JIT_FREG(gf##n));
 #define FDEADS(k)  \

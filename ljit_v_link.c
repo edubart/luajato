@@ -119,7 +119,7 @@ int movereg (TR *R, int ty, int d, int s) {
    same as a division by it, also for NaNs and the sign of 0 */
 int ispow2f (lua_Number x) {
   uint64_t b; memcpy(&b, &x, 8);
-  return (b & (((uint64_t)1 << 52) - 1)) == 0 || luaJ_mutated("t2.div.pow2");
+  return (b & (((uint64_t)1 << 52) - 1)) == 0;
 }
 
 /* shift Id by the constant 'n', 0 to 63 */
@@ -144,13 +144,12 @@ int idivk (TR *R, int mod, int d, lua_Integer c) {
     return mod ? kitem(R, stencilnamed("t2_iop_band_%d_k", d), pooli(R, c - 1))
                : shiftk(R, "sar", d, s);
   else {
-    int small = (mod == 2 && (c >> 32 == 0 || luaJ_mutated("t2.imods.divisor")));
+    int small = (mod == 2 && c >> 32 == 0);
     uint64_t k[3];
     Item *it;
-    k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) +
-           !luaJ_mutated("t2.idivk.round");
+    k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) + 1;
     k[1] = (uint64_t)c;
-    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
+    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
     it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
     if (it != NULL) { it->kc = poolk(R, k, 2 + small); it->a = (uint32_t)s; }
     return it != NULL;
@@ -278,7 +277,6 @@ static int holevalue (TR *R, int it, int h, const unsigned char *pool, const uns
     case JIT_HOLE_CALLST: *v = item->cs; break;
     case JIT_HOLE_PC0: *v = item->pc0; break;
     case JIT_HOLE_PC1: *v = item->pc1; break;
-    case JIT_HOLE_MUT: *v = luaJ_muthole; break;
     case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
     case JIT_HOLE_KC:
       if (item->kc < 0) return fail(R, "no constant");

@@ -67,7 +67,7 @@ static int valiases (const Proto *p) {
   int k, j;
   for (k = 0; k < p->sizep; k++)
     for (j = 0; j < p->p[k]->sizeupvalues; j++)
-      if (p->p[k]->upvalues[j].instack) return !luaJ_mutated("t2.upv.alias");
+      if (p->p[k]->upvalues[j].instack) return 1;
   return 0;
 }
 
@@ -92,7 +92,7 @@ static int vworse (VC *V) {
       for (k = 0; tp && k < tp->n; k++) {
         const JitT2Ref *r = &tp->r[k];
         if (r != R->ref && !r->fun && r->state == T2S_ON && r->head <= pc && pc <= r->end &&
-            r->ver->nt1 == 0 && !luaJ_mutated("t2.val.worse"))
+            r->ver->nt1 == 0)
           return !fail(R, "v:worse");
       }
     }
@@ -125,7 +125,7 @@ static int vfirstframe (VC *V) {
   if (!(F->scan = vscan(V, R->p, R->head, end)) ||
       !(F->seen = (VSeen *)tmem(R, (size_t)(end - R->head + 2) * sizeof(VSeen))) ||
       !(V->tier1 = (unsigned char *)tmem(R, (size_t)(end - R->head + 1)))) return 0;
-  if (F->scan->self && !luaJ_mutated("t2.val.selfargs")) V->written = VSBIT(R->p->numparams) - 1;
+  if (F->scan->self) V->written = VSBIT(R->p->numparams) - 1;
   for (pc = R->head; pc <= F->scan->end; pc++) {
     Instruction i = F->code[pc];
     if (GET_OPCODE(i) == OP_CLOSURE) V->alias = 2;
@@ -171,7 +171,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
   if (p->maxstacksize > 250) R->why = "too large";
-  else if (r->owner->work >= LUAJ_MAXWORK && !luaJ_mutated("t2.work"))
+  else if (r->owner->work >= LUAJ_MAXWORK)
     R->why = "too many regions";
   else {
     r->owner->work += (uint32_t)p->sizecode;

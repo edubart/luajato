@@ -332,8 +332,7 @@ static void vlintloses (VC *V, VR *has, VR r) {
     for (at = 8 + vfloats(V, r); at < 16; at++) has[at] = 0;
   if (VISFLT(r) && i->op >= VO_ADD && i->op <= VO_DIV && VHASREG(r) && !ISK(i->a) &&
       !ISK(i->b) && VHASREG(i->a) && VHASREG(i->b) && V->loc[i->b] == V->loc[r] &&
-      V->loc[i->a] != V->loc[r] &&
-      (V->end[i->a] <= V->pos[r] || luaJ_mutated("t2.val.fover")))
+      V->loc[i->a] != V->loc[r] && V->end[i->a] <= V->pos[r])
     has[vplaceof(V, i->a)] = 0;  /* ('vfltbinop' writes there) */
 }
 

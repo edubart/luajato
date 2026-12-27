@@ -646,7 +646,7 @@ typedef struct VC {
 
 /* may the value 'r' be nil?  Then a metamethod may count, and the key may be none */
 #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
-	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
+	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 
 /* The type of a slot after a VO_T1 is a guess, from what an earlier turn left there, and
    so may be that of a VO_TMP.  Until something depends on it, an operation that wants

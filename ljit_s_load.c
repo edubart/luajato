@@ -123,7 +123,7 @@ JIT_STENCIL(CLOSURE) {
   JIT_SAVEPC();
   gc = luaJ_h_closure(L, ci, JIT_RA, (unsigned int)JIT_U32(BX));
   JIT_RELOADBASE();
-  if (jit_unlikely(gc) || JIT_MUTATED("t1.closure.gconly"))
+  if (jit_unlikely(gc))
     JIT_POLL(X1);
   JIT_NEXT();
 }

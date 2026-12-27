@@ -147,7 +147,7 @@ static void vsetmeta (VC *V, VR t, VR m, int now) {
   else {
     int fresh = (VI(t)->mem == V->st.v[VK_TAGS]);
     vwrite(V, VO_STORE, TY_TAB, t, 0, m, 0, at, VK_WORLD);
-    if (!luaJ_mutated("t2.val.lenmt")) vclobber(V, VBIT(VK_TAGS));  /* (lengths: '__len') */
+    vclobber(V, VBIT(VK_TAGS));  /* (lengths: '__len') */
     if (fresh) VOLD(t)->mem = V->st.v[VK_TAGS];
   }
   if (VI(t)->op == VO_NEW) VOLD(t)->d = V->st.v[VK_WORLD];
@@ -186,7 +186,7 @@ static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x)
     P = vfieldat(WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, node)), at, 0, NULL);
   }
   vputat(V, &P, x, 0, -1);
-  if ((VI(x)->ty == TY_MIX || VI(x)->ty == TY_WAYS) && !luaJ_mutated("t2.val.freshnum"))
+  if (VI(x)->ty == TY_MIX || VI(x)->ty == TY_WAYS)
     VOLD(t)->mem = t;  /* (not ISFRESH: the tag in 'e' is one of several) */
 }
 
@@ -195,7 +195,7 @@ static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x)
 static VR vnow (VC *V, VR r) {
   int s;
   VR t = VISOBJ(r) ? OB(r)->real : 0;
-  if (t == 0 || !vdom(V, VI(t)->block, V->st.block) || luaJ_mutated("t2.obj.now")) return r;
+  if (t == 0 || !vdom(V, VI(t)->block, V->st.block)) return r;
   for (s = 0; s < V->nobnames; s++) if (V->st.s[s] == r) return r;
   return t;
 }
@@ -291,7 +291,7 @@ static int voblate (VC *V, const VOb *o, int j) {
     VDECIDED(x);
     /* a new key may take the node of one without a value */
     if (l > j || VI(x)->ty == TY_NIL) return 0;
-    if (VI(x)->ty == TY_WAYS && !luaJ_mutated("t2.obj.latenil")) {
+    if (VI(x)->ty == TY_WAYS) {
       if (VFACT) return 0;
       vnotnil(V, x);
     }
@@ -310,7 +310,7 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
     if (old != 0) { old = vread(V, &V->st, o->f[j].name); VDECIDED(old); }
     if ((old == 0 || VMAYNIL(old)) && vobevent(V, r, TM_NEWINDEX) != 0) return 0;
   }
-  if (VISOBJ(v) && vobhas(V, v, r, &seen) && !luaJ_mutated("t2.obj.cycle")) return 0;
+  if (VISOBJ(v) && vobhas(V, v, r, &seen)) return 0;
   if (j < 0) {
     if (o->n == VMAXKEYS) return 0;
     j = o->n;
@@ -324,17 +324,17 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
   if (key != VMT) {
     int item, place = (vobplace(o, o->tpl, j, &item) != 0);
     if (!(item && place)) {
-      if ((isnew || !place || o->bare) && !luaJ_mutated("t2.obj.newguess"))
+      if (isnew || !place || o->bare)
         VDECIDED(v);  /* (nil or not: the order of the keys depends on it) */
-      if (isnew && VI(v)->ty == TY_NIL && !luaJ_mutated("t2.obj.nilfield")) {  /* no new key */
+      if (isnew && VI(v)->ty == TY_NIL) {  /* no new key */
         o->bare |= place;
         return 1;
       }
       if (o->bare || !place) {
         if (VI(v)->ty == TY_NIL) return isnew;
-        if (isnew && !luaJ_mutated("t2.obj.late") && !voblate(V, o, j)) return 0;
+        if (isnew && !voblate(V, o, j)) return 0;
         if (item || o->tpl->t.asize > 0)  /* no template ('luaJ_tplkey') */
-          o->bare |= !luaJ_mutated("t2.obj.bareitem");
+          o->bare = 1;
       }
     }
   }
@@ -364,7 +364,7 @@ static int vobnone (VC *V, VR r) {
   const VOb *o = OB(r);
   int j, n = (o->tpl->t.asize > 0);
   for (j = 0; j < o->n; j++) n |= (o->f[j].key == NULL && o->f[j].i > 0);
-  return !n || luaJ_mutated("t2.obj.len");
+  return !n;
 }
 
 /* what the instruction 'i' reads of object 'r', or 0 */
@@ -398,8 +398,7 @@ static int voblist (VC *V, Instruction i, VR o) {
     const JitTpl *d = OB(o)->tpl;
     n = VOPENEND(V->st.open) - (VF->off + a + 1);
     if (V->st.open == VOPENMEM || GETARG_vC(i) != 0 || OB(o)->n > 0 || !isdummy(&d->t) ||
-        n > VMAXKEYS ||
-        (d = luaJ_tplitems(d, luaJ_mutated("t2.val.openlist") ? 0 : (unsigned)n)) == NULL)
+        n > VMAXKEYS || (d = luaJ_tplitems(d, (unsigned)n)) == NULL)
       return fail(V->R, "v:list");
     o = vnewob(V, NULL);
     if (V->R->why) return 0;
@@ -430,7 +429,7 @@ static int vlowobj (VC *V, int pc) {
     if (R->why) return 0;
     OB(r)->tpl = t;
     /* (an exit that has no memory for it would raise the error around the 'pcall') */
-    if (VF->pcall && !luaJ_mutated("t2.pcall.inner")) r = vreal(V, r);
+    if (VF->pcall) r = vreal(V, r);
   }
   else if (op == OP_MOVE || op == OP_NOT) return -1;
   else if (op == OP_SETFIELD || op == OP_SETI || op == OP_SETLIST) {
@@ -464,7 +463,7 @@ static int vlowobj (VC *V, int pc) {
 /* do two templates make tables with the same keys at the same places? */
 static int vsametpl (const JitTpl *a, const JitTpl *b) {
   const Table *t = &a->t, *u = &b->t;
-  return a == b || luaJ_mutated("t2.obj.shape") ||
+  return a == b ||
          (t->asize == u->asize && isdummy(t) == isdummy(u) &&
          (isdummy(t) || (gnode(t, 0)->u.lid != 0 &&
                          gnode(t, 0)->u.lid == gnode(u, 0)->u.lid)));
@@ -474,7 +473,6 @@ static int vsametpl (const JitTpl *a, const JitTpl *b) {
    ('vreal' gives such keys their places in this order) */
 static int vlateorder (const VOb *o, int j, int i, int *last) {
   int item;
-  if (luaJ_mutated("t2.obj.lateorder")) return 1;
   if (o->f[j].key == VMT || (!o->bare && vobplace(o, o->tpl, j, &item) != 0)) return 1;
   if (i < *last) return 0;
   *last = i;
@@ -485,8 +483,7 @@ static int vlateorder (const VOb *o, int j, int i, int *last) {
 static int vsameob (VC *V, const VState *q, VR r, const VState *z, VR p) {
   const VOb *o = OB(r), *w = OB(p);
   int j, i, n = 0, last = -1;
-  if (!vsametpl(o->tpl, w->tpl) ||
-      (o->bare != w->bare && !luaJ_mutated("t2.obj.bareways"))) return 0;
+  if (!vsametpl(o->tpl, w->tpl) || o->bare != w->bare) return 0;
   for (j = 0; j < w->n; j++) n += (z->s[w->f[j].name] != 0);
   for (j = 0; j < o->n; j++) {
     if (q->s[o->f[j].name] == 0) continue;
@@ -496,7 +493,7 @@ static int vsameob (VC *V, const VState *q, VR r, const VState *z, VR p) {
     if (o->f[j].key == VMT && q->s[o->f[j].name] != z->s[i]) return 0;
     n--;
   }
-  return n == 0 || luaJ_mutated("t2.obj.keys");
+  return n == 0;
 }
 
 /* an object with names of its own for the fields that 'r' has in 'q' */
@@ -530,7 +527,7 @@ static int vobmeet (VC *V, VState *x, VState *y, int pc) {
     if (VISOBJ(u) && VISOBJ(v) && vsameob(V, x, u, y, v)) {
       VR p;
       if (u == v) continue;
-      if ((hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) || luaJ_mutated("t2.obj.meet")) {
+      if (hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) {
         p = vcopyob(V, x, u);
         if (V->R->why) return 0;
         for (j = 0; j < OB(p)->n; j++) {
@@ -576,8 +573,7 @@ static void vobwritten (VC *V, int l, VSet set, VHeld *h, unsigned char *w) {
       w[V->objs[k].f[j].name] = (L->kill & VKEYS(&V->objs[k].f[j])) != 0;
   for (s = 0; s < V->nobnames; s++) {
     VR r;
-    if (w[s] && h->on[s] && (r = vobtwice(V, h, V->st.s[s])) != 0 &&
-        !luaJ_mutated("t2.obj.open")) {
+    if (w[s] && h->on[s] && (r = vobtwice(V, h, V->st.s[s])) != 0) {
       vreal(V, r); goto again;
     }
   }
@@ -611,10 +607,9 @@ static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
   const VOb *o = OB(h), *w;
   int j, last = -1;
   if (v != h && !(VISOBJ(v) && o->loop == (int)(L - V->loops) &&
-                  (held->n[VI(v)->k] == 1 || luaJ_mutated("t2.obj.shared")))) return 0;
+                  held->n[VI(v)->k] == 1)) return 0;
   w = OB(v);
-  if (!vsametpl(o->tpl, w->tpl) ||
-      (o->bare != w->bare && !luaJ_mutated("t2.obj.bareways"))) return 0;
+  if (!vsametpl(o->tpl, w->tpl) || o->bare != w->bare) return 0;
   for (j = 0; j < w->n; j++)
     if (V->st.s[w->f[j].name] != 0 && vobname(o, &w->f[j]) < 0) return 0;
   for (j = 0; j < o->n; j++) {
@@ -622,7 +617,7 @@ static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
     int m = vobname(w, &o->f[j]);
     if (m < 0 || (start == 0) != (V->st.s[m] == 0)) return 0;
     if (!vlateorder(o, j, vobkey(w, o->f[j].key, o->f[j].i), &last)) return 0;
-    if (o->f[j].key == VMT && V->st.s[m] != start && !luaJ_mutated("t2.obj.metaloop")) return 0;
+    if (o->f[j].key == VMT && V->st.s[m] != start) return 0;
   }
   return 1;
 }
@@ -736,7 +731,7 @@ static int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top) {
     for (; l > 0 && on[l - 1] > k; l--) on[l] = on[l - 1];  /* (in their order) */
     on[l] = (unsigned char)k; j++;
   }
-  if ((c = vlatetpl(V, o, on, j)) == NULL && (!o->bare || luaJ_mutated("t2.obj.bare")))
+  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)
     c = o->tpl;  /* ('luaJ_h_real' adds them) */
   memset(&y, 0, sizeof(y));
   y.na = o->tpl->t.asize;  /* (without a template it grows step by step) */

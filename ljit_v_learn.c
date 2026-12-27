@@ -270,7 +270,7 @@ static int vtypebefore (const VC *V, TRSite at, int s) {
   const TR *R = V->R;
   const TRVer *v = R->ref->ver;
   int k;
-  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
+  if (s < R->call || at.part != s) return 0;
   for (k = 0; k < v->ncheck; k++)
     if (v->checks[k].slot == s && samesite(v->checks[k].at, at)) return v->checks[k].ty;
   return 0;
@@ -390,7 +390,7 @@ void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   if (g->tried) return;
   notefailed(ci, g);
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
-      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
+      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
   g->tried = 1;
   (void)costof(2, luaJ_tr_compile(L, ci, r, g));
 }

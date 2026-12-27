@@ -9,7 +9,7 @@
 /* is the integer 'i' exact as a float, as all others up to it? */
 static int fitsf (lua_Integer i) {
   const lua_Unsigned m = (lua_Unsigned)1 << 53;
-  return m + l_castS2U(i) <= 2 * m || luaJ_mutated("t2.cmp.fitk");
+  return m + l_castS2U(i) <= 2 * m;
 }
 
 static lua_Number knum (VC *V, VR r) {
@@ -49,7 +49,7 @@ static void vfall (VC *V, int b, int to) {
    (a load may give back what was stored, and that may be such a table) */
 static void vexis (VC *V, VR r, const void *o) {
   vmust(V, vexfits(V, r, o), r, "has an example of another type");
-  if (!VISMADE(r) || luaJ_mutated("t2.val.exnew")) EXAMPLE(r) = o;
+  if (!VISMADE(r)) EXAMPLE(r) = o;
 }
 
 /* 'm' is the model of the table 'r', which was just made here */
@@ -266,7 +266,7 @@ static int vjoin (int a, int b) {
   if (a == b || b == 0) return a;
   if (a == 0) return b;
   if ((ISNUMTY(a) || a == TY_MIX) && (ISNUMTY(b) || b == TY_MIX)) return TY_MIX;
-  if ((x == 0 || y == 0 || x == y || luaJ_mutated("t2.val.optopt")) &&
+  if ((x == 0 || y == 0 || x == y) &&
       x <= TY_TAB && y <= TY_TAB) return TY_OPT + (x ? x : y);
   return TY_WAYS;
 }
@@ -460,7 +460,7 @@ VR vsnapnow (VC *V) {
 /* 'n' values from slot 'to' of the state on are open, in a frame from 'off' on, which has at
    most VSLOTS slots with them */
 static int vopened (VC *V, int off, int to, int n) {
-  if (to + n - off > VSLOTS && !luaJ_mutated("t2.val.openmax")) return fail(V->R, "v:frames");
+  if (to + n - off > VSLOTS) return fail(V->R, "v:frames");
   V->st.open = (VR)VOPENTO(to + n);
   return vtop(V, to + n);
 }
@@ -490,9 +490,7 @@ VR vhere (VC *V, int b) {
    index, or the same kind of field, but another constant.  Those of what a VO_FIND gave
    count from there) */
 static int vapart (const VC *V, const VIns *s, int op, int a, int b, int k) {
-  return s->b == b && s->k != k &&
-         ((vopinfo[op].what & V_PART) || luaJ_mutated("t2.val.apart")) &&
-         (VI(a)->op != VO_FIND || luaJ_mutated("t2.val.findapart"));
+  return s->b == b && s->k != k && (vopinfo[op].what & V_PART) && VI(a)->op != VO_FIND;
 }
 
 /* may each turn of 'L' leave before what comes next in block 'blk'? */
@@ -515,8 +513,7 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
   for (l = V->loop; l; l = V->loops[l].outer) {
     int pre = V->loops[l].pre;
     if (from > pre ||
-        (op == VO_LEN && vmayleave(V, &V->loops[l], blk) &&  /* (it writes the table's hint) */
-         !luaJ_mutated("t2.val.len")) ||
+        (op == VO_LEN && vmayleave(V, &V->loops[l], blk)) ||  /* (it writes the table's hint) */
         (mem >= 0 && (V->loops[l].kill >> mem & 1)) || V->loops[l].mem) break;
     blk = pre;
   }
@@ -539,11 +536,11 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
       if (i->op == op && i->a == a && i->b == b && i->k == k && i->ty == ty && i->c == c &&
           i->mem == m && V->blocks[i->block].era == B->era && vdom(V, i->block, blk) &&
           /* (what follows a check may go as far up as that could: not over this one) */
-          (!isc || i->block <= to || luaJ_mutated("t2.val.checkto")))
+          (!isc || i->block <= to))
         return VERIFY(r, VCSAME);
     }
     if (mem < 0 || m == 0 || VI(m)->op != VO_STORE) break;
-    if ((op == VO_LOAD || op == VO_PTR || luaJ_mutated("t2.val.storeop")) &&
+    if ((op == VO_LOAD || op == VO_PTR) &&
         VI(m)->a == a && VI(m)->b == b && VI(m)->k == sk)
       return VERIFY(VI(m)->c, VCSTORED);  /* what was stored there */
     if (!vapart(V, VI(m), op, a, b, sk)) break;
@@ -551,7 +548,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   }
   blk = to;
 #define EARLY(x)	(ISK(x) || VI(x)->block != blk || (x) < B->store)
-  if (isc && (op != VO_LEN || luaJ_mutated("t2.val.lenearly")) &&  /* (the hint again) */
+  if (isc && op != VO_LEN &&  /* (the hint again) */
       blk == V->st.block && B->store && EARLY(a) && EARLY(b) && EARLY(c) &&
       EARLY(m) && (EARLY(guard) || VI(guard)->op == VO_NOP ||
                    (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap))) {
@@ -697,7 +694,7 @@ static VR vouter (VC *V, VR r, int want) {
   if (!want || !V->loop || V->blocks[VI(r)->block].loop || !ttisinteger(o) || ivalue(o) <= 0 ||
       (VFAILED & FAILED_OTHER)) return r;
   k = vconstint(V, ivalue(o));
-  if (!luaJ_mutated("t2.val.outer")) PURE(VO_IS, TY_INT, r, k, 0);
+  PURE(VO_IS, TY_INT, r, k, 0);
   return k;
 }
 
@@ -718,7 +715,7 @@ static double vlargest (VC *V, VR r, int depth) {
   double a, b;
   if (ISK(r)) return l_mathop(fabs)(knum(V, r));
   if (i->op == VO_ITEMN) {
-    if (!luaJ_mutated("t2.val.largestexact")) VOLD(r)->exact = 1;
+    VOLD(r)->exact = 1;
     return VMAXITEM;
   }
   if (depth == 0 || i->op < VO_ADD || i->op > VO_MUL) return HUGE_VAL;
@@ -741,7 +738,7 @@ static VR vmixarith (VC *V, int op, VR a, VR b) {
   if (op == VO_MOD || op == VO_IDIV ||  /* (a NaN or -0.0) */
       (op == VO_MUL && !(ISK(a) && knum(V, a) > 0) && !(ISK(b) && knum(V, b) > 0)))
     f = PURE(VO_FIX, TY_FLT, f, ta, 0);
-  else if (vlargest(V, f, 4) > (luaJ_mutated("t2.val.largest") ? 0x1p60 : 0x1p53))
+  else if (vlargest(V, f, 4) > 0x1p53)
     PURE(VO_FIT, TY_FLT, f, ta, 0);
   return PURE(VO_NUM, TY_MIX, f, ta, 0);
 }

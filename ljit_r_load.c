@@ -64,9 +64,6 @@ int luaJ_h_closure (lua_State *L, CallInfo *ci, StkId ra,
 }
 
 
-/* guard 'c' unless mutation point 't1.concat.<p>' drops it */
-#define ok(p,c)		((c) || luaJ_mutated("t1.concat." p))
-
 /*
 ** Concatenation of 'n' strings and numbers at 'ra' with a result of at most
 ** MAXJOIN characters, what 'luaV_concat' does with one 'luaS_newlstr': the
@@ -102,18 +99,18 @@ static inline int shortjoin (StkId ra, unsigned int n, char *b) {
     else if (ttisshrstring(o)) {
       const char *s = getshrstr(tsvalue(o));
       k = cast_sizet(tsvalue(o)->shrlen);
-      if (!ok("empty", k > 0 || (n == 2 && !ttislngstring(s2v(ra + 1 - i))))) return -1;
+      if (!(k > 0 || (n == 2 && !ttislngstring(s2v(ra + 1 - i))))) return -1;
       /* (what it reads past the end is in the last 8 bytes of the string) */
       for (j = 0; j < k; j += 8) memcpy(b + l + j, s + j, 8);
     }
     else {
-      if (!ok("str", ttisstring(o)) || (k = tsvalue(o)->u.lnglen) > MAXJOIN ||
+      if (!ttisstring(o) || (k = tsvalue(o)->u.lnglen) > MAXJOIN ||
           (!fits && l + k > MAXJOIN / 2 &&
            !(fits = mayfit(ra + i, n - i, MAXJOIN - l)))) return -1;
       memcpy(b + l, getlngstr(tsvalue(o)), k);
     }
     l += k;
-    if (!ok("len", l <= MAXJOIN)) return -1;
+    if (l > MAXJOIN) return -1;
   }
   return cast_int(l);
 }
@@ -147,7 +144,7 @@ int luaJ_h_join (lua_State *L, StkId ra, unsigned int n, StkId to) {
 static __attribute__((noinline)) int numbers (lua_State *L, StkId ra, unsigned int n) {
   unsigned int i, some = 0;
   for (i = 0; i < n; i++) {
-    if (!ok("num", ttisstring(s2v(ra + i)) || ttisnumber(s2v(ra + i)))) return 0;
+    if (!(ttisstring(s2v(ra + i)) || ttisnumber(s2v(ra + i)))) return 0;
     some |= ttisnumber(s2v(ra + i));
   }
   for (i = n; some && i-- > 0; ) {
