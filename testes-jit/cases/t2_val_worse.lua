@@ -1,7 +1,7 @@
 -- A region that would run instructions of a loop as in tier 1, which the loop's own region
 -- does not, is not kept ('vworse').
 -- threshold: 100
--- decide: compiled 17, rejected 1; entries 2177; deopts 381;
+-- decide: compiled 17, rejected 1; entries 2180; deopts 381;
 
 -- what the field has was made by the function: it is not known which function it is
 local function calls (n)
@@ -26,6 +26,7 @@ local function copies (n)
   local function copy (row, into, delta)
     for i = 1, #row do into[i] = row[i] + delta end
   end
+  kept = copy  -- (else it is not made)
   local s = 0
   for i = 1, 150 do
     copy(src, dst, i)
