@@ -36,9 +36,10 @@ Each version has [ready-made archives](https://github.com/edubart/qlua/releases)
 | archive | needs | JIT |
 |:--|:--|:--|
 | `linux-amd64` | glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) | yes |
-| `linux-arm64`, `linux-riscv64` | the same | [experimental](#other-platforms) |
+| `linux-arm64` | the same | [experimental](#other-platforms) |
+| `linux-riscv64` | the same; with glibc 2.31, a program that binds its functions at start (`-z now`, `LD_BIND_NOW=1`) runs without the JIT | [experimental](#other-platforms) |
 | `windows-amd64` | keep `lua55.dll` beside `qlua.exe` | [experimental](#other-platforms) |
-| `macos-arm64` | macOS 11 or later; not notarized: `xattr -d com.apple.quarantine qlua` after a download by a browser | **no, the interpreter only** |
+| `macos-arm64` | macOS 11 or later; not notarized: `xattr -dr com.apple.quarantine FOLDER` after a download by a browser | **no, the interpreter only** |
 
 `qlua` loads C modules built for Lua 5.5.
 
