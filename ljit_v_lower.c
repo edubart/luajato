@@ -112,6 +112,14 @@ int vtakeway (VC *V, const VWays *w, int is) {
   return w->to[is];
 }
 
+/* are there both?  (For a test that is never decided here: the caller has no answer then) */
+int vbothways (const VC *V, const VWays *w) {
+  int both = w->to[0] != 0 && w->to[1] != 0;
+  UNUSED(V);
+  vmust(V, both || V->R->why, 0, "is a test with one way");
+  return both;
+}
+
 VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
 
 /* all values that 'pc' needs go to their slots, at the end of the block of 'q'; 'all':
@@ -865,7 +873,7 @@ static int vwhile (VC *V, int pc, int *isnew) {
     VWays w;
     vbranchnil(V, r, &w);
     if (vtakeway(V, &w, 0)) vgoto(V, pc + 1, 0);
-    if (!vtakeway(V, &w, 1)) { V->dead = 1; return V->R->why == NULL; }
+    if (!vtakeway(V, &w, 1)) { V->dead = 1; return V->R->why ? -1 : pc + 1; }
     if (VI(r)->ty == TY_OPT) V->st.s[VF->off + s] = vsettle(V, r, 1);
   }
   return vloopend(V, pc, luaJ_target(VF->code, pc), isnew);

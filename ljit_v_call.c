@@ -606,7 +606,10 @@ static int vchoose (VC *V, int pc, VR *to) {
     VWays w;
     vbranch(V, VC_EQ, vwhich(V, fn), isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
             &w);
-    if (!vtakeway(V, &w, 0) || vpend(V, V->frame, pc, 0) == NULL || !vtakeway(V, &w, 1)) return 0;
+    if (!vbothways(V, &w)) return 0;
+    vtakeway(V, &w, 0);
+    if (vpend(V, V->frame, pc, 0) == NULL) return 0;
+    vtakeway(V, &w, 1);
     *alt = (unsigned char)(k + 2);
   }
   if (isc) *to = vsetfn(V, pc, is);
@@ -624,9 +627,11 @@ static VR vfnkind (VC *V, int pc) {
   V->st.snap = vsnap(V, pc, &V->st);  /* (for 'newcallee') */
   if (f == NULL || (f->failed & FAILED_AGAIN)) return RD(a);
   vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, fn, 0, 0), vconstint(V, LUA_VLCF), &w);
-  if (!vtakeway(V, &w, 0)) return 1;
+  if (!vbothways(V, &w)) return 1;
+  vtakeway(V, &w, 0);
   vsetfn(V, pc, vtyped(V, fn, TY_FN));
-  if (vpend(V, V->frame, pc, 0) == NULL || !vtakeway(V, &w, 1)) return 1;
+  if (vpend(V, V->frame, pc, 0) == NULL) return 1;
+  vtakeway(V, &w, 1);
   return vsetfn(V, pc, vtyped(V, fn, TY_CFN));
 }
 

@@ -845,11 +845,12 @@ static int vmore (VC *V, VR x, VR y, int a, int call, int first, int keep) {
   int no;
   VWays w;
   vbranch(V, VC_EQ, x, y, &w);
-  if (!vtakeway(V, &w, 1)) return 0;
+  if (!vbothways(V, &w)) return 0;
+  vtakeway(V, &w, 1);
   if (!keep) ra[2] = vconstbits(V, TY_NIL, 0);
   ra[3] = ra[4] = vconstbits(V, TY_NIL, 0);
   vgoto(V, call + 2, first);
-  if ((no = vtakeway(V, &w, 0)) == 0) return 0;
+  no = vtakeway(V, &w, 0);
   vblock(V, no)->snap = V->st.snap;
   return no;
 }

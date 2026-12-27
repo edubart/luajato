@@ -925,6 +925,7 @@ V_FUNC void vgoto (VC *V, int pc, int cold);
 V_FUNC void vbranch (VC *V, int cond, VR a, VR b, VWays *w);
 V_FUNC void vbranchnil (VC *V, VR r, VWays *w);
 V_FUNC int vtakeway (VC *V, const VWays *w, int is);
+V_FUNC int vbothways (const VC *V, const VWays *w);
 V_FUNC VR vmarker (VC *V);
 V_FUNC void vstoreall (VC *V, VState *q, int pc, int all);
 V_FUNC int vnewera (VC *V, int b, int pc, int call, VSet set);

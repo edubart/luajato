@@ -734,11 +734,12 @@ static VR vresults (VC *V, VLibCall *c) {
   if (test) {
     VWays w;
     vbranch(V, VC_EQ, r, vkbool(V, 1), &w);
-    if (!vtakeway(V, &w, 0)) return 0;
+    if (!vbothways(V, &w)) return 0;
+    vtakeway(V, &w, 0);
     for (j = 0; j < want; j++) V->st.s[to + j] = vconstbits(V, TY_NIL, 0);
     vmoved(V, c->pc + 1, test);
     vgoto(V, test, 0);
-    if (!vtakeway(V, &w, 1)) return 0;
+    vtakeway(V, &w, 1);
   }
   for (j = 0; j < want; j++) {
     if (nr > 0 && j >= nr)  /* (it gives no more) */
@@ -953,10 +954,12 @@ static VR vlistnext (VC *V, VLibCall *c) {
   if (ty == TY_OPT || ty == TY_WAYS) {
     VWays w;
     vbranchnil(V, x, &w);
-    if (!vtakeway(V, &w, 0)) return 0;
+    if (!vbothways(V, &w)) return 0;
+    vtakeway(V, &w, 0);
     r[1] = vconstbits(V, TY_NIL, 0);
     vresult(V, c, &r[1], 1);
-    if (V->R->why || vpend(V, V->frame, c->pc + 1, 1) == NULL || !vtakeway(V, &w, 1)) return 0;
+    if (V->R->why || vpend(V, V->frame, c->pc + 1, 1) == NULL) return 0;
+    vtakeway(V, &w, 1);
     r[1] = ty == TY_OPT ? vsettle(V, x, 1) : x;
   }
   return vresult(V, c, r, 2);
