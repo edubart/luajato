@@ -371,9 +371,11 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
 }
 
 /* how often a guard of region 'r' fails before the region gets a version for it: the more
-   code was made for the region, the longer, so that it learns from several of them at once */
+   code was made for the region, the longer, to learn from several of them at once; the first
+   versions soon, as short programs have no others */
 static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
-  uint64_t n = luaJ_threshold(L, 1), bycode = (n * r->size) >> 15;
+  uint64_t n = luaJ_threshold(L, 1), k = r->nver < 4 ? r->nver : 4;
+  uint64_t bycode = (n * r->size * k) >> 16;
   return bycode > n / 8 ? bycode : n / 8;
 }
 
