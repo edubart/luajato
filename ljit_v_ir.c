@@ -108,7 +108,10 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
   i->op = (unsigned char)op; i->ty = (unsigned char)ty;
   i->a = (VR)a; i->b = (VR)b; i->c = (VR)c; i->k = k; i->block = (VR)block;
   i->from = V->frame << 24 | V->pc;
-  if (op > VO_SLOT && op != VO_PUT) { VDECIDED(a); VDECIDED(b); VDECIDED(c); }
+  if (op > VO_SLOT && op != VO_PUT) {
+    VDECIDED(a); VDECIDED(b);
+    if (vopinfo[op].uses & 4) VDECIDED(c);  /* (else it may be a slot or a type) */
+  }
   ch = vchain(V, (VR)V->nir); i->prev = *ch; *ch = (VR)V->nir;
   ch = &V->same[V->hash[V->nir] = VHASH(op, a, b, k)];
   V->sib[V->nir] = *ch; *ch = (VR)V->nir;
