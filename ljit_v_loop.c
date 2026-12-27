@@ -376,7 +376,7 @@ static void vcarry (VC *V, int l, int m) {
     VState st = V->st;
     V->st = L->in; V->loop = L->outer; V->st.block = L->pre;
     if (sub) { b = vfirst(V, L, inv, sub, -k / 8, &k); k *= -8; }
-    from = vload(V, ty, S->a, b, k, m, 0);
+    from = vload(V, ty, S->a, b, k, m, i->d);
     V->loop = l; V->st = st;
     if (VI(from)->ty != ty) return;  /* (stored there before the loop: its check fails) */
     vtophi(V, L, r, from, S->c);
