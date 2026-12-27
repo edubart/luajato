@@ -63,11 +63,12 @@ static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c
   return 1;
 }
 
-/* (the version 'v' to be) check 'c' failed; 'tag': what it saw, or -1; 'now': just now.
-   0: nothing new */
+/* (the version 'v' to be) check 'c' failed; 'tag': what it saw, or -1; 'now': just now.  A fact
+   only gets weaker: by a type of the value or a kind of check that is new, or else by a level;
+   so each ends (FAILED_ALL: at once, tier 1 does the instruction then).  0: it is at the last one */
 static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
                   int tag, int now) {
-  int bit = c->expected, op = c->at.part == AT_VALUE ? (int)GET_OPCODE(*c->at.pc) : -1;
+  int bit = c->expected;
   int iscall = GET_OPCODE(*c->at.pc) == OP_CALL || GET_OPCODE(*c->at.pc) == OP_TAILCALL;
   TRFact *f;
   int isnew;
@@ -80,20 +81,10 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }
   if (c->ty) f->types |= 1 << c->ty;
   if (tag >= 0) f->tag = 0x100u | (uint32_t)tag;
-  isnew = tag >= 0 && vnewtype(f, tag);
-  if (c->slot >= 0 && op >= 0) {
-    if (op == OP_GETFIELD || op == OP_GETTABUP || op == OP_SELF || bit == FAILED_PLACE) {
-      if (isnew) return 1;  /* (see 'vanyfield', 'vrawany') */
-      bit = FAILED_PLACE;
-    }
-    else if ((op == OP_GETTABLE || op == OP_GETI) && isnew && f->level > LEVEL_SEEN)
-      return 1;  /* (see 'vitem') */
-  }
   if (bit == FAILED_ALL) { f->level = LEVEL_T1; return 1; }
-  isnew = !(f->failed & bit);
+  isnew = (tag >= 0 && vnewtype(f, tag) && c->at.part == AT_VALUE) | !(f->failed & bit);
   f->failed |= bit;
-  if (isnew) return 1;
-  return f->level < LEVEL_T1 && ++f->level;
+  return isnew || (f->level < LEVEL_T1 && ++f->level);
 }
 
 /* the check that 'g' just met, for 'learn' */
@@ -361,10 +352,9 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
       if (VI(i->a)->ty == TY_WAYS) c.at.part = AT_OPERAND;
       c.slot = (short)VTMPAT(V, i);
       c.expected = (unsigned char)(i->op == VO_TMP && (i->k & 3) == 1 ? FAILED_NUM : ty);
-      if (VI(i->a)->op == VO_GET && VI(i->a)->c && VI(i->a)->k == VRAW)
-        c.expected = FAILED_PLACE;
+      if (VI(i->a)->op == VO_GET && VI(i->a)->c) c.expected = FAILED_PLACE;  /* (a field) */
       break;
-    case VO_ATIS: case VO_ATTAG: c.slot = (short)V->top; c.expected = FAILED_NUM; break;
+    case VO_ATIS: case VO_ATTAG: c.slot = (short)V->top; c.expected = FAILED_PLACE; break;
     case VO_ITEMN: c.expected = FAILED_NUM; break;
     case VO_TAG: case VO_ALL: c.expected = (unsigned char)ty; break;
     case VO_IS: if (i->ty == TY_CFN) c.ty = TY_CFN; break;  /* (is it that function?) */
