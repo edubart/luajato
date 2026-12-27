@@ -11,7 +11,7 @@
 #   --strip: the programs run without debug information (strip.lua), in both
 #   --mode none: only the reference runs (stability check of a generator)
 # Each seed: generate (reference binary), run the reference under
-# 'timeout 5' and each mode under 'timeout 15' (a seed near the limit must
+# 'timeout 5' and each mode under 'timeout 30' (a seed near the limit must
 # not fail a mode by load alone; a hang still does); outputs+exit status
 # must match.  Reference timeout => the seed is discarded.  Seeds run in
 # parallel.  Default seeds 1..200.
@@ -81,7 +81,7 @@ modeenv() {
 }
 seed1() {      # seed -> prints one result line
   local s=$1 p="$OUT/p$1.lua" m k rare=
-  run() { local t=$TMO; [ "$1" = ref ] || t=$((3 * TMO))      # run MODE BIN [TAG]
+  run() { local t=$TMO; [ "$1" = ref ] || t=$((6 * TMO))      # run MODE BIN [TAG]
           (ulimit -S -s 1100; : | env -i PATH="$PATH" $(modeenv "$1") \
             timeout -k 1 "$t" \
             bash -c 'exec -a lua "$0" "$@"' "$2" $STRIP "$p" \

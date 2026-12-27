@@ -21,7 +21,11 @@
 
 #include "ljit_limits.h"
 
+#if defined(__aarch64__)  /* (MAXMAXCODE of ljit.c: calls reach less far) */
+#define CODE	((size_t)32 << 20)
+#else
 #define CODE	((size_t)LUAJ_MAXCODE << 20)
+#endif
 #define ARENA	((CODE + CODE / 3 + 0xffffff) & ~(size_t)0xffffff)  /* ARENA_SIZE of ljit.c */
 
 void *__real_mmap64 (void *a, size_t n, int prot, int flags, int fd, off_t o);

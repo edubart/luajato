@@ -65,6 +65,10 @@ do  -- t2.val.last1, last: an array of 15 floats at the place of one of 16, whos
       local t = {.5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5}
       t[1] = t[2]
     end
+    -- (or strings of its size, all bytes the tag of a float)
+    local old = {}
+    for i = 1, 100 do old[i] = string.rep("\19", 116) .. string.format("%03d", i) end
+    old = nil
     collectgarbage()
     return {.5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5, .5}
   end
