@@ -732,6 +732,16 @@ static int vinlist (VC *V, int a, int nvars) {
   return vopen(V, R->head, a, ty);
 }
 
+/* the outermost loop from 'l' on that begins after the object 'V->bad' was there: that has
+   to be a table before each of them.  One after the other would take a time that doubles
+   (or worse) with each loop around */
+static int vfirstloop (VC *V, int l) {
+  int o;
+  while ((o = V->loops[l].outer) != 0 && V->bad < V->loops[o].nir &&
+         !luaJ_mutated("t2.obj.outermost")) l = o;
+  return l;
+}
+
 /* Loop 'l' once more, from its start: 'seen', or what it changes, is not as it was then.
    Its pc, or -1 */
 static int vreopen (VC *V, int l) {
@@ -763,7 +773,10 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
     }
     return vopen(V, head, a, run) ? head : -1;
   }
-  if ((res = vclose(V, pc)) < 0) return vreopen(V, V->loop);
+  if ((res = vclose(V, pc)) < 0) {
+    V->redo = V->bad ? vfirstloop(V, V->loop) : V->loop;
+    return -1;
+  }
   seen->peel = PEEL_NONE;
   return res ? last + 1 : -1;
 }

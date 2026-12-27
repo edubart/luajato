@@ -1084,6 +1084,7 @@ static void vslotsfirst (VC *V) {
    function where it is called */
 int vbuild (VC *V) {
   TR *R = V->R;
+  const JitLimits *max = &luaJ_t2_stats(G(R->L)->jit)->max;
   int pc = VF->scan->head, at, s, f, isnew = 0;
   V->nir = 2; V->nsnaps = 1; V->nblocks = 0;  /* (1: given after a failure) */
   memset(&V->eras[0], 0, sizeof(VEra)); V->eras[0].snap = V->eras[0].from = 1;
@@ -1104,6 +1105,8 @@ int vbuild (VC *V) {
       pc += (vway(V, pc) == NULL);  /* (else on with the next way to the call) */
       continue;
     }
+    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl) && !luaJ_mutated("t2.steps"))
+      return fail(R, "v:steps");
     V->pc = at;
     if (V->frame == 0) R->pc = at;
     while (V->loop && vleaves(V, V->loop, pc)) V->loop = V->loops[V->loop].outer;  /* (no

@@ -140,6 +140,7 @@ Known differences in behaviour. All are harmless for ordinary programs; every ne
   | bytecodes of a region | 2,500 | `LUA_JIT_MAXREGION` | tier 1, and the loops inside get regions of their own | compile time |
   | bytecodes inlined into it | 900 | `LUA_JIT_MAXINLINE` | that call is a call | compile time |
   | its values | 8,000 | `LUA_JIT_MAXVALUES` | as for bytecodes | memory of the compiler; numbers of 15 bits, so 400 to 32,000 |
+  | bytecodes compiled for it, with loops that begin again counted each time | 54,400 | | tier 1, and the loops inside get regions of their own | compile time: each loop around another can double it |
   | inlined functions in each other | 4 | | that call is a call | there are templates for up to 4 |
   | registers of a function | 120 | | tier 1 | sets of 128 bits, one for each instruction |
   | loops of a region, tables not made | 32, 60 | | tier 1; the table is made | sizes of the compiler's tables; at most 200, 64 |

@@ -272,6 +272,7 @@ typedef struct TR {
                           left there by earlier calls, but for the arguments */
   int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
   int nofns;           /* no closure is a value */
+  int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
@@ -309,6 +310,8 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VMAXFR	64	/* frames */
 #define VMAXFNS	16	/* closures that are not made */
 #define VMAXROUNDS	4	/* until all closures of a version are made */
+#define VMAXSTEPS	16	/* times the largest region: instructions compiled, those of
+				   loops that begin again counted each time */
 
 /* the sizes of the tables, by that of 'ir' */
 #define VMAXIR	(V->max)
