@@ -243,7 +243,9 @@ static void vplaces (VC *V) {
     if (B->loop && !vdom(V, b, V->blocks[V->loops[B->loop].first].pred[1]))
       B->deep--;  /* (not in each turn) */
     ++p;
-    for (r = B->phi; r; r = VI(r)->next) V->pos[r] = V->end[r] = p;
+    for (r = B->phi; r; r = VI(r)->next) {  /* (all are written, also one that nothing uses) */
+      V->pos[r] = p; V->end[r] = p + !luaJ_mutated("t2.val.deadphi");
+    }
     for (r = B->first; r; r = VI(r)->next) V->pos[r] = V->end[r] = ++p;
     V->bpos[b] = ++p;
   }
