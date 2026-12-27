@@ -324,13 +324,13 @@ unsigned char *finish (TR *R) {
   if (R->npool > 0) memcpy(blk, R->pool, (size_t)R->npool * 8);
   for (it = 0; it < R->nitems; it++) {
     if (!copyitem(R, it, blk, code)) {
-      luaJ_codeseal(R->L, blk, total);
+      luaJ_codeseal(G(R->L)->jit, blk, total);
       luaJ_codefree(G(R->L)->jit, blk, total);
       return NULL;
     }
   }
   memset(code + codesize, JIT_ARCH_PAD, total - poolsize - codesize);
-  if (!luaJ_codeseal(R->L, blk, total)) { R->why = "seal"; return NULL; }
+  if (!luaJ_codeseal(G(R->L)->jit, blk, total)) { R->why = "seal"; return NULL; }
   R->ver->code = blk; R->ver->size = total;
   luaJ_dumpregion(R->L, blk, total, R->p, R->head);
   return code;

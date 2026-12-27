@@ -265,7 +265,7 @@ LUAJ_FUNC void luaJ_t1forget (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_findstencil (const char *name, uint64_t hash);
 #define JIT_ADDHASH(h,c)	((h) * 1099511628211u + (unsigned char)(c))  /* (as ljitgen.lua) */
 LUAJ_FUNC unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier);
-LUAJ_FUNC int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size);
+LUAJ_FUNC int luaJ_codeseal (struct JitState *js, unsigned char *code, size_t size);
 LUAJ_FUNC void luaJ_codefree (struct JitState *js, unsigned char *code,
                               size_t size);
 LUAJ_FUNC void luaJ_dumpregion (lua_State *L, const void *code, size_t size,

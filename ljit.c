@@ -431,9 +431,6 @@ static int opencode (JitState *js, uint32_t off, size_t size) {
 /* (the first ones in ljitgen.lua) */
 #define iscodehole(h)	((h) <= JIT_HOLE_POST)
 
-/* code references (what a code hole points to) */
-enum { R_PC, R_XSTUB, R_XCSTUB, R_POST, R_PROBE, R_SAW };
-
 /* items of the code stream */
 enum { I_ENTRY, I_MAIN, I_POST, I_OOL, I_XSTUB, I_XCSTUB, I_SAW };
 
@@ -590,89 +587,49 @@ static int isprologue (Comp *C, const Item *it) {
 }
 
 
-/* reference of code hole 'h' of item 'it' as (kind, pc) */
-static int coderef (Comp *C, const Item *it, int h, int *rpc) {
+/* the exit to the interpreter before 'pc' (to the driver: 'exit__cont'), made if there is none */
+static int exitof (Comp *C, int cont, int pc) {
+  int *it = &(cont ? C->xcstub : C->xstub)[pc];
+  if (*it < 0) *it = additem(C, cont ? JIT_ST_exit__cont : JIT_ST_exit, pc,
+                             cont ? I_XCSTUB : I_XSTUB);
+  return *it;
+}
+
+
+/* the item that code hole 'h' of item 'it' leads to */
+static int leadsto (Comp *C, const Item *it, int h) {
   const Proto *p = C->J.p;
-  int pc = it->pc, n = p->sizecode;
-  int kind = R_PC, t;
+  int pc = it->pc, n = p->sizecode, t;
   if (h == JIT_HOLE_CONT && isprologue(C, it) && C->probe != NULL &&
-      C->probe[n - 1] >= 0) {
-    *rpc = n - 1;
-    return R_PROBE;
-  }
-  if (it->role == I_ENTRY) {  /* prologue: falls into pc 0 */
-    *rpc = 0;
-    return R_PC;
-  }
-  if (it->st == JIT_ST_t2_probe && pc == n - 1) {
-    *rpc = isvararg(p) != 0;
-    return R_PC;
-  }
-  if (it->role == I_XCSTUB) {  /* exit__cont with hooks: the code of pc */
-    *rpc = pc;
-    return R_PC;
-  }
+      C->probe[n - 1] >= 0) return C->probe[n - 1];
+  if (it->role == I_ENTRY) return C->first[0];  /* prologue: falls into pc 0 */
+  if (it->st == JIT_ST_t2_probe && pc == n - 1) return C->first[isvararg(p) != 0];
+  if (it->role == I_XCSTUB) return C->first[pc];  /* exit__cont with hooks: the code of pc */
   if (it->role == I_MAIN && h == JIT_HOLE_TARGET &&
-      iscmp(GET_OPCODE(p->code[pc])) && luaJ_target(p->code, pc) <= pc) {
-    *rpc = pc + 1;  /* a backward jump: its own stencil polls the trap */
-    return R_PC;
-  }
-  if (h == JIT_HOLE_TARGET && (t = probeof(C, it)) >= 0) {
-    *rpc = t;
-    return R_PROBE;
-  }
+      iscmp(GET_OPCODE(p->code[pc])) && luaJ_target(p->code, pc) <= pc)
+    return C->first[pc + 1];  /* a backward jump: its own stencil polls the trap */
+  if (h == JIT_HOLE_TARGET && (t = probeof(C, it)) >= 0) return C->probe[t];
   if (h == JIT_HOLE_CONT && (it->role == I_MAIN || it->role == I_POST) &&
-      C->sawit[pc] >= 0) {
-    *rpc = pc;
-    return R_SAW;
-  }
+      C->sawit[pc] >= 0) return C->sawit[pc];
+  if (h == JIT_HOLE_POST) return C->postit[pc] >= 0 ? C->postit[pc] : exitof(C, 0, pc);
   t = luaJ_t1target(p, pc, h);
-  if (h == JIT_HOLE_POST) { kind = R_POST; t = pc; }
-  else if (h == JIT_HOLE_X0 || h == JIT_HOLE_X1 || h == JIT_HOLE_X2 ||
-           h == JIT_HOLE_XT) kind = R_XSTUB;
-  if (t < 0 || t >= n) {  /* no target, or never executed (e.g. after the
-                             last RETURN) */
-    kind = R_XSTUB;
-    t = pc;
-  }
-  else if (kind == R_PC && C->js->stress)
-    kind = R_XCSTUB;  /* LUA_JIT_STRESS=exit: return to the driver */
-  *rpc = t;
-  return kind;
+  if (t < 0 || t >= n)  /* no target, or never executed (e.g. after the last RETURN) */
+    return exitof(C, 0, pc);
+  if (h == JIT_HOLE_X0 || h == JIT_HOLE_X1 || h == JIT_HOLE_X2 || h == JIT_HOLE_XT)
+    return exitof(C, 0, t);
+  return C->js->stress ? exitof(C, 1, t) : C->first[t];  /* (stress: return to the driver) */
 }
 
 
-/* item index a reference resolves to */
-static int resolve (Comp *C, int kind, int t) {
-  switch (kind) {
-    case R_PC: return C->first[t];
-    case R_XSTUB: return C->xstub[t];
-    case R_XCSTUB: return C->xcstub[t];
-    case R_POST: return C->postit[t] >= 0 ? C->postit[t] : C->xstub[t];
-    case R_SAW: return C->sawit[t];
-    default: return C->probe[t];  /* R_PROBE */
-  }
-}
-
-
-/* make sure every stub some item refers to exists */
-static void needstubs (Comp *C) {
-  int it, n = C->nitems;  /* (stubs need no others) */
+/* make the exits that some item leads to */
+static void needexits (Comp *C) {
+  int it, r, n = C->nitems;  /* (exits need no others) */
   for (it = 0; it < n; it++) {
     const JitStencil *s = &jit_stencils[C->items[it].st];
-    int r, h = -1;
     for (r = 0; r < s->nrel; r++) {
       const JitReloc *R = &jit_strel(s)[r];
-      int kind, t;
       if (R->target != JIT_T_HOLE || !iscodehole(R->id)) break;
-      if (R->id == h) continue;
-      h = R->id;
-      kind = coderef(C, &C->items[it], R->id, &t);
-      if (kind == R_XCSTUB) {
-        if (C->xcstub[t] < 0) C->xcstub[t] = additem(C, JIT_ST_exit__cont, t, I_XCSTUB);
-      }
-      else if ((kind == R_XSTUB || kind == R_POST) && resolve(C, kind, t) < 0)
-        C->xstub[t] = additem(C, JIT_ST_exit, t, I_XSTUB);
+      (void)leadsto(C, &C->items[it], R->id);
     }
   }
 }
@@ -743,13 +700,9 @@ static inline uint64_t valuehole (Comp *C, JitProto *jp, int pc, int h) {
 /* the stencil of item 'it' ends in a jump to the next item? */
 static int strippable (Comp *C, int it) {
   const JitStencil *s = &jit_stencils[C->items[it].st];
-  int kind, t;
-  if (s->tail_hole < 0 || it + 1 >= C->nitems)
-    return 0;
-  if (probeof(C, &C->items[it]) >= 0)
-    return 0;  /* (its TARGET jumps are patched later: keep them all) */
-  kind = coderef(C, &C->items[it], s->tail_hole, &t);
-  return resolve(C, kind, t) == it + 1;
+  return s->tail_hole >= 0 && it + 1 < C->nitems &&
+         probeof(C, &C->items[it]) < 0 &&  /* (its TARGET jumps are patched later: keep them all) */
+         leadsto(C, &C->items[it], s->tail_hole) == it + 1;
 }
 
 
@@ -801,8 +754,7 @@ static int patchitem (Comp *C, JitProto *jp, int it) {
     if (R->target == JIT_T_HOLE && R->id != h) {
       h = R->id;
       if (iscodehole(h)) {
-        int t, kind = coderef(C, item, h, &t);
-        int ti = resolve(C, kind, t);
+        int ti = leadsto(C, item, h);
         lua_assert(ti >= 0 && ti < C->nitems);
         v = (uint64_t)(uintptr_t)(jp->code + C->items[ti].off);
       }
@@ -887,14 +839,13 @@ static void t2probed (Comp *C, JitProto *jp) {
   int it;
   for (it = 0; it < C->nitems; it++) {
     const Item *item = &C->items[it];
-    int pc, t, kind;
+    int pc;
     JitT2Probe *pr;
     if (!isprologue(C, item)) pc = probeof(C, item);
     else pc = C->probe[C->J.sizecode - 1] >= 0 ? C->J.sizecode - 1 : -1;
     if (pc < 0) continue;
     pr = &luaJ_t2_ref(C->J.t2, pc)->probe;
-    kind = coderef(C, &C->items[C->probe[pc]], JIT_HOLE_TARGET, &t);
-    pr->to = jp->code + C->items[resolve(C, kind, t)].off;
+    pr->to = jp->code + C->items[leadsto(C, &C->items[C->probe[pc]], JIT_HOLE_TARGET)].off;
     pr->at = jp->code + C->items[C->probe[pc]].off;
     pr->code = jp->code + item->off;
     pr->cold = jp->code + item->coff - jit_stencils[item->st].size;
@@ -984,7 +935,7 @@ static int layout (Comp *C) {
     if (pi->st == JIT_ST_exit) C->xstub[pc] = it;
   }
   if (C->J.t2 != NULL && !t2probes(C)) return 0;
-  needstubs(C);
+  needexits(C);
   for (pc = 0; pc < n; pc++) {  /* EXTRAARG: re-enter at its owner */
     if (C->J.pcinfo[pc].flags & PF_DEAD) C->first[pc] = C->first[pc - 1];
     lua_assert(C->first[pc] >= 0);
@@ -1047,7 +998,7 @@ static int makecode (Comp *C, JitProto *jp) {
   /* fill the gap before the cold parts and the tail */
   memset(jp->code + C->hotend, JIT_ARCH_PAD, C->items[0].coff - C->hotend);
   memset(jp->code + C->coldend, JIT_ARCH_PAD, size - C->coldend);
-  return luaJ_codeseal(C->J.L, jp->code, size) && ok;
+  return luaJ_codeseal(C->js, jp->code, size) && ok;
 }
 
 /* where the code of each instruction is, where calls return to, and where the function starts */
@@ -1364,8 +1315,7 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
   return js->arena + off + spread * CODE_ALIGN;
 }
 
-int luaJ_codeseal (lua_State *L, unsigned char *code, size_t size) {
-  JitState *js = G(L)->jit;
+int luaJ_codeseal (struct JitState *js, unsigned char *code, size_t size) {
   int flushed = jit_arch_flush(code, size);
   if (!setprot(js, (uint32_t)(code - js->arena), size, JIT_OS_RX) || !flushed) {
     js->on = 0;  /* cannot make code executable any more */
@@ -1423,9 +1373,7 @@ void luaJ_t2_relink (JitT2Ref *r, const void *to) {
     else if (P + 4 == (const unsigned char *)to && P + 4 == pr->code + pr->size)
       jit_arch_nopjump(P);  /* a prologue falls into pc 0 again */
   }
-  i = jit_arch_flush(pr->code, size);
-  if (!setprot(js, off, size, JIT_OS_RX) || !i)
-    js->on = 0;
+  luaJ_codeseal(js, pr->code, size);
 }
 
 
