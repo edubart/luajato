@@ -257,7 +257,9 @@ Measured on 2026-12-24 and 25 and left out (instructions, if nothing else is sai
 
 Results are right in all of them. Found by the reviews of 2026-12-26 and, `lua-bint`, by its author; all but those about `lua-bint` and shared methods were measured again on 79f4c174.
 
-- A `while` that is the first statement in the body of a `for`: both loops begin at the same instruction, and the region compiler refuses the outer one (`vloops`, `ljit_v_scan.c`). 2.3 times the time of the same loop with a `local` before the `while`.
+- A `while` or `repeat` that is the first statement in the body of a `for`: both loops begin at the same instruction, and the region compiler refuses the outer one (`vloops`, `ljit_v_scan.c`). 2.3 times the time of the same loop with a `local` before the `while`.
+- A loop where ways from other blocks meet inside the scope of a local that they don't have, as the main loop of teal's lexer: the region compiler refuses it ("v:dead" in `LUA_JIT_STATS=1`), and it stays in tier 1. Seen once in 532 benchmark cases and 840 test files; no small program shows it.
+- A closure that is called where the slot of a variable of its own holds something else for the moment ("v:dead", too): that region is refused. Seen in random programs only.
 - Big integers with the library `lua-bint`: secp256k1 alone still takes longer than on `jit-next2`, 13%, and spends that on compiling, as it runs only about 45 ms. risc0 takes 0.89 of the time, rsa2048 0.83, secp521r1 0.97 (86aec184); on 3feed500 all four took 13 to 30% longer. Cured by an operation for `{table.unpack(t)}` (02a6c059) and better guesses for the items of a table that the compiler does not know (86aec184).
 - Functions made by `load` and run once, with loops of about 100 turns, take 2.4 times as long as without the JIT: tier 1 compiles them for a few turns. With 1,000 turns both are level, with 1,600 the JIT loses again (1.2 to 1.3 times, tier 2), with 5,000 it takes 0.6 of the time. Counting a function's size into the threshold may help.
 - Methods shared by classes whose objects have different layouts: about 1.2 times slower than before 27e84e15, which made arena_game 15 to 33% faster.
