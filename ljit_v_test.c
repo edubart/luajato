@@ -330,10 +330,11 @@ static void vlintloses (VC *V, VR *has, VR r) {
   if (i->op == VO_FAST || i->op == VO_CHANGE || i->op == VO_NEW || c == C_STRINGS ||
       c == C_CALL || (c == C_MOD && !(ISK(i->b) && knum(V, i->b) >= 1 && ispow2f(knum(V, i->b)))))
     for (at = 8 + vfloats(V, r); at < 16; at++) has[at] = 0;
-  if (i->op >= VO_ADD && i->op <= VO_SHR && VHASREG(r) && i->b && !ISK(i->a) && !ISK(i->b) &&
-      VHASREG(i->a) && VHASREG(i->b) && V->loc[i->b] == V->loc[r] &&
-      V->loc[i->a] != V->loc[r] && vlastuse(V, i))
-    has[vplaceof(V, i->a)] = 0;  /* ('vintbinop' and 'vfltbinop' may use it) */
+  if (VISFLT(r) && i->op >= VO_ADD && i->op <= VO_DIV && VHASREG(r) && !ISK(i->a) &&
+      !ISK(i->b) && VHASREG(i->a) && VHASREG(i->b) && V->loc[i->b] == V->loc[r] &&
+      V->loc[i->a] != V->loc[r] &&
+      (V->end[i->a] <= V->pos[r] || luaJ_mutated("t2.val.fover")))
+    has[vplaceof(V, i->a)] = 0;  /* ('vfltbinop' writes there) */
 }
 
 /* block 'b', which begins with 'has' and has room for a copy after it.  'sure': 'has' is
