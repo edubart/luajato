@@ -37,6 +37,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 
 - A call from Lua through C to Lua (`pcall`, `string.gsub`, `table.sort`, `load`) takes up to about 900 bytes more of the C stack: 1.0 to 1.3 instead of 0.7 KB for `pcall`, 2.0 instead of 1.1 for `load`. With Lua's limit of 200 such levels that is at most 180 KB: a matter only for threads with very small stacks. **(build)**
 - The `lua` program's allocator is for one thread. A C module that takes it with `lua_getallocf` must not call it from another. (A state that it makes with that function by `lua_newstate`, as Lua Lanes does, gets the C library's and may run in any thread. A function that a module puts around that state's allocator with `lua_setallocf` has to call the one that `lua_getallocf` gives for that state, not the program's.) (`make RPMALLOC=0`, or a host that links `liblua.a`, has the C library's.) **(build)**
+- In the `lua` program a full userdata whose size is no multiple of 16 can lie at a multiple of 8 only, which is what Lua promises. Stock Lua with glibc always gives 16. **(build)**
 - Under a limit of address space (`ulimit -v`), a program that fills its memory and goes on after "not enough memory" can meet that error again at once, outside of the `pcall` that caught the first: that allocator uses a freed block again only for the same size until its whole slot is empty. `make RPMALLOC=0` helps. **(build)**
 - A recursion that ends in "stack overflow" can come one instruction further.
 - A chain by `__index` of exactly 1,999 or 2,000 tables that ends in a string gives what that string gives, where stock raises "'__index' chain too long". Longer chains and loops raise it as in stock.
@@ -45,7 +46,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 
 ## Numbers
 
-- **Rounding.** The JIT is right for rounding to nearest, the only mode that Lua and C compilers expect by default. A host that calls `fesetround` with another mode may get other last digits, other signs of zero (`%`, `//`, constants), and other integers from `math.floor(x / y)` above 2^52. Some of that comes from GCC's options and shows with `LUA_JIT=0`, too.
+- **Rounding.** The JIT is right for rounding to nearest, the only mode that Lua and C compilers expect by default. A host that calls `fesetround` with another mode may get other last digits, other signs of zero (`%`, `//`, constants), and other integers from `math.floor(x / y)` above 2^52. Some of that comes from GCC's options and shows with `LUA_JIT=0`, too. The same goes for numbers below 2^-1022, and for a division by 2^1023, when a C library built with `-ffast-math` makes the CPU take such numbers for zero.
 - With two NaNs as operands, which of them comes out, and so the sign that `print` shows, can differ on arm64 and in a build by `make pgo` with `JIT=0`.
 
 ## A fixed hash seed
