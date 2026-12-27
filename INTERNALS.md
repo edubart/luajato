@@ -84,6 +84,7 @@ One rule holds all this together: at every place where one part hands over to an
 - `bench/profile.sh ./lua CASE` shows where the time goes, by template.
 - A build with `make TESTS=-DVDUMP` prints the table of values of each region when `VDUMP=1` is in the environment.
 - `LUA_JIT_THRESHOLD=0` compiles everything at once: the quickest way to a fault.
+- `testes-jit/blame.sh ./lua x.lua` finds the one compilation that brings a fault. It uses `LUA_JIT_COUNT=n`: tier 2 compiles n times and then no more.
 
 ## Changing it
 

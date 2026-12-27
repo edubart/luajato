@@ -170,7 +170,9 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   R->call = g ? g->call : VFLD;  /* (none, in a first version) */
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
-  if (p->maxstacksize > 250) R->why = "too large";
+  if (!luaJ_counted(L, 2, p, r->head, r->fun ? "function" : "loop"))
+    R->why = "LUA_JIT_COUNT";  /* (first: so the number of each compilation is the same) */
+  else if (p->maxstacksize > 250) R->why = "too large";
   else if (r->owner->work >= LUAJ_MAXWORK)
     R->why = "too many regions";
   else {

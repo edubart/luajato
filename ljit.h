@@ -32,6 +32,9 @@
 **   LUA_JIT_FORCE=seed    checks of regions fail on purpose (test builds
 **                         only: ljit_v_test.c)
 **   LUA_JIT_STATS=1       tier 2: a line per region, a summary at exit
+**   LUA_JIT_COUNT=n       tier 2 (tier 1 if it is the only one) compiles n
+**                         times, then no more, and names the n-th first
+**                         (testes-jit/blame.sh)
 **   LUA_JIT_DUMP=dir      write the code of every compiled function
 **                         (testes-jit/dumpcheck.lua, bench/profile.sh)
 ** Test builds have two more: LUA_JIT_T2REGS (ljit_v_regs.c) and

@@ -13,7 +13,7 @@ The compiler is young, and the checks before this version still found programs t
 This holds for Linux on x86-64, the only platform on which we run all tests. **Linux on arm64 and riscv64, and Windows, are experimental** ([below](#other-platforms)).
 
 - **Turn the JIT off:** `LUA_JIT=0 ./lua program.lua`. This is the interpreter of stock Lua. `make JIT=0` builds it without the compiler.
-- **Report a fault** as an [issue](https://github.com/edubart/qlua/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. Please add the program (as short as you can make it), the output that you expected, `git log -1 --format=%h`, `gcc --version`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
+- **Report a fault** as an [issue](https://github.com/edubart/qlua/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. `testes-jit/blame.sh ./lua program.lua` tells whether the JIT causes a wrong result, crash or hang, and in which loop or function. Please add what it prints, the program (as short as you can make it), the output that you expected, and `gcc --version`. Without the script (it needs bash and the source tree): `git log -1 --format=%h`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
 
 ## Speed
 
@@ -96,6 +96,7 @@ Environment variables, read when a state is created:
 | `LUA_JIT_MAXVALUES=n` | 8000 | size of its tables |
 | `LUA_JIT_STATS=1` | off | prints what was compiled |
 | `LUA_JIT_DUMP=dir` | off | writes the machine code into files |
+| `LUA_JIT_COUNT=n` | no limit | the second compiler (with `LUA_JIT_TIER=1`: the first) compiles only n times and names the last one; `testes-jit/blame.sh` uses it |
 
 The defaults are in `ljit_limits.h`, with some limits that only the build can set. No program fails at a limit: what is too large for the second compiler runs in code of the first, and what finds no room for its code runs in the interpreter.
 

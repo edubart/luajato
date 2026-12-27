@@ -93,6 +93,7 @@ typedef struct JitState {
   int threshold, t2region, t2guard;  /* LUA_JIT_THRESHOLD */
   int stress;       /* LUA_JIT_STRESS=exit */
   int stats;        /* LUA_JIT_STATS */
+  int left;         /* LUA_JIT_COUNT: what is left of it, or -1 */
   const char *dump; /* LUA_JIT_DUMP: directory for code dumps, or NULL */
   short st[NUM_OPCODES];  /* default stencil of each opcode, 'jit_st_<OPNAME>' */
   unsigned char *arena;  /* NULL until the first compilation */
@@ -188,6 +189,7 @@ void luaJ_initstate (lua_State *L) {
   }
   js->t2.off = (envint("LUA_JIT_TIER", 2) < 2);
   js->stats = envint("LUA_JIT_STATS", 0);
+  js->left = limit("LUA_JIT_COUNT", -1, -1, INT_MAX);
   js->dump = getenv("LUA_JIT_DUMP");
   if (js->dump != NULL && *js->dump == '\0') js->dump = NULL;
   for (op = 0; op < NUM_OPCODES; op++) {
@@ -1146,7 +1148,8 @@ static int compileproto (lua_State *L, Proto *p, ptrdiff_t pc) {
     }
   }
   js->full = 0;
-  if (!costof(1, compile(L, js, p))) {  /* (other code may be freed) */
+  if (!luaJ_counted(L, 1, p, 0, "function") ||
+      !costof(1, compile(L, js, p))) {  /* (other code may be freed) */
     p->jithot = js->full ? 1 << 14 : JIT_HOT_NEVER;
     return 0;
   }
@@ -1438,6 +1441,22 @@ const char *luaJ_stencilname (int st) { return jit_stname(st); }
 
 int luaJ_statson (lua_State *L) {
   return G(L)->jit->stats;
+}
+
+/* may 'tier' compile 'p' at 'pc'?  Only so often as LUA_JIT_COUNT says, which counts what
+   the highest tier compiles; the last one is named before it can do any harm */
+int luaJ_counted (lua_State *L, int tier, const Proto *p, int pc, const char *what) {
+  JitState *js = G(L)->jit;
+  char src[LUA_IDSIZE];
+  if (js->left < 0 || tier != 2 - js->t2.off) return 1;
+  if (js->left == 0) return 0;
+  if (--js->left == 0) {
+    if (p->source) luaO_chunkid(src, getstr(p->source), tsslen(p->source));
+    else strcpy(src, "?");
+    fprintf(stderr, "[jit] last: %s at %s:%d, function at line %d\n", what, src,
+            luaG_getfuncline(p, pc), p->linedefined);
+  }
+  return 1;
 }
 
 

@@ -275,6 +275,8 @@ LUAJ_FUNC int luaJ_patchreloc (lua_State *L, const JitStencil *s,
                                const JitReloc *R, uint64_t hv);
 LUAJ_FUNC const void *luaJ_pcaddr (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_statson (lua_State *L);
+LUAJ_FUNC int luaJ_counted (lua_State *L, int tier, const Proto *p, int pc,
+                            const char *what);
 LUAJ_FUNC unsigned luaJ_threshold (lua_State *L, int guard);
 /* tier-1 items inside a region (ljit_v.c): the stencils tier 1 selects
    for every pc of the compiled 'p', the value of a value/data

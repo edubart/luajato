@@ -51,6 +51,7 @@ Steps (quick / `--full`):
 | rpalloc | `rpalloctest.c`: stress test of `lrpalloc.c`, the allocator of the `lua` executable, on its own (seeds 1 and 2; `--full` adds rpalloc-san: seed 3 under ASan+UBSan) |
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
 | dumpcheck | runs the release build on the programs of `bench/cases/classic`, `numeric` and `runtime` and of `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
+| blame | `blame.sh` (below) names the function whose compilation, in either tier, a small script makes look like a fault |
 | suite, cases | `run.sh`: the Lua tests (below) under stock Lua against the release binary: `suite/` in modes off, tier1, thr0 and dflt (`--full`: def and exit too), `cases/` in all six |
 | limits | `suite/` and mem_code_full in modes small and large (`--full`: `cases/` too) |
 | vcheck | the cases in the `check` build, with its checks (`ljit_v_test.c`, below) |
@@ -96,6 +97,9 @@ only its checks fail.
 To rerun a failure narrowly, call the worker scripts directly. Each failure
 line prints its rerun command.
 
+- `blame.sh [-n RUNS] [-t SECONDS] [-x] COMMAND...`: does the JIT cause a fault of COMMAND, which tier, and in which loop or function? It halves
+  `LUA_JIT_COUNT=n`, with which tier 2 (`LUA_JIT_TIER=1`: tier 1) compiles only n times, and the n-th is named. A region also holds the
+  functions inlined into it, and a fault can need several regions: the last one is named. Its header explains the options.
 - `gate.sh [--full] [--config c1,c2] [--mode m1,m2] [--file f1.lua,...] [--timeout S] [--src DIR] [--build] [-v]`.
   `--build` only builds.
   It snapshots `*.c *.h *.lua makefile testes/*.lua` into `.build/<cfg>/` and rebuilds only when their hash changes.

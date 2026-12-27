@@ -97,6 +97,24 @@ asynchook() {  # hooks set asynchronously (asynchook.c): every mode prints what 
   return $rc
 }
 
+blame() {      # blame.sh finds the one function whose compilation is made to look like a fault
+  local e t rc=0 p=$HERE/.build/blame.lua
+  export P=$p
+  printf '%s\n' 'local function f (n) local s = 0; for i = 1, n do s = s + i end; return s end' \
+    'local function g (n) local s = 0; for i = 1, n do s = s ~ i end; return s end' \
+    'print(f(1e4), g(1e4), f(1e4))' > "$p"
+  # tier 1 compiles f, then g; tier 2 their loops
+  for t in 1 2; do
+    e=$(LUA_JIT_TIER=$t timeout 60 "$HERE/blame.sh" -n 1 bash -c '"$REL/lua" "$P" 2> "$P.err"; cat "$P.err" >&2
+      [ "${LUA_JIT:-1}" = 0 ] || [ "$LUA_JIT_TIER" != '$t' ] || [ "${LUA_JIT_COUNT:-9}" -lt 2 ] || echo wrong')
+    [ $? = 1 ] && [[ $e == *"tier $t, compilation 2"$'\n'*"blame.lua:2, function at line 2"* ]] ||
+      { echo "blame: FAIL tier $t: $e"; rc=1; }
+  done
+  "$HERE/blame.sh" -n 1 "$REL/lua" "$p" > /dev/null || { echo "blame: FAIL finds a fault where none is"; rc=1; }
+  [ $rc = 0 ] && echo "blame: both tiers"
+  return $rc
+}
+
 dumpcheck() {  # the code compiled for some benchmarks and for suite/programs (dumpcheck.lua)
   local d=$HERE/.build/dump; rm -rf "$d"; mkdir -p "$d"
   { sed -sn '1s/^-- [a-z]* \(55 \|bits \)\{0,1\}program \([0-9]*\)$/\2/;T;F;p' \
@@ -143,7 +161,7 @@ BASE=${FUZZ_BASE:-$((RANDOM * 32768 + RANDOM + 100000))}
 [ $FULL = 0 ] || export FUZZ_NOTEMPS=1
 from() { echo "$BASE..$((BASE + $1 - 1))"; }  # N: that many seeds, --full
 
-export -f corohost rpalloc asynchook dump1 dumpcheck fuzz nodebug force runjobs
+export -f corohost rpalloc asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
 export SRC HERE REL STOCK CPUS NCPU
 
 # the builds; if one fails, the gate step reports it
@@ -171,6 +189,7 @@ else
   step rpalloc rpalloc plain "1 2" -O2
   step asynchook pooljob asynchook
   step dumpcheck dumpcheck
+  step blame pooljob blame
   step suite "$HERE/run.sh" --stock "$STOCK" --mode "$([ $FULL = 1 ] && echo off,dflt,def,tier1,thr0,exit || echo off,dflt,tier1,thr0)" "$HERE/suite"
   step cases "$HERE/run.sh" --stock "$STOCK" --mode off,dflt,def,tier1,thr0,exit --out "$HERE/.build/cases" "$HERE/cases"
   step limits "$HERE/run.sh" --stock "$STOCK" --mode small,large --out "$HERE/.build/limits" "$HERE/suite" mem_code_full \
