@@ -552,8 +552,9 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
 VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) {
   int blk = V->st.block, isc = VISCHK(op), to = vearliest(V, op, a, b, c, mem, guard);
   int sk = (op != VO_LOAD && k >= VFIELD) ? k - VFIELD : k;  /* (as a store has it) */
+  int early;
   VBlock *B = &V->blocks[blk];
-  VR r, m = 0, snap = 0, from = V->eras[B->era].from;
+  VR r, m = 0, snap = 0, last, from = V->eras[B->era].from;
   if (V->R->why) return 1;
   if (mem >= 0) m = V->st.v[mem];
   for (;;) {
@@ -574,23 +575,24 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   }
   blk = to;
 #define EARLY(x)	(ISK(x) || VI(x)->block != blk || (x) < B->store)
-  if (isc && op != VO_LEN &&  /* (the hint again) */
-      blk == V->st.block && B->store && EARLY(a) && EARLY(b) && EARLY(c) &&
-      EARLY(m) && (EARLY(guard) || VI(guard)->op == VO_NOP ||
-                   (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap))) {
-    /* a check goes before the first store: then all share one exit.  (Not what that
-       store or a later one made of the world: 'm'; nor what needs a check behind it) */
-    VR last = B->last, *at = B->before ? &VOLD(B->before)->next : &B->first;
-    r = appendx(V, op, ty, a, b, c, k, blk, B->osnap);
-    VOLD(last)->next = 0; B->last = last;
-    VNEW(r)->next = *at; *at = r; B->before = r;
-    VNEW(r)->mem = m;
-    return r;
-  }
-  if (isc) snap = (blk == V->st.block) ? vsnapnow(V) : V->blocks[blk].snap;
+  /* a check goes before the first store: then all share one exit.  (Not what that
+     store or a later one made of the world: 'm'; nor what needs a check behind it) */
+  early = isc && op != VO_LEN &&  /* (the hint again) */
+          blk == V->st.block && B->store && EARLY(a) && EARLY(b) && EARLY(c) &&
+          EARLY(m) && (EARLY(guard) || VI(guard)->op == VO_NOP ||
+                       (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap));
+  if (early) snap = B->osnap;
+  else if (isc) snap = (blk == V->st.block) ? vsnapnow(V) : V->blocks[blk].snap;
+  last = B->last;
   r = appendx(V, op, ty, a, b, c, k, blk, snap);
   VNEW(r)->mem = m;
-  if (op == VO_LOAD) VNEW(r)->d = guard;  /* ('vcarry') */
+  if (op == VO_LOAD || op == VO_ITEMN) VNEW(r)->d = guard;  /* ('vcarry') */
+  if (early) {
+    VR *at = B->before ? &VOLD(B->before)->next : &B->first;
+    VOLD(last)->next = 0; B->last = last;
+    VNEW(r)->next = *at; *at = r; B->before = r;
+    return r;
+  }
   return VERIFY(r, blk == V->st.block ? VCLOADED : VCMOVED);
 }
 

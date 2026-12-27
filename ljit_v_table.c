@@ -227,7 +227,6 @@ static VR vloadnum (VC *V, const VPlace *P) {
   VR r = vemit(V, VO_ITEMN, TY_FLT, P->base, P->index, 0, k, mem, P->guard);
   VR tag = vemit(V, VO_ITEMT, TY_INT, P->base, P->index, 0,
                  P->kind == VP_ITEM ? P->tagoff : k, mem, P->guard);
-  VOLD(r)->d = P->guard;  /* (that of the last one who read it: 'vcarrynum') */
   if (VI(tag)->d && VI(tag)->d != r) VOLD(r)->exact = 1;
   else VOLD(tag)->d = r;  /* (who needs the tag needs the integer) */
   return PURE(VO_NUM, TY_MIX, r, tag, 0);

@@ -312,8 +312,6 @@ static void vcut (VC *V, int l) {
   for (i = V->chain[VO_NEW]; i; i = VI(i)->prev)  /* what 'vsetmeta' knew is gone */
     if (VI(i)->mem >= L->was.nir || VI(i)->d >= L->was.nir)
       VOLD(i)->mem = (VR)i;  /* (not ISFRESH) */
-  for (i = V->chain[VO_ITEMN]; i; i = VI(i)->prev)  /* and its last reader ('vcarrynum') */
-    if (VI(i)->d >= L->was.nir) VOLD(i)->d = 0;
   vlintcut(V, L->was.nir);
   V->blocks[L->pre].term = 0;
   V->size = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
