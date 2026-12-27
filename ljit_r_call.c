@@ -285,6 +285,22 @@ uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
 
 
 /*
+** The end of a helper that is TAIL-called: the function of 'ci' has returned, its results are
+** from its 'func' on.  Leave the driver for a fresh frame, else go on in the caller as
+** JIT_RETURNTO does: after its CALL, or (it is not compiled, or a hook was set) in the
+** interpreter.  POST takes the result slot + 1 (CALL__post).
+*/
+#define GOBACK(self)  { \
+  JitCont back; \
+  if (ci->callstatus & CIST_FRESH) return (uintptr_t)ci | J_DONE; \
+  base = ci->func.p + 1; ci = ci->previous; \
+  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
+  else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
+    { JIT_CONTINUE(back, self, ci, base, NULL, 0, 0); } \
+  return (uintptr_t)ci | J_CONT; }
+
+
+/*
 ** OP_TAILCALL (lvm.c) slow path, TAIL-called by the TAILCALL stencils
 ** (JIT_PN, see 'luaJ_h_callslow'); savedpc and L->top already set,
 ** 'b' is the number of arguments + 1, 'nparams1' is C; upvalues are closed.
@@ -297,7 +313,6 @@ uintptr_t luaJ_h_tailslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                            int b, int nparams1) {
   int n;
   StkId res;
-  JitCont r;
   /* delta is virtual 'func' - real 'func' (vararg functions) */
   int delta = (nparams1) ? ci->u.l.nextraargs + nparams1 : 0;
   lua_assert(L->tbclist.p < ci->func.p + 1);  /* no pending tbc variables */
@@ -316,20 +331,7 @@ uintptr_t luaJ_h_tailslow (lua_State *L, CallInfo *ci, StkId base, StkId ra,
     L->ci = ci->previous;
   }
   else luaD_poscall(L, ci, n);
-  res = ci->func.p;  /* where its results went */
-  if (ci->callstatus & CIST_FRESH)
-    return (uintptr_t)ci | J_DONE;  /* end of this driver's frame */
-  ci = ci->previous;
-  if (l_unlikely(L->hookmask)) {  /* 'updatetrap': interpreter goes on */
-    luaJ_mmreturned(L, ci);
-    return (uintptr_t)ci | J_CONT;
-  }
-  /* JIT_RETURNTO */
-  r = (JitCont)ci->u.l.jitret;
-  base = res + 1;  /* POST takes the result slot + 1 (CALL__post) */
-  if (r != NULL)  /* compiled caller: after its CALL */
-    { JIT_CONTINUE(r, luaJ_h_tailslow, ci, base, NULL, 0, 0); }
-  return (uintptr_t)ci | J_CONT;  /* interpreted caller */
+  GOBACK(luaJ_h_tailslow)
 }
 
 
@@ -387,17 +389,8 @@ uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
 */
 uintptr_t luaJ_h_retclose (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                            int n, int nparams1) {
-  JitCont r;
   doreturn(L, ci, ra, n, nparams1, 1);
-  if (ci->callstatus & CIST_FRESH)
-    return (uintptr_t)ci | J_DONE;
-  base = ci->func.p + 1;  /* (its results are from 'func' on) */
-  ci = ci->previous;
-  if (l_unlikely(L->hookmask))
-    luaJ_mmreturned(L, ci);
-  else if ((r = (JitCont)ci->u.l.jitret) != NULL)  /* JIT_RETURNTO */
-    { JIT_CONTINUE(r, luaJ_h_retclose, ci, base, NULL, 0, 0); }
-  return (uintptr_t)ci | J_CONT;
+  GOBACK(luaJ_h_retclose)
 }
 
 

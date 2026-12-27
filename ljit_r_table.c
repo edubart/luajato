@@ -58,6 +58,13 @@ void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
 #define tplalloc(g,b,os,ns)  (l_likely((g)->frealloc == lrp_alloc)  \
 	? lrp_alloc((g)->ud, b, os, ns) : (*(g)->frealloc)((g)->ud, b, os, ns))
 
+/* memory for a part of a table, or NULL (then stock Lua collects, or raises an error) */
+static inline void *partalloc (lua_State *L, size_t size) {
+  void *b = tplalloc(G(L), NULL, 0, size);
+  if (l_likely(b != NULL)) G(L)->GCdebt -= (l_mem)size;
+  return b;
+}
+
 /* make all nodes free ('allochash', ltable.c) */
 static void clearnodes (Table *t, unsigned head) {
   unsigned i, n = sizenode(t);
@@ -167,9 +174,7 @@ __attribute__((noinline, hot)) int luaJ_append (lua_State *L,
   size = (n == 0) ? 1u : 2u << (31 - __builtin_clz(n));  /* > n */
   /* a region has fewer GC points: tier 1 goes on when one is due */
   if (region && G(L)->GCdebt <= (l_mem)ARRBYTES(size)) return 0;
-  arr = cast(Value *, tplalloc(G(L), NULL, 0, ARRBYTES(size)));
-  if (arr == NULL) return 0;  /* ('rehash' collects, or raises an error) */
-  G(L)->GCdebt -= (l_mem)ARRBYTES(size);
+  if ((arr = cast(Value *, partalloc(L, ARRBYTES(size)))) == NULL) return 0;
   arr += size;
   old = t->array;
   t->array = arr; t->asize = size;
@@ -225,9 +230,7 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
     else if (isempty(gval(old + i)) || !keyisshrstr(old + i) ||
              keystrval(old + i) == tsvalue(key)) return 0;
   if (top == NULL) {
-    b = (char *)tplalloc(G(L), NULL, 0, NODEBYTES(l));
-    if (b == NULL) return 0;  /* ('rehash' collects, or raises an error) */
-    G(L)->GCdebt -= (l_mem)NODEBYTES(l);
+    if ((b = (char *)partalloc(L, NODEBYTES(l))) == NULL) return 0;
     t->node = (Node *)(b + NODEHEAD(l));
     t->lsizenode = cast_byte(l);
     setnodummy(t);
@@ -614,12 +617,12 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
 /* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
    names, integers and objects are looked for by their hash, others in all nodes */
 const Node *luaJ_nodeof (const Table *t, const TValue *k) {
-  const unsigned size = sizenode(t), m = (size - 1u) | 1u;
-  const Node *n = gnode(t, 0), *e = n + size;
+  const Node *n = gnode(t, 0), *e = n + sizenode(t);
   int chain = 1;
-  if (ttisshrstring(k)) n += lmod(tsvalue(k)->hash, size);
-  else if (ttisinteger(k)) n += l_castS2U(ivalue(k)) % m;
-  else if (iscollectable(k) && !ttisstring(k)) n += point2uint(gcvalue(k)) % m;
+  if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
+  else if (ttisinteger(k)) n = hashint(t, ivalue(k));
+  else if (iscollectable(k) && !ttisstring(k))  /* ('hashpointer', ltable.c) */
+    n += point2uint(gcvalue(k)) % ((sizenode(t) - 1u) | 1u);
   else chain = 0;
   while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
     if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;
@@ -633,7 +636,7 @@ int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
   unsigned asize = t->asize, size = sizenode(t), i = 0;
   if (ttisinteger(key) && l_castS2U(ivalue(key)) - 1u < asize) i = cast_uint(ivalue(key));
   else if (ttisshrstring(key)) {
-    const Node *n = gnode(t, lmod(tsvalue(key)->hash, size));
+    const Node *n = strhome(t, tsvalue(key));
     /* its value may be gone, so it can be dead; 'true' as key may have any 'keyval' */
     while (keyval(n).gc != gcvalue(key) || (!keyisshrstr(n) && !keyisdead(n))) {
       if (gnext(n) == 0) return -1;
@@ -782,9 +785,8 @@ uintptr_t luaJ_h_tabbarrier (lua_State *L, CallInfo *ci, StkId base,
 
 /* an array part for 't', which has none, if there is memory */
 static int newarray (lua_State *L, Table *t, unsigned na) {
-  Value *a = cast(Value *, tplalloc(G(L), NULL, 0, ARRBYTES(na)));
+  Value *a = cast(Value *, partalloc(L, ARRBYTES(na)));
   if (a == NULL) return 0;
-  G(L)->GCdebt -= (l_mem)ARRBYTES(na);
   t->array = a + na;  /* between values and tags */
   *lenhint(t) = na / 2u;
   memset(getArrTag(t, 0), LUA_VEMPTY, na);
