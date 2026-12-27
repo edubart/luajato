@@ -783,7 +783,7 @@ static VR vgetmeta (VC *V, VLibCall *c) {
   if (VI(t)->ty != TY_TAB || V->example[t] == NULL || f) return vanymeta(V, t, f);
   m = vmeta(V, t, &guard);
   if (V->R->why || m == 0) return vconstbits(V, TY_NIL, 0);
-  if (!vlacks(V, m, luaJ_name(V->R->L, NM_META), guard)) {
+  if (!vlacks(V, m, luaJ_name(V->R->L, NM_META), &guard)) {
     VR h = WORLDG(VO_LIB, TY_INT, m, m, VL_HIDDEN, guard);
     if (!luaJ_mutated("t2.val.hidden")) PURE(VO_IS, TY_INT, h, vconstint(V, 0), 0);
   }
@@ -812,8 +812,8 @@ static VR vsetmetatable (VC *V, VLibCall *c) {
     if (VISCOPY(t) ? vtable(V, t)->metatable == NULL :
                      VI(t)->op == VO_NEW && VI(t)->c == 0) {
       if (!ISFRESH(t) || VI(t)->d != V->st.v[VK_WORLD])
-        PURE(VO_IS, 0, METAOF(t),
-             vconstint(V, 0), 0);  /* (it has none, whatever the one in its slot has) */
+        PURE(VO_IS, 0, METAOF(t), vconstint(V, 0), 0);  /* (it has none, whatever the one
+                                                           in its slot has) */
       vbarrier(V, t, m, VB_TABLE);
       vsetmeta(V, t, m, 0);
       return t;

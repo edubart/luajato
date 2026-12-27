@@ -78,27 +78,17 @@ static const TValue *vmethodof (VC *V, const Table *mt, const TString *key, uint
    seen.  That a layout has no such key is known here; 'any': of objects with any layout,
    each is asked for the key */
 static VR vclassfn (VC *V, VR t, const TString *key, int any) {
-  const Table *h;
+  const Table *h = vtable(V, t);
   const TValue *o;
   uint32_t n[3];
-  int id;
-  VR r, f, guard;
-  h = vtable(V, t);
+  VR r, f, guard = 0;
   if (h == NULL || nodeof(h, key, n) != NULL) return vnamed(V, t, key, 0, 0);
-  id = luaJ_givelid(V->R->L, vtable(V, t));
-  if (!isdummy(h) && (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id))
-    any = 1;  /* (too large for a layout, or it is there with nil) */
   if ((o = vmethodof(V, h->metatable, key, n)) == NULL) return (VR)!fail(V->R, "v:method");
   f = vconstptr(V, clLvalue(o));
-  if (any) {
+  if (any || !vlacks(V, t, key, &guard)) {
     r = vkname(V, key);
     vnewspare(V, 0);  /* (as in 'vfound') */
     guard = TAGGED(VO_ATTAG, TY_NIL, WORLD(VO_FIND, TY_TAB, t, r, 0), 0, TY_NIL);
-  }
-  else {
-    guard = 0;
-    if (id) guard = WORLD(VO_LID, 0, t, 0, id);
-    else if (!vlayout(V, t, &guard)) return 1;
   }
   r = vconstptr(V, h->metatable);
   guard = PURE(VO_IS, TY_INT, WORLDG(VO_PTR, TY_INT, t, 0, (int)offsetof(Table, metatable), guard),
@@ -125,21 +115,23 @@ static int vfarfn (VC *V, VR t, const TString *key) {
    layout; and if that failed too, or tier 1 saw several classes, whatever it has there */
 static VR vmethod (VC *V, VR t, const TString *key) {
   const TRFact *f = vfact(V, VF->code + V->pc);
-  int failed = f ? f->failed : 0, istab = (VI(t)->ty == TY_TAB);
+  int failed = f ? f->failed : 0, early = failed & (FAILED_AGAIN | FAILED_EARLY);
   int onlyplace = f && f->types == 0 &&
                   (failed & (FAILED_OTHER | FAILED_PLACE | FAILED_STUCK)) == FAILED_PLACE;
   VR r;
   if (VI(t)->ty == TY_STR) return vstrself(V, key);
   if (!ISTAB(t)) return 1;
   if (failed == FAILED_NUM) luaJ_t1forget(VF->scan->p, V->pc);
-  if (!istab ? !(failed & FAILED_AGAIN) : !luaJ_t1moved(VF->scan->p, V->pc) &&
-                                (!(failed & (FAILED_AGAIN | FAILED_OTHER)) || onlyplace)) {
-    r = vclassfn(V, t, key, failed & (FAILED_AGAIN | FAILED_EARLY));
-    if (V->R->why == NULL || !istab) return r;
+  if (VI(t)->ty != TY_TAB) {  /* (not made) */
+    if (failed & FAILED_AGAIN) return (VR)!fail(V->R, "v:method");
+    return vclassfn(V, t, key, early);
   }
-  if (!istab) return (VR)!fail(V->R, "v:method");
-  if ((failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key))) &&
-      !luaJ_t1moved(VF->scan->p, V->pc)) {
+  if (luaJ_t1moved(VF->scan->p, V->pc)) return vanynamed(V, t, key);
+  if (!(failed & (FAILED_AGAIN | FAILED_OTHER)) || onlyplace) {
+    r = vclassfn(V, t, key, early);
+    if (V->R->why == NULL) return r;
+  }
+  if (failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key))) {
     V->R->why = NULL;
     r = vnamed(V, t, key, 0, 0);  /* (the class may have been made again) */
     if (V->R->why == NULL && VI(r)->ty == TY_FN) return r;
@@ -427,7 +419,7 @@ static const char *vnoinline (const VC *V, const VCall *C, const Proto *p) {
   if (F->way && !luaJ_mutated("t2.val.wayeffect")) return "v:effect";  /* (it may not
                                                                           begin one) */
   if ((p->flag & PF_VATAB) || F->depth + !C->tail + (C->pcall == 1) > LUAJ_MAXDEPTH ||
-      (va && (C->mm || C->b + C->cm > VSETBITS - 2 || p->numparams > VSETBITS - 3)))  /* (as in 'vopened') */
+      (va && (C->mm || C->b + C->cm > VSETBITS - 2 || p->numparams > VSETBITS - 3)))  /* 'vopened' */
     return "v:callee";
   for (k = 1; k < V->nframes; k++) size += V->frames[k].scan->p->sizecode;
   if (size > luaJ_t2_stats(G(V->R->L)->jit)->max.inl) return "v:size";
@@ -705,13 +697,14 @@ VR vevent (VC *V, VR x, TMS e) {
   return vnamed(V, m, VEVENT(V, e), 0, guard);
 }
 
-/* a check that table 't' has a layout without 'key', as the one seen; or 0 */
-int vlacks (VC *V, VR t, const TString *key, VR guard) {
+/* a check that table 't' has a layout without 'key', as the one seen; or 0, if that is too
+   large for a layout, or has it with nil.  '*guard': as in 'vlayout' */
+int vlacks (VC *V, VR t, const TString *key, VR *guard) {
   Table *h = vtable(V, t);
   int id = h ? luaJ_givelid(V->R->L, h) : 0;
-  if (h && isdummy(h)) return vlayout(V, t, &guard);  /* (no keys at all) */
+  if (h && isdummy(h)) return vlayout(V, t, guard);  /* (no keys at all) */
   if (id == 0 || luaJ_lidlacks(V->R->L, h, key) != id) return 0;
-  WORLDG(VO_LID, 0, t, 0, id, guard);
+  *guard = WORLDG(VO_LID, 0, t, 0, id, *guard);
   return 1;
 }
 
@@ -723,7 +716,7 @@ static int vnoevent (VC *V, VR x, TMS e) {
   m = METAOF(x);
   vexis(V, m, h->metatable);
   guard = PURE(VO_IS, TY_INT, m, vconstint(V, 0), h->metatable != NULL);
-  return h->metatable == NULL || vlacks(V, m, VEVENT(V, e), guard);
+  return h->metatable == NULL || vlacks(V, m, VEVENT(V, e), &guard);
 }
 
 /* the metamethod 'fn' is called by the instruction at 'pc' with 'x', 'y' and, if that
@@ -745,6 +738,7 @@ static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
 
 /* the metamethod for 'x' and 'y', one of which is a table; or 0 */
 static VR vbinevent (VC *V, VR x, VR y, TMS e) {
+  VR guard = 0;
   VDECIDED(x);
   if (ISNUM(x)) {  /* (numbers have none) */
     VR g = vconstptr(V, &G(V->R->L)->mt[LUA_TNUMBER]);
@@ -752,7 +746,7 @@ static VR vbinevent (VC *V, VR x, VR y, TMS e) {
     x = y;
   }
   else if (e == TM_CONCAT && VI(x)->ty == TY_STR) {  /* (for operators strings have some) */
-    if (!vlacks(V, vmetaof(V, LUA_TSTRING), VEVENT(V, e), 0)) return 0;
+    if (!vlacks(V, vmetaof(V, LUA_TSTRING), VEVENT(V, e), &guard)) return 0;
     x = y;
   }
   return vevent(V, x, e);
@@ -798,7 +792,8 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
     h = VTABOF(o);
   }
   for (;; n--) {
-    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, 0)) return 0;
+    VR guard = 0;
+    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, &guard)) return 0;
     m = vevent(V, *t, e);
     if (n == 0 || m == 0 || V->R->why) return m;
     *t = m;

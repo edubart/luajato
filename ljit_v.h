@@ -865,7 +865,7 @@ V_FUNC int vfloats (const VC *V, VR r);
 /* ljit_v_call.c */
 V_FUNC int vtop (VC *V, int to);
 V_FUNC VR vevent (VC *V, VR x, TMS e);
-V_FUNC int vlacks (VC *V, VR t, const TString *key, VR guard);
+V_FUNC int vlacks (VC *V, VR t, const TString *key, VR *guard);
 
 
 /* ljit_v_loop.c */
