@@ -760,6 +760,8 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
     }
     return vopen(V, head, a, run) ? head : -1;
   }
+  vmust(V, VLOOP && V->loops[VLOOP].head == head && V->loops[VLOOP].frame == V->frame, 0,
+        "is maybe in another loop than the one that ends");
   if (seen->at.peel == PEEL_NONE && !V->loops[VLOOP].mem && vchancepeel(V, pc)) {
     V->redo = V->peel = VLOOP;
     return -1;
