@@ -317,12 +317,9 @@ void vputspare (VC *V, VR r, int k, int b) {
    put them into a slot above the frames */
 VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
   int w, k = vtospare(V, u, x->block);
-  VR r;
   vputspare(V, v, k, y->block);
-  r = append(V, VO_ANY, TY_WAYS, 0, 0, 0, k, j);
   if ((w = vlikely(V, u)) == 0) w = vlikely(V, v);
-  V->itemty[r] = (unsigned char)w;
-  return r;
+  return vanyin(V, k, w, j);
 }
 
 /* the return or tail call at 'pc' of the region's function, as in tier 1 */

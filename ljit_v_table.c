@@ -353,14 +353,11 @@ static int vseveral (VC *V) {
 /* 'r' as a value of any type, in a spare slot */
 static VR vways (VC *V, VR r) {
   int ty;
-  VR w;
   if (VI(r)->ty == TY_WAYS) return r;
   VDECIDED(r);
   if (VISOBJ(r)) r = vreal(V, r);
   ty = VI(r)->ty;
-  w = append(V, VO_ANY, TY_WAYS, 0, 0, 0, vtospare(V, r, V->st.block), V->st.block);
-  V->itemty[w] = (unsigned char)(ty < TY_OPT ? ty : TY_NIL);
-  return w;
+  return vanyin(V, vtospare(V, r, V->st.block), ty < TY_OPT ? ty : TY_NIL, V->st.block);
 }
 
 /* the object seen as 'r', or NULL.  (A C function has none, only its address) */
@@ -441,7 +438,7 @@ static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
     int to = vnewspare(V, 1);
     if (to == 0) return 1;
     VNEW(g)->d = (VR)to;
-    return append(V, VO_ANY, TY_WAYS, 0, 0, 0, to, V->st.block);
+    return vanyin(V, to, 0, V->st.block);
   }
   if (ty >= TY_OPT) {  /* that, or a nil */
     r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, V->st.block, sn);

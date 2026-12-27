@@ -485,8 +485,7 @@ static int vcopies (VC *V, const VLoop *L) {
     for (j = 0; j < L->nphi && L->phiof[L->slots[j]] != u; j++) ;
     if (j == L->nphi) continue;
     j = vtospare(V, *v, V->st.block);
-    V->itemty[u = append(V, VO_ANY, TY_WAYS, 0, 0, 0, j, V->st.block)] = V->itemty[p];
-    *v = u; res = 1;
+    *v = vanyin(V, j, V->itemty[p], V->st.block); res = 1;
   }
   return res;
 }
@@ -500,8 +499,7 @@ static int vfieldcopies (VC *V, const VLoop *L) {
     if (v == (VLAZY | V->loop)) v = L->phiof[s];
     if (!VKNOWN(v) || VI(v)->op != VO_ANY || VI(v)->block != L->first) continue;
     res = vtospare(V, v, V->st.block);
-    V->st.s[s] = append(V, VO_ANY, TY_WAYS, 0, 0, 0, res, V->st.block);
-    V->itemty[V->st.s[s]] = V->itemty[v];
+    V->st.s[s] = vanyin(V, res, V->itemty[v], V->st.block);
   }
   return res;
 }
@@ -853,9 +851,7 @@ int ventries (VC *V, VR t, int *ty, TValue *o) {
 
 /* what the spare slot k has got, like 'o' if that is not nil */
 VR vspare (VC *V, int k, const TValue *o) {
-  VR r = append(V, VO_ANY, TY_WAYS, 0, 0, 0, k, V->st.block);
-  V->itemty[r] = (unsigned char)(ttisnil(o) ? 0 : vtypeof(o));
-  return r;
+  return vanyin(V, k, ttisnil(o) ? 0 : vtypeof(o), V->st.block);
 }
 
 /* the value of node 'q', or its key ('from' 1), or what is in a slot of a call that was made

@@ -314,6 +314,14 @@ static VR vseenlive (VC *V, VR r, int s) {
   return r;
 }
 
+/* the value of any type that is in spare slot 'k' from the start of 'block', or from here on;
+   it is probably a 'like' (0: that is not known) */
+static VR vanyin (VC *V, int k, int like, int block) {
+  VR r = append(V, VO_ANY, TY_WAYS, 0, 0, 0, k, block);
+  V->itemty[r] = (unsigned char)like;
+  return r;
+}
+
 /* the value that slot 's' has at the start of each turn of 'L'.  Its next one comes
    in 'vclose' */
 static VR vloopphi (VC *V, VLoop *L, int s) {
@@ -321,10 +329,9 @@ static VR vloopphi (VC *V, VLoop *L, int s) {
   const unsigned char *want = F->seen[L->head - F->scan->head].want;
   VR in = vread(V, &L->in, s), r, x, tag;
   int ty = vjoin(vrange(V, in), want && s < VFLD ? want[s] : 0);
-  if (ty == TY_WAYS) {
-    r = append(V, VO_ANY, TY_WAYS, 0, 0, 0, vtospare(V, in, L->pre), L->first);
-    V->itemty[r] = VI(in)->ty == TY_WAYS ? V->itemty[in] : TY_NIL;
-  }
+  if (ty == TY_WAYS)
+    r = vanyin(V, vtospare(V, in, L->pre), VI(in)->ty == TY_WAYS ? V->itemty[in] : TY_NIL,
+               L->first);
   else if (ty > TY_OPT) {
     x = voptof(V, in, ty - TY_OPT, &tag);
     x = append(V, VO_PHI, ty - TY_OPT, x, 0, 0, 0, L->first);
