@@ -225,27 +225,10 @@ LUAI_FUNC void luaJ_interp (lua_State *L, CallInfo *ci);
 	lua_assert(luaP_isIT(*(ci)->u.l.savedpc) || (cast_void((L)->top.p = (ci)->top.p), 1))
 LUAI_FUNC void luaJ_halfmade (lua_State *L, CallInfo *ci);
 LUAI_FUNC void luaJ_mmreturned (lua_State *L, CallInfo *ci);
-#if defined(lvm_c)
-/* 'trap' may still be set since the stack moved: compiled code goes on all the same, as only
-   that knows of constructors that are not done ('luaJ_halfmade') */
-#define luaJ_mmreturned(L,ci)  \
-	{ luaJ_mmreturned(L, ci); if ((L)->hookmask == 0) trap = 0; }
-#endif
 LUAI_FUNC void luaJ_mmunwind (lua_State *L);
-
-/* a new state makes the names after the reserved words.  One that a C module makes with the
-   allocator of the 'lua' program, which is for one thread, may be for another thread (as in
-   Lua Lanes): it gets the C library's.  ('lrp_newstate' begins with another function) */
-#if defined(lstate_c)
-#define luaX_init(L)	(luaX_init(L), luaJ_initnames(L))
-#include "lauxlib.h"
-void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
-                __attribute__((weak));  /* NULL without lrpalloc.o */
-/* (a declaration, since others follow it) */
-#define luaJ_ownalloc(f)  \
-	__attribute__((unused)) lua_Alloc own_ =  \
-	  (f = ((f) == lrp_alloc) ? luaL_alloc : (f))
-#endif
+/* (lapi.c: ljit_inline.h) */
+LUAI_FUNC unsigned luaJ_num2str (const TValue *o, char *buff);
+LUAI_FUNC void luaJ_numtostr (lua_State *L, TValue *o);
 
 #define luaJ_freeproto(L,p)  { if ((p)->jit) luaJ_freeproto_(L, p); }
 
@@ -353,6 +336,43 @@ LUAI_FUNC void luaJ_stores (lua_State *L, Table *t, const TString *key,
 #define luaJ_storingk(L,t,k,v)  \
 	(l_unlikely((t)->flags & WATCHED) && ttisstring(k)  \
 	 ? luaJ_stores(L, t, tsvalue(k), v) : (void)0)
+#else
+
+#define luaJ_ifwatched(g,t)	{}
+#define luaJ_storingk(L,t,k,v)	((void)0)
+
+#endif
+
+#endif	/* ljit_h */
+
+
+/*
+** What follows depends on the file that includes this one (in 'miniqlua.h'
+** all are one: miniqlua.lua repeats it for each)
+*/
+#if defined(LUA_USE_JIT)
+
+#if defined(lvm_c)
+/* 'trap' may still be set since the stack moved: compiled code goes on all the same, as only
+   that knows of constructors that are not done ('luaJ_halfmade') */
+#define luaJ_mmreturned(L,ci)  \
+	{ luaJ_mmreturned(L, ci); if ((L)->hookmask == 0) trap = 0; }
+#endif
+
+/* a new state makes the names after the reserved words.  One that a C module makes with the
+   allocator of the 'lua' program, which is for one thread, may be for another thread (as in
+   Lua Lanes): it gets the C library's.  ('lrp_newstate' begins with another function) */
+#if defined(lstate_c)
+#define luaX_init(L)	(luaX_init(L), luaJ_initnames(L))
+#include "lauxlib.h"
+void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize)
+                __attribute__((weak));  /* NULL without lrpalloc.o */
+/* (a declaration, since others follow it) */
+#define luaJ_ownalloc(f)  \
+	__attribute__((unused)) lua_Alloc own_ =  \
+	  (f = ((f) == lrp_alloc) ? luaL_alloc : (f))
+#endif
+
 /* these do not know the state, but who calls them does */
 #if !defined(ltable_c)
 #include "ltable.h"
@@ -360,13 +380,6 @@ LUAI_FUNC void luaJ_stores (lua_State *L, Table *t, const TString *key,
 	(luaJ_storing(L, t, k, v), luaH_psetshortstr(t, k, v))
 #define luaH_psetstr(t,k,v)	(luaJ_storing(L, t, k, v), luaH_psetstr(t, k, v))
 #define luaH_pset(t,k,v)	(luaJ_storingk(L, t, k, v), luaH_pset(t, k, v))
-#endif
-
-#else
-
-#define luaJ_ifwatched(g,t)	{}
-#define luaJ_storingk(L,t,k,v)	((void)0)
-
 #endif
 
 #endif

@@ -2,7 +2,8 @@
 ** $Id: ljit_inline.h $
 ** What GCC shall inline in Lua's own files, where its own choice is
 ** slower.  The makefile puts this in front of them, with INLINE_<file>
-** defined.
+** defined, and miniqlua.lua in front of them all in one file: what is there
+** once has its own '#if'.
 ** See Copyright Notice in lua.h
 */
 
@@ -16,10 +17,12 @@
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
 #endif
 
+#define LOAD(T,p)	({ T v_; __builtin_memcpy(&v_, (p), sizeof(T)); v_; })
 /* most strings are short: they are copied without a call */
+#if !defined(ljit_inline_h)
+#define ljit_inline_h
 #include "lprefix.h"
 #include <string.h>
-#define LOAD(T,p)	({ T v_; __builtin_memcpy(&v_, (p), sizeof(T)); v_; })
 #define COPY(T,i)	__builtin_memcpy(to + (i), from + (i), sizeof(T))
 YES void copy (void *d, const void *s, __SIZE_TYPE__ l) {
   char *to = (char *)d;
@@ -29,10 +32,13 @@ YES void copy (void *d, const void *s, __SIZE_TYPE__ l) {
   else if (l >= 4) { COPY(int, 0); COPY(int, l - 4); }
   else if (l > 0) { COPY(char, 0); COPY(char, l / 2); COPY(char, l - 1); }
 }
+#endif
 #undef memcpy
 #define memcpy	copy
 
-#if defined(INLINE_lstring) || defined(ljit_r_lib_c)
+#if (defined(INLINE_lstring) || defined(ljit_r_lib_c)) &&  \
+    !defined(ljit_inline_differ_h)
+#define ljit_inline_differ_h
 /* strings are only compared for equality, mostly short ones */
 #define DIFF(T,i)	(LOAD(T, a + (i)) != LOAD(T, b + (i)))
 YES int differ (const char *a, const char *b, __SIZE_TYPE__ l) {

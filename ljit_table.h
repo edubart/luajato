@@ -74,7 +74,7 @@ int luaJ_h_strless (lua_State *L, const TValue *x, const TValue *y) {
 }
 
 
-l_sinline int isless (lua_State *L, Value x, Value y, int type) {
+l_sinline int itemless (lua_State *L, Value x, Value y, int type) {
   if (type == S_INT) return x.i < y.i;
   else if (type == S_FLT) return luai_numlt(x.n, y.n);
   else if (type == S_STR) return strless(gco2ts(x.gc), gco2ts(y.gc));
@@ -168,7 +168,7 @@ l_sinline int ordered (lua_State *L, int x, int y) {
   (type == S_CALL ? put(L, i, x) : (void)(item(i) = r[x].v,  \
      (type == S_INT || type == S_FLT) ? 0 : (itemtag(i) = r[x].tag)))
 #define LESS(x,y)  \
-  (type == S_CALL ? ordered(L, x, y) : isless(L, r[x].v, r[y].v, type))
+  (type == S_CALL ? ordered(L, x, y) : itemless(L, r[x].v, r[y].v, type))
 
 /* 'auxsort' and 'partition' */
 static inline __attribute__((always_inline)) void sortitems (lua_State *L,

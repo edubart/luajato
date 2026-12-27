@@ -684,8 +684,8 @@ for _, n in ipairs(names) do
     chk(#st.code - st.hsize, 0, 0xffff, "cold size", n), chk(#st.relocs, 0, 0xffff, "nrel", n),
     st.tail or "-1", n)
 end
-w("const unsigned char luaJ_stcode[%d] = {\n%s\n};\n", clen, bytes(table.concat(cblob)))
-w("const JitReloc luaJ_strel[%d] = {\n", rlen)
+w("LUAI_DDEF const unsigned char luaJ_stcode[%d] = {\n%s\n};\n", clen, bytes(table.concat(cblob)))
+w("LUAI_DDEF const JitReloc luaJ_strel[%d] = {\n", rlen)
 for i = 1, #rlist, 4 do w("  %s,\n", table.concat(rlist, ",", i, math.min(i + 3, #rlist))) end
 w("};\n")
 w("_Static_assert(%d == (JitNRel)%d, \"JitNRel\");\n", maxrel, maxrel)

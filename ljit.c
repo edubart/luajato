@@ -299,7 +299,7 @@ static unsigned char *mapnear (JitState *js, uintptr_t reach) {
 #define MODK(k)	{ (k) < 2 ? 0 : UINT64_MAX / (((uint64_t)1 << (k)) - ((k) > 1)) + 1,  \
 	          (((uint64_t)1 << (k)) - 1) | 1 }
 #define MODK4(k)	MODK(k), MODK(k + 1), MODK(k + 2), MODK(k + 3)
-const uint64_t luaJ_modk[32][2] = { MODK4(0), MODK4(4), MODK4(8), MODK4(12),
+LUAI_DDEF const uint64_t luaJ_modk[32][2] = { MODK4(0), MODK4(4), MODK4(8), MODK4(12),
   MODK4(16), MODK4(20), MODK4(24), MODK4(28) };
 
 
@@ -312,9 +312,13 @@ static int reachable (JitState *js, const void *p) {
 }
 
 
+#if !defined(LUA_IMPL)
 #define JIT_HADDR(n)	extern char jit_hsym_##n[] __asm__(#n);
 JIT_HELPER_LIST(JIT_HADDR)
 #define JIT_HENTRY(n)	(void *)jit_hsym_##n,
+#else  /* (miniqlua.h: all are declared, and some are static) */
+#define JIT_HENTRY(n)	(void *)n,
+#endif
 static void *const jit_helper_addr[JIT_NHELPERS + 1] = {
   JIT_HELPER_LIST(JIT_HENTRY) NULL
 };

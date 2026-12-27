@@ -319,8 +319,6 @@ typedef struct JitLibEntry { lua_CFunction cf; JitLibFn f; } JitLibEntry;
 	((const JitLibEntry *)(void *)((const JitHint *)(void *)G(L)->jit + 1))
 /* where the search for function 'f' starts in the table (they are 64 bytes apart: makefile) */
 #define luaJ_libslot(f)	((unsigned)((size_t)(f) >> 6) & (JIT_LIBTAB - 1))
-LUAJ_FUNC unsigned luaJ_num2str (const TValue *o, char *buff);
-LUAJ_FUNC void luaJ_numtostr (lua_State *L, TValue *o);
 extern double luaJ_strtod (const char *s, char **end);
 LUAJ_FUNC void luaJ_libinit (JitLibEntry *tab);
 LUAJ_FUNC lua_CFunction luaJ_libfn (char lib, const char *name);
@@ -471,11 +469,10 @@ LUAI_DDEC(const uint64_t luaJ_modk[32][2];)
 /* functions of the libraries whose address compiled code compares */
 #define JIT_LIBFN(n)	LUAI_FUNC int luaJ_##n (lua_State *L);
 LUAI_FUNC int luaJ_finishpcall (lua_State *L, int status, lua_KContext extra);
-JIT_LIBFN(setmetatable) JIT_LIBFN(type) JIT_LIBFN(assert) JIT_LIBFN(select)
 JIT_LIBFN(ipairs) JIT_LIBFN(ipairsaux) JIT_LIBFN(pairs) JIT_LIBFN(next)
-JIT_LIBFN(tostring) JIT_LIBFN(pcall) JIT_LIBFN(error)
-/* (up to here: lbaselib.c; then lstrlib.c, lcorolib.c) */
-JIT_LIBFN(str_byte) JIT_LIBFN(yield)
+JIT_LIBFN(pcall) JIT_LIBFN(error)
+/* (up to here: lbaselib.c; then lcorolib.c) */
+JIT_LIBFN(yield)
 
 /* }====================================================== */
 
