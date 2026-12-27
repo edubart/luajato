@@ -179,6 +179,7 @@ typedef struct TRFact {
   int failed;          /* the bits above */
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
+  int inherits;        /* a field: how many tables led to it ('vallturns') */
 } TRFact;
 
 #define MAXCALLEE	4	/* functions to choose among at a CALL */
@@ -537,6 +538,8 @@ typedef struct VC {
   struct { const void *key; int types; } names[32];  /* 'vnametypes' */
   VR bad;              /* see 'vobclose' */
   int deep;            /* 'vnamed' in itself */
+  int again;           /* so many tables that follow are like 'like': 'vallturns' */
+  Table *like;
   int redo;            /* a loop to begin again: it changes more than was known */
   int refused;         /* the last instruction needs a VO_T1 */
   int full;            /* no more room in one of the tables: nothing else helps */

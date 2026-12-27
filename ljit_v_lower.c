@@ -629,7 +629,12 @@ static int vlower (VC *V, int pc) {
     case OP_GETI: r = vitem(V, RD(b), vconstint(V, c), 0); break;
     case OP_SETTABLE: vitem(V, RD(a), vkeyof(V, b), voperandc(V, i)); return R->why == NULL;
     case OP_SETI: vitem(V, RD(a), vconstint(V, b), voperandc(V, i)); return R->why == NULL;
-    case OP_GETFIELD: r = vgetfield(V, RD(b), tsvalue(&k[c])); break;
+    case OP_GETFIELD:
+      t = RD(b);
+      vallturns(V, t, tsvalue(&k[c]), b);
+      r = vgetfield(V, t, tsvalue(&k[c]));
+      V->again = 0;
+      break;
     case OP_SETFIELD:
       if (!vnotnew(V, pc)) return fail(R, "v:nil field");
       vsetfield(V, RD(a), tsvalue(&k[b]), voperandc(V, i)); return R->why == NULL;
