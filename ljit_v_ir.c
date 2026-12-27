@@ -45,11 +45,32 @@ static void vfall (VC *V, int b, int to) {
 /* the three that write there: 'append', and these two */
 #define EXAMPLE(r)	(((const void **)(uintptr_t)V->example)[r])
 
+/* has 'o', an example for the value 'r', its type?  (light userdata and C functions don't say) */
+static int vexfits (const VC *V, VR r, const void *o) {
+  int ty = VI(r)->ty;
+  TValue u;
+  if (o == NULL || (ty != TY_TAB && ty != TY_STR && ty != TY_FN)) return 1;
+  settt_(&u, ctb(((const GCObject *)o)->tt));
+  return vtypeof(&u) == ty;
+}
+
 /* the object 'o' is an example of the value 'r'.  A table that is made here keeps its model
-   (a load may give back what was stored, and that may be such a table) */
+   (a load may give back what was stored, and that may be such a table).  All who read an example
+   take it for an object of the value's type, so none of another type gets in, whatever the
+   caller believed; the check build tells of it */
 static void vexis (VC *V, VR r, const void *o) {
-  vmust(V, vexfits(V, r, o), r, "has an example of another type");
-  if (!VISMADE(r)) EXAMPLE(r) = o;
+  int fits = VISMADE(r) || vexfits(V, r, o);
+  vmust(V, fits, r, "has an example of another type");
+  if (!VISMADE(r)) EXAMPLE(r) = fits ? o : NULL;
+}
+
+/* the object 'o', if it is one, is an example of the value 'r'.  Not if that has another
+   type: what the region stored at a place comes back as it is, also where the object that
+   is there now makes another type expected (the check of that fails then) */
+static void vexof (VC *V, VR r, const TValue *o) {
+  int ty = VI(r)->ty;
+  if (o && (iscollectable(o) || ttislcf(o)) && (ty == vtypeof(o) || ty >= TY_OPT))
+    vexis(V, r, val_(o).p);
 }
 
 /* 'm' is the model of the table 'r', which was just made here */
@@ -286,12 +307,10 @@ static Table *vtable (const VC *V, VR t) {
    (That object is only a guess: what is made from it is checked) */
 static VR vseenlive (VC *V, VR r, int s) {
   const TValue *o = frameval(V->R, s);
-  int ty = VI(r)->ty;
-  if (V->R->early || s >= V->R->p->maxstacksize || ISK(r) || !ISPTR(ty) || o == NULL ||
-      vtypeof(o) != ty || !(iscollectable(o) || ttislcf(o))) return r;
-  if (VI(r)->op == VO_NEW) vmodel(V, r)->live = hvalue(o);
+  if (V->R->early || s >= V->R->p->maxstacksize || ISK(r) || !ISPTR(VI(r)->ty)) return r;
+  if (VI(r)->op == VO_NEW) { if (o && ttistable(o)) vmodel(V, r)->live = hvalue(o); }
   else if (V->example[r] == NULL || (VI(r)->op == VO_PHI && VI(VI(r)->a)->op == VO_NEW))
-    vexis(V, r, val_(o).p);
+    vexof(V, r, o);
   return r;
 }
 
@@ -352,7 +371,7 @@ static VR vslot (VC *V, int e, int s) {
     r = append(V, VO_SLOTA, TY_WAYS, 0, 0, 0, s, b);
     VNEW(r)->d = (VR)k;
     V->itemty[r] = (unsigned char)vtypeof(o);  /* (a guess) */
-    vexis(V, r, o && (iscollectable(o) || ttislcf(o)) ? val_(o).p : NULL);
+    vexof(V, r, o);
     return r;
   }
   if (ty == TY_OPT) {

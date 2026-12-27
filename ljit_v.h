@@ -951,7 +951,6 @@ V_FUNC unsigned char *finish (TR *R);
 #if defined(TR_CHECK)
 V_FUNC int force (TR *R);
 V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
-V_FUNC int vexfits (const VC *V, VR r, const void *o);
 V_FUNC void vlintcut (const VC *V, int nir);
 #else
 #define force(R)	1

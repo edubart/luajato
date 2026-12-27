@@ -401,15 +401,6 @@ void vmust (const VC *V, int ok, VR r, const char *what) {
   abort();
 }
 
-/* has the example 'o' of the value 'r' its type? */
-int vexfits (const VC *V, VR r, const void *o) {
-  int ty = VI(r)->ty;
-  TValue u;
-  if (o == NULL || (ty != TY_TAB && ty != TY_STR && ty != TY_FN) || VISMADE(r)) return 1;
-  settt_(&u, ctb(((const GCObject *)o)->tt));
-  return vtypeof(&u) == ty;
-}
-
 /* the table was cut back to the values below 'nir': none of these names one that is gone */
 void vlintcut (const VC *V, int nir) {
   int r;

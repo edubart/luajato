@@ -221,15 +221,6 @@ static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
   vhasnt(V, m, e, guard);
 }
 
-/* the object 'o', if it is one, is an example of the value 'r'.  Not if that has another
-   type: what the region stored at a place comes back as it is, also where the object that
-   is there now makes another type expected (the check of that fails then) */
-static void vexof (VC *V, VR r, const TValue *o) {
-  int ty = VI(r)->ty;
-  if ((iscollectable(o) || ttislcf(o)) && (ty == vtypeof(o) || ty >= TY_OPT))
-    vexis(V, r, val_(o).p);
-}
-
 /* the number of either type at 'P', from memory */
 static VR vloadnum (VC *V, const VPlace *P) {
   int mem = vplacemem(P, TY_MIX), k = VNUMAT(P);
