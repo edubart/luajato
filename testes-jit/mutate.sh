@@ -67,7 +67,7 @@ t2.val.node a turn begins at a key that is there, and the next step refuses tabl
 # Decision mutants: points whose mutant changes what the JIT decides, not
 # how a program behaves; caught when decide.sh's pinned decisions change, or a
 # loop does not come back to its regions (recover.sh).
-DECIDE="t2.ver.cap t2.work t2.val.again t2.later t2.val.worse t2.val.openways t2.val.openlist t2.val.foriter"
+DECIDE="t2.ver.cap t2.work t2.val.again t2.later t2.val.worse t2.val.openways t2.val.openlist t2.val.foriter t2.val.stepway"
 T0=$(date +%s%N)
 case ${CC:-gcc} in   # (as in check.sh, which exports it and builds the second)
   gcc) STOCK=${STOCK:-$SRC/bench/.build/lua-stock} ;;

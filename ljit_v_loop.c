@@ -137,7 +137,8 @@ static VR vconststep (VC *V, int head, int a) {
   VR st = RD(a);
   Instruction i = VF->code[head - 2];  /* (before OP_FORPREP) */
   if (!ISK(st) && GET_OPCODE(i) == OP_LOADI && GETARG_A(i) == a + 1 &&
-      VI(st)->ty == TY_INT) {
+      (GET_OPCODE(VF->code[head - 3]) != OP_JMP ||  /* (else: 'down and -1 or 1') */
+       luaJ_mutated("t2.val.stepway")) && VI(st)->ty == TY_INT) {
     VR k = vconstint(V, GETARG_sBx(i));
     PURE(VO_IS, TY_INT, st, k, 0);
     st = k;
