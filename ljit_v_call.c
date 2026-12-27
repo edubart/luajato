@@ -749,7 +749,7 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
     if (h == NULL || h->metatable == NULL || nodeof(h, key, &nc) != NULL || n > VMAXINDEX ||
         (o = nodeof(h->metatable, G(V->R->L)->tmname[e], &nc)) == NULL) return 0;
     if (ttisLclosure(o)) break;
-    h = ttistable(o) ? hvalue(o) : NULL;
+    h = VTABOF(o);
   }
   for (;; n--) {
     if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, 0)) return 0;

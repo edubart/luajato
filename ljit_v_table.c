@@ -684,6 +684,9 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
   return opt ? append(V, VO_OPT, TY_OPT, r, is, 0, 0, V->st.block) : r;
 }
 
+/* the table '*o', or NULL: it is none, or not known */
+#define VTABOF(o)	(ttistable(o) && gcvalue(o) != NULL ? hvalue(o) : NULL)
+
 /* what 'key' of 'h' is, there or by its metatables ('*o'); 0: not known */
 static int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
   int i;
@@ -694,7 +697,7 @@ static int vlookup (VC *V, const Table *h, const TValue *key, TValue *o) {
     if (!ttisnil(o) || h->metatable == NULL) return 1;
     ix = luaH_Hgetshortstr(h->metatable, VEVENT(V, TM_INDEX));
     if (ttisnil(ix)) return 1;
-    h = ttistable(ix) && gcvalue(ix) != NULL ? hvalue(ix) : NULL;
+    h = VTABOF(ix);
   }
   return 0;
 }
@@ -838,8 +841,8 @@ static int vinherits (const VC *V, const Table *h, const TString *key) {
     const TValue *o = luaH_Hgetshortstr((Table *)(uintptr_t)h, (TString *)(uintptr_t)key);
     if (!isempty(o)) return n;
     o = fasttm(V->R->L, h->metatable, TM_INDEX);
-    if (o == NULL || !ttistable(o)) return -1;
-    h = hvalue(o);
+    if (o == NULL) return -1;
+    h = VTABOF(o);
   }
   return -1;
 }
