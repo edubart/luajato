@@ -117,9 +117,9 @@ LTO= 1
 # and ljitgen_<machine>.lua.
 # PROBE: the macro of the compiler and the attribute of the stencils;
 # SFLAGS: flags of the stencils (GCC would align short loops, which the copies are not)
-JIT_PROBE_x86_64= __x86_64__ __attribute__((preserve_none))
+JIT_PROBE_x86_64= __x86_64__ __attribute__((PN))
 JIT_SFLAGS_x86_64= -mcmodel=small -fcf-protection=none -march=x86-64 \
-	$(if $(CLANG),,-mtune-ctrl=^align_tight_loops,sse_packed_single_insn_optimal)
+	$(if $(CLANG),,-mtune-ctrl=$(if $(GCC14),,^align_tight_loops,)sse_packed_single_insn_optimal)
 JIT_SFLAGS_clang_x86_64= $(JIT_SFLAGS_x86_64)
 JIT_SFLAGS_windows_x86_64= $(JIT_SFLAGS_x86_64) -mno-red-zone -fno-ident
 JIT_PROBE_aarch64= __aarch64__ __attribute__((preserve_none))
@@ -137,14 +137,18 @@ JIT_SFLAGS_riscv64= -mcmodel=medany -march=rv64g -mabi=lp64d -mno-relax \
 
 # toolchain probe: GCC or clang for a system and a machine we know, 64-bit
 # and little-endian, with musttail; not Intel's clang, which was never tried
-# and has fast arithmetic by default (ljit.h checks the rest: C, longjmp errors)
+# and has fast arithmetic by default (ljit.h checks the rest: C, longjmp errors).
+# PN: as JIT_PN in ljit_x86_64.h.  GCC 14 has no musttail, but makes the tail calls
+# when it optimizes (ljitgen looks at those of the stencils)
 JIT_PROBE_SRC= \#if !defined(__GNUC__) || defined(__INTEL_LLVM_COMPILER) || \
 	!defined($(word 1,$(JIT_PROBE))) || \
 	!(defined(__linux__) || defined(_WIN64)) || \
 	__SIZEOF_POINTER__ != 8 || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__\n\#error\n\#endif\n \
+	\#if __has_attribute(preserve_none)\n\#define PN preserve_none\n\#else\n \
+	\#define PN no_callee_saved_registers\n\#endif\n \
 	$(word 2,$(JIT_PROBE)) int f_(int); \
 	$(word 2,$(JIT_PROBE)) int g_(int x) \
-	{ __attribute__((musttail)) return f_(x); }
+	{ $(if $(GCC14),,__attribute__((musttail))) return f_(x); }
 
 ifneq ($(findstring __clang__,$(shell $(CC) -dM -E -x c /dev/null 2>/dev/null)),)
 CLANG= clang_
@@ -177,6 +181,9 @@ endif
 ifeq ($(JIT),1)
 JIT_ARCH:= $(firstword $(subst -, ,$(MACHINE)))
 JIT_PROBE= $(JIT_PROBE_$(JIT_ARCH))
+ifeq ($(CLANG)$(JIT_ARCH),x86_64)
+GCC14:= $(filter 14 14.%,$(shell $(CC) -dumpversion))
+endif
 endif
 ifneq ($(and $(JIT_PROBE),$(JIT_SFLAGS_$(JIT_CC)$(JIT_ARCH))),)
 JIT_OK:= $(shell printf '$(JIT_PROBE_SRC)' | $(CC) -x c -c \
@@ -199,6 +206,14 @@ STENCIL_ELF= $(shell $(CC) -print-prog-name=objcopy) -O elf64-x86-64 \
 	--rename-section .rdata=.rodata $@ && ./lua_boot ljitgen_pe.lua $@
 endif
 JIT_O:= ljit.o ljit_v.o $(patsubst %.c,%.o,$(wildcard ljit_r_*.c))
+ifneq ($(GCC14),)  # (their tail calls, whatever TESTS or MYCFLAGS say)
+ljit_r_call.o ljit_r_mm.o ljit_r_table.o: override CFLAGS+= -O3 \
+	-foptimize-sibling-calls -fno-sanitize=all -fno-profile-generate \
+	-fno-instrument-functions
+ifneq ($(findstring -coverage,$(CFLAGS)),)
+$(error GCC 14 makes no tail calls with --coverage: take JIT=0 or a newer GCC)
+endif
+endif
 JIT_S_O:= $(patsubst %.c,%.o,$(sort $(wildcard ljit_s_*.c)))
 lapi.o lobject.o: override CFLAGS+= -include ljit_inline.h -DINLINE_$(*F)
 ifeq ($(JIT_ARCH),riscv64)

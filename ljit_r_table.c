@@ -757,7 +757,7 @@ static CallInfo *setslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
 ** only those; with hooks on: exit before pc+1 = savedpc, X1), go on at
 ** 'cont' (the stencil's CONT).
 */
-uintptr_t luaJ_h_tabslow (lua_State *L, CallInfo *ci, StkId base,
+JIT_PN uintptr_t luaJ_h_tabslow (lua_State *L, CallInfo *ci, StkId base,
                           void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
   int prot = 0;
@@ -785,7 +785,7 @@ uintptr_t luaJ_h_tabslow (lua_State *L, CallInfo *ci, StkId base,
 ** the stencil's CONT.  luaC_barrierback_ only marks: no GC step, no
 ** stack movement, nothing to poll.
 */
-uintptr_t luaJ_h_tabbarrier (lua_State *L, CallInfo *ci, StkId base,
+JIT_PN uintptr_t luaJ_h_tabbarrier (lua_State *L, CallInfo *ci, StkId base,
                              Table *h, void *cont) {
   luaC_barrierback_(L, obj2gco(h));
   { JIT_CONTINUE((JitCont)cont, luaJ_h_tabbarrier, ci, base, NULL, NULL); }
@@ -978,7 +978,7 @@ static int dropkey (Table *t, Node *n) {
 ** table then, so that later ones get other places.  (Often nothing else moves.  Else a
 ** second nil takes all keys without a value away: for later ones nothing is left to do)
 */
-uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl *tpl,
+JIT_PN uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl *tpl,
                            void *cont) {
   Instruction i = ci->u.l.savedpc[-1];
   Table *t = hvalue(s2v(base + GETARG_A(i)));
@@ -989,7 +989,7 @@ uintptr_t luaJ_h_nilfield (lua_State *L, CallInfo *ci, StkId base, const JitTpl 
   if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
     /* (clang's musttail wants the signature of the caller) */
     __typeof__(&luaJ_h_nilfield) slow = (__typeof__(slow))(void *)luaJ_h_tabslow;
-    __attribute__((musttail)) return slow(L, ci, base, (const JitTpl *)cont, NULL);
+    JIT_MUSTTAIL return slow(L, ci, base, (const JitTpl *)cont, NULL);
   }
   { JIT_CONTINUE((JitCont)cont, luaJ_h_nilfield, ci, base, NULL, NULL); }
 }

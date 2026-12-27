@@ -22,9 +22,11 @@
 register lua_Integer gi3 __asm__(JIT_T2_I3);
 register lua_Integer gi4 __asm__(JIT_T2_I4);
 register lua_Integer gi5 __asm__(JIT_SCRATCH);
-JIT_NOTE(".ljit.regions", jit_regions_, "");
 register lua_Integer gi7 __asm__(JIT_T2_I7);
-#if !defined(JIT_T2_I7SAVED)
+#if defined(JIT_T2_I7SAVED)
+JIT_NOTE(".ljit.regions", jit_regions_, "saved");
+#else
+JIT_NOTE(".ljit.regions", jit_regions_, "lost");
 /* the statement 'call', which calls a function */
 #define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
 #endif

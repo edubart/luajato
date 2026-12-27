@@ -145,7 +145,7 @@ end
 --    main..cold, 'id' = PC bias).
 -- Anything unexpected keeps the stencil as GCC made it.
 -------------------------------------------------------------------------------
-local function relayout (st, insns, tailed)
+local function relayout (st, insns, tailed, regions)
   local code, relocs = st.code, st.relocs
   if not insns or #insns == 0 or insns[1].off ~= 0 then return false end
   local n = #code
@@ -167,8 +167,10 @@ local function relayout (st, insns, tailed)
   end
   for _, ins in ipairs(I) do
     if not M.classify(ins, code) then return false end
-    if ins.call and ins.rel[1] and tailed[ins.rel[1].id] then
-      fail("%s: stencil %s: %s: not a tail call", st.path, st.name, ins.rel[1].id)
+    local r = ins.call and ins.rel[1]
+    -- (only stencils of regions call at an address: ljitgen_calls.lua)
+    if r and (r.target == "HOLE" or tailed[r.id]) or ins.call and not r and not regions then
+      fail("%s: stencil %s: %s: not a tail call", st.path, st.name, r and r.id or ins.mn)
     end
     if ins.dst then
       ins.dst = byoff[ins.dst]
@@ -374,7 +376,7 @@ local function extract (elf, set)
   local fp = {}
   local straight = {}  -- names of straight stencils (JIT_STENCIL_STRAIGHT)
   local tailed = {}  -- helpers that must be tail-called (JIT_TAILHELPER)
-  local regions  -- are these stencils of regions, with registers of their own?
+  local regions  -- for stencils of regions, with registers of their own: M.regions
   for i = 0, #secs do
     local s = secs[i]
     local function notes ()  -- the strings of a section (JIT_NOTE)
@@ -383,7 +385,9 @@ local function extract (elf, set)
     if s.name:match("^%.gnu%.lto") then fail("%s: LTO object (use -fno-lto)", path) end
     if s.name == ".ljit.straight" then
       for name in notes() do straight[name] = true end
-    elseif s.name == ".ljit.regions" then regions = true
+    elseif s.name == ".ljit.regions" then
+      local r = M.regions
+      regions = notes()() == "lost" and r or { scratch = r.scratch, call = r.call }
     elseif s.name == ".ljit.tail" then
       for name in notes() do tailed["JIT_HELPER_" .. name] = true end
     elseif s.name == ".ljit.fp" then
@@ -519,9 +523,9 @@ local function extract (elf, set)
         if r.id == "JIT_HELPER_luaJ_h_assertfail" then cold[r.offset - 1] = true end
       end
       -- (without the texts of instructions: testes-jit/scratchcheck.lua)
-      local why = regions and ins and ins[1].mn and checkcalls(name, ins, M.regions, cold)
+      local why = regions and ins and ins[1].mn and checkcalls(name, ins, regions, cold)
       if why then fail("%s: %s %s", path, sym.name, why) end
-      if not relayout(st, ins, tailed) then
+      if not relayout(st, ins, tailed, regions) then
         for _, r in ipairs(st.relocs) do
           if tailed[r.id] then fail("%s: %s: is %s tail-called?", path, sym.name, r.id) end
         end

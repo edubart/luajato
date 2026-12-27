@@ -43,6 +43,14 @@
 LUAJ_HELPER l_noret luaJ_h_assertfail (int line) LUAJ_COLD;
 #endif
 
+/* 'return' of a call that must be a tail call.  GCC 14 has no word for it, but
+   makes one of each when it optimizes (see the makefile) */
+#if __has_attribute(musttail)
+#define JIT_MUSTTAIL	__attribute__((musttail))
+#else
+#define JIT_MUSTTAIL	/* empty */
+#endif
+
 /* a continuation in compiled code (stencil signature, see ljit_stencil.h) */
 typedef JIT_PN uintptr_t (*JitCont) (
     lua_State *L, CallInfo *ci, StkId base);
@@ -52,11 +60,11 @@ typedef JIT_PN uintptr_t (*JitCont) (
    the caller; what is in those registers does not matter then) */
 #if defined(__clang__)
 #define JIT_CONTINUE(k,f,ci,base,...)  \
-	__attribute__((musttail))  \
+	JIT_MUSTTAIL  \
 	return ((__typeof__(&f))(void *)(k))(L, ci, base, __VA_ARGS__)
 #else
 #define JIT_CONTINUE(k,f,ci,base,...)  \
-	__attribute__((musttail)) return (k)(L, ci, base)
+	JIT_MUSTTAIL return (k)(L, ci, base)
 #endif
 
 /* 'updatetrap' (lvm.c): do hooks make the interpreter go on? */
@@ -104,6 +112,8 @@ l_sinline int luaJ_trapped (const lua_State *L, CallInfo *ci) {
 /* (clang has I3 and I4 elsewhere; its preserve_none may change) */
 #if defined(__clang__)
 #define JIT_FP_COMPILER	__clang_major__
+#elif defined(JIT_CREGS)  /* (GCC 14 and 15, ljit_x86_64.h) */
+#define JIT_FP_COMPILER	1
 #else
 #define JIT_FP_COMPILER	0
 #endif
