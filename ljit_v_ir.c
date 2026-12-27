@@ -119,12 +119,16 @@ int vtypeof (const TValue *o) {
   return 0;
 }
 
+/* the same of a value with this tag; TY_POS: nil, but inherited */
+static int vtagtype (int tag) {
+  TValue u;
+  settt_(&u, cast_byte(tag));
+  return isabstkey(&u) ? TY_POS : vtypeof(&u);
+}
+
 /* a field that is read had a value with this tag: a type that was not seen there? */
 int vnewtype (TRFact *f, int tag) {
-  TValue u;
-  int is;
-  settt_(&u, cast_byte(tag));
-  is = 1 << (isabstkey(&u) ? TY_POS : vtypeof(&u));  /* (nil, but inherited) */
+  int is = 1 << vtagtype(tag);
   if (f->types & is) return 0;
   f->types |= is;
   return 1;
@@ -202,7 +206,7 @@ static VR vunsettle (const VC *V, VR u, VR v) {
   VR r;
   if (!VKNOWN(u) || !VKNOWN(v)) return 0;
   if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
-  if (VI(u)->op == VO_NONE) { VR t = u; u = v; v = t; }
+  if (VI(u)->op == VO_NONE) VSWAP(u, v);
   if (VI(v)->op != VO_NONE) return 0;
   r = VI(v)->a;
   return u == VI(r)->a || (VI(u)->op == VO_SOME && VI(u)->k == r) ? r : 0;
@@ -365,11 +369,8 @@ VR vnotany (VC *V, int s) {
   const TRFact *f;
   int ty = V->itemty[r], j;
   if (VI(r)->ty != TY_WAYS || V->R->why) return r;
-  if ((f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND))) != NULL) {
-    TValue u;
-    settt_(&u, cast_byte(f->tag));
-    ty = (f->failed & FAILED_AGAIN) ? 0 : vexpect(f, vtypeof(&u));
-  }
+  if ((f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND))) != NULL)
+    ty = (f->failed & FAILED_AGAIN) ? 0 : vexpect(f, vtagtype((int)f->tag));
   else if (ty == 0) ty = TY_FLT;  /* (it will tell) */
   if (ty == 0) { V->R->why = "v:any"; return 1; }
   sn = vsnapnow(V);
@@ -546,7 +547,7 @@ static VR vintarith (VC *V, int op, VR a, VR b) {
       if (op == VO_ADD) return vaddk(V, y, ka);
       return vaddk(V, PURE(VO_NEG, TY_INT, y, 0, 0), ka);
     }
-    if (op == VO_ADD && x < y) { VR t = x; x = y; y = t; }
+    if (op == VO_ADD && x < y) VSWAP(x, y);
     return vaddk(V, PURE(op, TY_INT, x, y, 0), ka);
   }
   if (ISK(a) && ISK(b)) {
@@ -569,7 +570,7 @@ static VR vintarith (VC *V, int op, VR a, VR b) {
     if (ISK(b) && KINT(b) <= 0) { V->R->why = "v:divisor"; return 1; }
     if (!ISK(b)) PURE(VO_NZ, 0, b, 0, 0);
   }
-  else if (ISK(a) || (a < b && !ISK(b))) { VR t = a; a = b; b = t; }
+  else if (ISK(a) || (a < b && !ISK(b))) VSWAP(a, b);
   if (op == VO_MUL && ISK(b) && KINT(b) == 1) return a;
   return PURE(op, TY_INT, a, b, 0);
 }
@@ -705,9 +706,7 @@ static VR varith (VC *V, int op, VR a, VR b) {
   }
   a = vtoflt(V, a); b = vtoflt(V, b);
   if (op == VO_MOD) return PURE(VO_LIB, TY_FLT, a, b, VL_MOD);
-  if ((op == VO_ADD || op == VO_MUL) && ISK(a) && knum(V, a) == knum(V, a)) {
-    /* (else the order counts: the sign of a NaN) */
-    VR t = a; a = b; b = t;
-  }
+  if ((op == VO_ADD || op == VO_MUL) && ISK(a) && knum(V, a) == knum(V, a))
+    VSWAP(a, b);  /* (else the order counts: the sign of a NaN) */
   return PURE(op, TY_FLT, a, b, 0);
 }

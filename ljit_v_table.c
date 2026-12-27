@@ -564,7 +564,7 @@ static int vitemtype (VC *V, VR t, VR b, lua_Integer k, int store, TValue *o) {
   VR inv;
   int ty, sub;
   setnilvalue(o);
-  if (f && f->tag) { settt_(o, cast_byte(f->tag)); ty = vtypeof(o); setnilvalue(o); }
+  if (f && f->tag) ty = vtagtype((int)f->tag);
   else if ((ty = vseen(V, t, b ? 1 : k, o)) == 0) {
     ty = V->itemty[t];
     if (ty == 0 && !store) ty = vsuchitem(V, t, 0, o);
@@ -595,13 +595,43 @@ static VR vmanyitem (VC *V, VR t, VR b, lua_Integer k, int is, int ty, TValue *o
   return r;
 }
 
+/* the item b + k of 't', of which '*o' is one, as a 'ty' ('vitemtype') */
+static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
+  TRFact *f = VFACT;
+  int is, failed = VFAILED;
+  VPlace P;
+  VR r, sn;
+  if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
+    if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
+        (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
+      ty = is - TY_OPT;  /* (it was the nil that failed) */
+    if (ty) f->types |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
+    is = vonetype(f->types |= vt1others(V));
+    if ((failed & FAILED_AGAIN) && is < TY_OPT) is = TY_WAYS;
+    if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, o);
+    if (is) ty = is;
+  }
+  if (ISNUMTY(ty) && (failed & (FAILED_TYPE | FAILED_PLACE)) == FAILED_OTHER) {
+    sn = vsnapnow(V);
+    r = append(V, VO_GETA, ty, t, b, 0, (int)k, V->st.block);
+    VI(r)->exit = sn;
+    return r;
+  }
+  if (ty == 0 || ty == TY_NIL || (failed & FAILED_TYPE) ||
+      (!ttisnil(o) && vtable(V, t)->asize == 0))  /* (in the hash part) */
+    return vany(V, t, b, 0, (int)k, ty ? ty : TY_FLT);
+  P = vitemat(ARRAYOF(t), b, k, o);
+  vitemchk(V, t, &P, &ty);
+  if (ty == TY_NIL && !luaJ_mutated("t2.val.nilget")) vnometa(V, t, TM_INDEX);
+  return V->R->why ? 1 : vreadat(V, &P, ty);
+}
+
 /* t[i], or 'v' is stored there */
 static VR vitem (VC *V, VR t, VR i, VR v) {
-  TRFact *f = VFACT;
   TValue o;
   lua_Integer k;
   VR b, r;
-  int ty, is, failed = f ? f->failed : 0;
+  int ty;
   if (!ISTAB(t)) return 1;
   if (ISNUM(i)) i = vtoint(V, i);
   if (V->R->why) return 1;
@@ -611,37 +641,14 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
   if (v && VI(v)->ty == TY_WAYS) { vsetany(V, t, b, 0, (int)k, v); return 0; }
   ty = vitemtype(V, t, b, k, v != 0, &o);
   if (v) {
-    if (ty == 0 || (failed & FAILED_TYPE) || (k == 1 && b && VI(b)->op == VO_LEN))
+    if (ty == 0 || (VFAILED & FAILED_TYPE) || (k == 1 && b && VI(b)->op == VO_LEN))
       ty = TY_NIL;  /* (it was not there once, or never is) */
     else if (ISNUM(v) && ISNUMTY(ty) && VI(v)->ty != ty) ty = TY_MIX;
     vputitem(V, t, b, k, v, ty);
     return 0;
   }
-  if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
-    if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
-        (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
-      ty = is - TY_OPT;  /* (it was the nil that failed) */
-    if (ty) f->types |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
-    is = vonetype(f->types |= vt1others(V));
-    if ((failed & FAILED_AGAIN) && is < TY_OPT) is = TY_WAYS;
-    if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, &o);
-    if (is) ty = is;
-  }
-  if (ISNUMTY(ty) && (failed & (FAILED_TYPE | FAILED_PLACE)) == FAILED_OTHER) {
-    VR sn = vsnapnow(V);
-    r = append(V, VO_GETA, ty, t, b, 0, (int)k, V->st.block);
-    VI(r)->exit = sn;
-  }
-  else if (ty == 0 || ty == TY_NIL || (failed & FAILED_TYPE) ||
-           (!ttisnil(&o) && vtable(V, t)->asize == 0))  /* (in the hash part) */
-    r = vany(V, t, b, 0, (int)k, ty ? ty : TY_FLT);
-  else {
-    VPlace P = vitemat(ARRAYOF(t), b, k, &o);
-    vitemchk(V, t, &P, &ty);
-    if (ty == TY_NIL && !luaJ_mutated("t2.val.nilget")) vnometa(V, t, TM_INDEX);
-    if (V->R->why) return 1;
-    r = vreadat(V, &P, ty);
-  }
+  r = vgetitem(V, t, b, k, ty, &o);
+  if (V->R->why || VI(r)->ty >= TY_OPT) return r;  /* (or it had several types) */
   V->read.t = t; V->read.b = b; V->read.k = k; V->read.ty = VI(r)->ty;
   if (V->example[r] == NULL && vtypeof(&o) == VI(r)->ty)
     vexof(V, r, &o);  /* (what was just stored there has its own) */
@@ -757,12 +764,14 @@ static int vfieldtypes (VC *V, VR t, VR key, const TRFact *f, TValue *o, int *ha
       seen |= 1 << vtypeof(o) | 1 << TY_NIL;
     }
   }
-  if (f && f->tag) {
-    TValue u;
-    settt_(&u, cast_byte(f->tag));
-    seen |= isabstkey(&u) ? 1 << TY_POS : 1 << vtypeof(&u);  /* (nil, but inherited) */
-  }
-  return seen;
+  return f && f->tag ? seen | 1 << vtagtype((int)f->tag) : seen;
+}
+
+/* 'r', which may have several types, is probably one like '*o' */
+static VR vanylike (VC *V, VR r, const TValue *o) {
+  vexof(V, VI(r)->ty == TY_OPT ? VI(r)->a : r, o);
+  if (VI(r)->ty == TY_WAYS) V->itemty[r] = (unsigned char)vtypeof(o);
+  return r;
 }
 
 /* field 'key', a string or an object, of tables of more than one layout, or what their
@@ -791,9 +800,7 @@ static VR vanyfield (VC *V, VR t, VR key, TRFact *f) {
     r = vfound(V, t, key, ty);
   else
     r = vany(V, t, 0, key, 0, ty);
-  vexof(V, ty >= TY_OPT && ty != TY_WAYS ? VI(r)->a : r, &o);
-  if (ty == TY_WAYS) V->itemty[r] = (unsigned char)vtypeof(&o);
-  return r;
+  return vanylike(V, r, &o);
 }
 
 /* the same for the field of this instruction, once its layout did not tell */
@@ -817,17 +824,11 @@ static VR vrawany (VC *V, VR t, VR key) {
     seen |= 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
   else seen |= vtier1saw(VF->scan->p, V->pc);
-  if (f && f->tag) {
-    TValue u;
-    settt_(&u, cast_byte(f->tag));
-    seen |= 1 << vtypeof(&u);
-  }
+  if (f && f->tag) seen |= 1 << vtagtype((int)f->tag);
   if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
   if (f) f->types = seen;
   r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
-  vexof(V, ty >= TY_OPT && ty != TY_WAYS ? VI(r)->a : r, &o);
-  if (ty == TY_WAYS) V->itemty[r] = (unsigned char)vtypeof(&o);
-  return r;
+  return vanylike(V, r, &o);
 }
 
 /* Is field 'key' of 't' read or stored at the place that was seen?  If there were other

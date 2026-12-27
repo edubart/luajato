@@ -300,9 +300,9 @@ static VR vgetextra (VC *V, VR key, int c) {
   return vspare(V, k, o);
 }
 
-/* 'select(n, ...)' with one result: the OP_VARARG at 'pc' and the call after it.  0: that
-   is something else */
-static VR vselect (VC *V, int pc) {
+/* 'select(n, ...)' with one result: the OP_VARARG at 'pc' and the call after it are done.
+   0: that is something else */
+static int vselect (VC *V, int pc) {
   const Instruction *i = VF->code + pc;
   int a = GETARG_A(*i);
   VR fn, r;
@@ -313,7 +313,8 @@ static VR vselect (VC *V, int pc) {
   if ((r = vgetextra(V, RD(a - 1), '#')) == 0) return 0;
   (void)vconstfn(V, fn);
   vccall(V, a);
-  return r;
+  V->st.s[VF->off + a - 2] = r;
+  return 1;
 }
 
 /* OP_VARARG in an inlined function */
@@ -733,7 +734,7 @@ static int vopcall (VC *V, int pc) {
   else {
     y = GET_OPCODE(i) == OP_MMBINI ? vconstint(V, GETARG_sB(i))
                                    : vconstval(V, &F->scan->p->k[GETARG_B(i)]);
-    if (GETARG_k(i)) { VR t = x; x = y; y = t; }
+    if (GETARG_k(i)) VSWAP(x, y);
   }
   if (V->R->why) return 0;
   return vevcall(V, pc, vbinevent(V, x, y, (TMS)GETARG_C(i)), x, y, 0,

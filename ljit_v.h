@@ -321,6 +321,7 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VDEAD	0xffff	/* a slot that is not read any more */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
 #define VKNOWN(r)	((r) != 0 && !((r) & VLAZY))	/* has the slot a value by now? */
+#define VSWAP(x,y)	do { VR t_ = (x); (x) = (y); (y) = t_; } while (0)
 #define VOPENMEM	0xffff	/* the end of open values is only in L->top */
 
 enum {

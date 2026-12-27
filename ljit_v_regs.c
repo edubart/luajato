@@ -320,29 +320,34 @@ static int vnext (VC *V, VR r, VR h) {
          V->end[r] <= V->bpos[B->pred[1]] && V->end[r] <= V->end[h];
 }
 
-/* Slots for the values in memory, in the order of the code.  One that becomes another
-   at the end of a block gets the same slot when that is free by then: nothing has to
-   move.  Those that are written in a loop get their tag before it, see 'vbare' */
+/* The spill slot of a value that 'r' is made of (a phi) or becomes, if it is free for it by
+   then: nothing has to move.  Or -1.  'end', 'ty': until where each is taken, and by what */
+static int vslotlike (const VC *V, VR r, const int *end, const int *ty) {
+  const VIns *i = VI(r);
+  VR u = r, h[8];
+  int j, n = 0;
+  if (i->op == VO_PHI) { h[n++] = i->a; h[n++] = i->b; }
+  for (j = 0; j < 3 && (u = V->hint[u]) != 0; j++) { h[n++] = u; h[n++] = VI(u)->a; }
+  for (j = 0; j < n; j++) {
+    int k = V->loc[h[j]] < 0 && V->loc[h[j]] > VSPILL ? -1 - V->loc[h[j]] - V->top : -1;
+    if (k >= V->tmp && ty[k] == VISFLT(r) &&
+        (end[k] <= V->pos[r] || luaJ_mutated("t2.val.slotend"))) return k;
+  }
+  return -1;
+}
+
+/* Slots for the values in memory, in the order of the code.  Those that are written
+   in a loop get their tag before it, see 'vbare' */
 static int vspills (VC *V) {
-  int end[256], ty[256];  /* of each slot: until where it is taken, and by what */
-  int b, k, j, phase;
+  int end[256], ty[256];  /* (see 'vslotlike') */
+  int b, k, phase;
   VR r;
   for (b = 0; b <= V->neras; b++) V->eras[b].bare = 0;
   for (b = 0; b < V->nblocks; b++)
     for (phase = 0; phase < 2; phase++)
       for (r = phase ? V->blocks[b].first : V->blocks[b].phi; r; r = VI(r)->next) {
-        const VIns *i = VI(r);
-        VR u = r, h[8];
-        int n = 0;
         if (V->loc[r] != VSPILL) continue;
-        if (i->op == VO_PHI) { h[n++] = i->a; h[n++] = i->b; }
-        for (j = 0; j < 3 && (u = V->hint[u]) != 0; j++) { h[n++] = u; h[n++] = VI(u)->a; }
-        for (j = 0, k = -1; j < n && k < 0; j++) {
-          k = V->loc[h[j]] < 0 && V->loc[h[j]] > VSPILL ? -1 - V->loc[h[j]] - V->top : -1;
-          if (k >= V->tmp && (ty[k] != VISFLT(r) ||
-              (end[k] > V->pos[r] && !luaJ_mutated("t2.val.slotend")))) k = -1;
-        }
-        if (k < V->tmp) {
+        if ((k = vslotlike(V, r, end, ty)) < 0) {
           k = V->nspill++;
           if (k >= 200) return fail(V->R, "v:registers");
           end[k] = 0; ty[k] = VISFLT(r);
@@ -405,11 +410,39 @@ static int vthreeinmem (VC *V) {
   return 0;
 }
 
+static const signed char intregs[] = {0, 1, 2, 3, 4, 6, 7};
+#define VREGNO(f,k)	((f) ? (k) : intregs[k])  /* the k-th one for floats or integers */
+
+/* one of 'nr' registers with the values 'a' that is free for 'r', or -1.  Rather not that of
+   its second operand: 'd = a op d' moves twice */
+static int vfreereg (VC *V, VR r, const int *a, int nr) {
+  int f = VISFLT(r), d = VI(r)->b, k, last = -1;
+  for (k = 0; k < nr; k++) {
+    int x = VREGNO(f, k);
+    if (!ISFREE(a, x, V->pos[r])) continue;
+    if (!f || !VISFLT(d) || x != V->loc[d]) return x;
+    last = x;
+  }
+  return last;
+}
+
+/* 'r' or the value of one of 'nr' registers that is used least for its life.  (Not one that
+   shares its register with the value in 'next') */
+static VR vleastuse (const VC *V, VR r, const int *a, const VR *next, int nr) {
+  VR v = r;
+  int k;
+  for (k = 0; k < nr; k++) {
+    VR u = (VR)a[VREGNO(VISFLT(r), k)], n = next[V->loc[u]];
+    if (V->end[n] <= V->pos[r] && V->weight[u] * (uint64_t)(V->end[v] - V->pos[v] + 1) <
+        V->weight[v] * (uint64_t)(V->end[u] - V->pos[u] + 1)) v = u;
+  }
+  return v;
+}
+
 /* Give registers in the order of the code.  When there are none, the value that is
    used least for its life goes to memory.  0: integers need more registers for those in
    memory ('fewregs') */
 static int vgive (VC *V) {
-  static const signed char ints[] = {0, 1, 2, 3, 4, 6, 7};
   int act[2][8] = {{0}};  /* the value in a register ... */
   VR next[2][8] = {{0}};  /* ... and the one that shares it (vnext) */
   int b, k, phase;
@@ -421,7 +454,7 @@ static int vgive (VC *V) {
     for (phase = 0; phase < 2; phase++)
       for (r = phase ? V->blocks[b].first : V->blocks[b].phi; r; r = VI(r)->next) {
         const VIns *i = VI(r);
-        int f = i->ty == TY_FLT, p = V->pos[r], c, o, nr = maxregs(f ? 7 : 7 - V->fewregs);
+        int f = i->ty == TY_FLT, c, nr = maxregs(f ? 7 : 7 - V->fewregs);
         int *a = act[f];
         if (vnoreg(V, r)) continue;
         k = V->hint[r];
@@ -429,28 +462,16 @@ static int vgive (VC *V) {
           V->loc[r] = VSPILL;  /* (one way changes nothing of what is in memory) */
           continue;
         }
-        c = vliked(V, r, a);
-        for (k = 0, o = -1; k < nr && c < 0; k++) {
-          int x = f ? k : ints[k];
-          if (!ISFREE(a, x, p)) continue;
-          if (f && o < 0 && VISFLT(i->b) && x == V->loc[i->b]) o = x;  /* ('d = a op d' moves twice) */
-          else c = x;
-        }
-        if (c < 0) c = o;
-        if (c < 0) {  /* the least useful one goes to memory */
-          VR v = r;
-          for (k = 0; k < nr; k++) {
-            VR u = (VR)a[f ? k : ints[k]], n = next[f][V->loc[u]];
-            if (V->end[n] <= p && V->weight[u] * (uint64_t)(V->end[v] - V->pos[v] + 1) <
-                V->weight[v] * (uint64_t)(V->end[u] - V->pos[u] + 1)) v = u;
-          }
+        if ((c = vliked(V, r, a)) < 0) c = vfreereg(V, r, a, nr);
+        if (c < 0) {
+          VR v = vleastuse(V, r, a, next[f], nr);
           c = V->loc[v];
           vtomem(V, v);
           if (!f && !V->fewregs) return 0;
           if (v == r) continue;
         }
         V->loc[r] = (short)c; V->usesflt |= f;
-        if (ISFREE(a, c, p) || !VHASREG(a[c])) a[c] = r; else next[f][c] = r;
+        if (ISFREE(a, c, V->pos[r]) || !VHASREG(a[c])) a[c] = r; else next[f][c] = r;
         if (!f && c == 6) V->R->usesci = 1;
       }
   return V->fewregs != 1 || !vthreeinmem(V);
