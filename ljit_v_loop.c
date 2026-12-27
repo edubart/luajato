@@ -858,13 +858,14 @@ VR vspare (VC *V, int k, const TValue *o) {
   return r;
 }
 
-/* the value of node 'q', or its key, of any type, like 'o' */
-static VR ventry (VC *V, VR q, int key, const TValue *o) {
+/* the value of node 'q', or its key ('from' 1), or what is in a slot of a call that was made
+   (VSPARE | its number); of any type, like 'o' */
+VR vcopied (VC *V, VR q, int from, const TValue *o) {
   VR r;
   int k = vnewspare(V, 1);
   if (k == 0) return 1;
   r = append(V, VO_COPY, 0, q, 0, 0, VSPARE | k, V->st.block);
-  VI(r)->d = (VR)key;
+  VI(r)->d = (VR)from;
   return vspare(V, k, o);
 }
 
@@ -908,14 +909,14 @@ VR vnextkey (VC *V, VR t, VR q, int *k) {
 static VR vnodekey (VC *V, VR q, int ty, const TValue *o, VR guard) {
   VPlace P = {q, 0, (int)offsetof(Node, u.key_val), (int)offsetof(Node, u.key_tt),
               VK_WORLD, o, 0};
-  if (ty == TY_WAYS) return ventry(V, q, 1, o);
+  if (ty == TY_WAYS) return vcopied(V, q, 1, o);
   P.guard = WORLDG(VO_TAG, ty, q, 0, P.tagoff, guard);
   return vreadat(V, &P, ty);
 }
 
 static VR vnodevalue (VC *V, VR q, int ty, const TValue *o, VR guard) {
   VR v;
-  if (ty == TY_WAYS) return ventry(V, q, 0, o);
+  if (ty == TY_WAYS) return vcopied(V, q, 0, o);
   vemit(V, VO_TAG, ty, q, 0, 0, (int)offsetof(TValue, tt_), VK_TAG(ty), guard);
   v = append(V, VO_LOAD, ty, q, 0, 0, ty == TY_BOOL ? (int)offsetof(TValue, tt_) : 0,
              V->st.block);  /* (stores to fields do not know it) */

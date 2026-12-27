@@ -832,6 +832,7 @@ V_FUNC int vlacks (VC *V, VR t, const TString *key, VR guard);
 V_FUNC VPend *vpend (VC *V, int frame, int pc, int cold);
 V_FUNC int ventries (VC *V, VR t, int *ty, TValue *o);
 V_FUNC VR vspare (VC *V, int k, const TValue *o);
+V_FUNC VR vcopied (VC *V, VR q, int from, const TValue *o);
 V_FUNC int vunseen (const VC *V, int pc);
 V_FUNC VR vnextkey (VC *V, VR t, VR q, int *k);
 
