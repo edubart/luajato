@@ -53,7 +53,7 @@ local function run(f, n)
 end
 
 local uneven = {array = true, intkey = true, append = true, fin = true, insert = true, append1 = true,
-                newkey = true}
+                newkey = true, vararg = true}
 for _, mode in ipairs{"incremental", "generational"} do
   collectgarbage(mode)
   for _, name in ipairs(names) do
@@ -62,20 +62,24 @@ for _, mode in ipairs{"incremental", "generational"} do
     check()
     -- memory errors: after n allocations none works
     failnext = function() end
-    local n, ok, r = 0
-    repeat
-      collectgarbage(); collectgarbage("stop")
-      alloccount(n)
-      ok, r = pcall(run, f, 2)
-      alloccount()
-      collectgarbage("restart")
-      check()
-      n = n + 1
-    until ok or n > 300 or not T
+    local n, least, ok, r = 0, 999
+    for _ = 1, 3 do  -- (the least counts: compiling allocates, too)
+      n = 0
+      repeat
+        collectgarbage(); collectgarbage("stop")
+        alloccount(n)
+        ok, r = pcall(run, f, 2)
+        alloccount()
+        collectgarbage("restart")
+        check()
+        n = n + 1
+      until ok or n > 300 or not T
+      least = math.min(least, n)
+    end
     if not T then ok, r = pcall(run, f, 2) end
-    -- (a region need not create the table of 'array': fewer allocations; and it may
+    -- (a region need not create the table of 'array' or 'vararg': fewer allocations; and it may
     -- make the new item twice, when the store finds no room and leaves: more)
-    print(mode, name, ok, r, T and not uneven[name] and n)
+    print(mode, name, ok, r, T and not uneven[name] and least)
     failnext = T and T.allocfailnext or failnext
   end
 end
