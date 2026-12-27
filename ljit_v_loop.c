@@ -310,8 +310,10 @@ static void vcut (VC *V, int l) {
   V->blocks[L->pre].term = 0;
   V->size = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
-  for (i = 0; i < V->nobjs; i++)  /* keys that objects got since then */
+  for (i = 0; i < V->nobjs; i++) {  /* the table and the keys that an object got since then */
+    if (V->objs[i].real >= V->nir) V->objs[i].real = 0;
     while (V->objs[i].n > 0 && V->objs[i].f[V->objs[i].n - 1].name >= V->nobnames) V->objs[i].n--;
+  }
 }
 
 /* value 'r' becomes one of the start of the loop 'L': 'a', then 'b' */

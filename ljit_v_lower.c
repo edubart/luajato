@@ -456,7 +456,7 @@ static int vcmpopt (VC *V, int pc, VR *x, VR *y) {
    other value.  Then '*x' and '*y' are booleans to compare instead */
 static void vcmpobj (VC *V, VR *x, VR *y) {
   if (*x != *y) {
-    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) { *y = vrealin(V, *x, *y); *x = vreal(V, *x); }
+    if (VISOBJ(*x) && vobevent(V, *x, TM_EQ)) { *x = vreal(V, *x); *y = vnow(V, *y); }
     if (VISOBJ(*y) && vobevent(V, *y, TM_EQ)) *y = vreal(V, *y);
     if (V->R->why) return;
   }

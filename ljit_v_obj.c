@@ -77,7 +77,7 @@ static VR vnewob (VC *V, const VOb *like) {
   if (V->nobjs == LUAJ_MAXOBJECTS) { V->R->why = "v:objects"; return 1; }
   if (like) *o = *like;
   else memset(o, 0, sizeof(*o));
-  o->loop = o->from = 0;
+  o->loop = o->from = o->real = 0;
   r = append(V, VO_OBJ, TY_OBJ, 0, 0, 0, V->nobjs++, V->st.block);
   return r;
 }
@@ -190,7 +190,18 @@ static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x)
     VOLD(t)->mem = t;  /* (not ISFRESH: the tag in 'e' is one of several) */
 }
 
-/* a table for object 'r', for all names in the current state */
+/* what 'r' is now: a table, if it was an object that has become one on the way to here
+   ('vreal' replaces it in the state, but a C variable may still name it) */
+static VR vnow (VC *V, VR r) {
+  int s;
+  VR t = VISOBJ(r) ? OB(r)->real : 0;
+  if (t == 0 || !vdom(V, VI(t)->block, V->st.block) || luaJ_mutated("t2.obj.now")) return r;
+  for (s = 0; s < V->nobnames; s++) if (V->st.s[s] == r) return r;
+  return t;
+}
+
+/* a table for object 'r', for all names in the current state, and for the objects that it
+   holds: who used one of these before asks 'vnow' */
 VR vreal (VC *V, VR r) {
   int k = VI(r)->k, j, s, n = 0;
   unsigned char on[VMAXKEYS];
@@ -198,6 +209,7 @@ VR vreal (VC *V, VR r) {
   VModel *e;
   VOb *o = &V->objs[k];
   const JitTpl *d;
+  if ((t = vnow(V, r)) != r) return t;
   for (j = 0; j < o->n; j++) {
     const VObField *f = &o->f[j];
     if (V->st.s[f->name] == 0 || f->key == VMT) continue;
@@ -225,7 +237,7 @@ VR vreal (VC *V, VR r) {
   }
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == r) V->st.s[s] = t;
-  return t;
+  return o->real = t;
 }
 
 /* the same in the state 'q' */
@@ -248,14 +260,6 @@ static int vobhas (VC *V, VR r, VR x, uint64_t *seen) {
   for (j = 0; j < OB(r)->n; j++)
     if (vobhas(V, V->st.s[OB(r)->f[j].name], x, seen)) return 1;
   return 0;
-}
-
-/* 'x', real if it is an object that object 'r' holds: 'vreal' of 'r' makes a table of it,
-   too, and who still names the object would make a second one */
-static VR vrealin (VC *V, VR r, VR x) {
-  uint64_t seen = 0;
-  if (VISOBJ(x) && r != x && vobhas(V, r, x, &seen) && !luaJ_mutated("t2.val.inobj")) x = vreal(V, x);
-  return x;
 }
 
 /* the kinds of memory with key 'j' of an object.  A loop that stores to them may

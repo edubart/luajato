@@ -467,6 +467,7 @@ typedef struct VOb {   /* an object */
   int bare;            /* a key of that got nil: others may be at other places */
   int n, loop;         /* n: of keys; loop: it stands for those of all turns */
   VR from;             /* of which it is a copy */
+  VR real;             /* the table that was made of it last, see 'vnow' */
   VObField f[VMAXKEYS];
 } VOb;
 
