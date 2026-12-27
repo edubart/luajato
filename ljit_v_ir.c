@@ -243,6 +243,13 @@ static Table *vtable (const VC *V, VR t) {
   return e && VI(t)->op == VO_NEW && !ISFRESH(t) && EXLIVE(e) ? EXLIVE(e) : e;
 }
 
+/* the object 'o' is an example of the value 'r'.  A table that is made here keeps its own,
+   which is more than a table: EXLIVE, EXTPL.  (A load may give back what was stored, and
+   that is such a table) */
+static void vexis (VC *V, VR r, const void *o) {
+  if (VI(r)->op != VO_NEW || luaJ_mutated("t2.val.exnew")) V->example[r] = (void *)(uintptr_t)o;
+}
+
 /* the object now in slot 's' is an example of its value 'r', if there is no better one:
    the frame is in the middle of the region, where most slots have what they will have.
    (That object is only a guess: what is made from it is checked) */

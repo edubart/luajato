@@ -182,7 +182,7 @@ static VR vmeta (VC *V, VR t, VR *guard) {
                                               set on this way, and in this turn) */
   m = WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, metatable));
   if (h == NULL || h->metatable == NULL) *guard = PURE(VO_IS, 0, m, vconstint(V, 0), 0);
-  else { *guard = PURE(VO_NZ, 0, m, 0, 0); V->example[m] = h->metatable; }
+  else { *guard = PURE(VO_NZ, 0, m, 0, 0); vexis(V, m, h->metatable); }
   return h && h->metatable ? m : 0;
 }
 
@@ -221,7 +221,7 @@ static void vnometa (VC *V, VR t, TMS e) {  /* and 't' */
 
 /* the object 'o', if it is one, is an example of the value 'r' */
 static void vexof (VC *V, VR r, const TValue *o) {
-  if (iscollectable(o) || ttislcf(o)) V->example[r] = val_(o).p;
+  if (iscollectable(o) || ttislcf(o)) vexis(V, r, val_(o).p);
 }
 
 /* the number of either type at 'P', which may just have been written */
@@ -654,7 +654,7 @@ static VR vinheritm (VC *V, VR m, const TString *key, VR guard) {
       if (V->R->why == NULL) V->R->why = "v:__index";
       return 1;
     }
-    if (V->again > 0) { V->again--; V->example[m] = V->like; }
+    if (V->again > 0) { V->again--; vexis(V, m, V->like); }
     V->deep++;
     m = vnamed(V, m, key, 0, 0);
     V->deep--;

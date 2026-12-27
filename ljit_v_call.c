@@ -655,7 +655,7 @@ VR vevent (VC *V, VR x, TMS e) {
       (mt = h->metatable) == NULL ||
       nodeof(mt, G(V->R->L)->tmname[e], &nc) == NULL) return 0;
   m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
-  V->example[m] = (void *)(uintptr_t)mt;
+  vexis(V, m, mt);
   return vnamed(V, m, G(V->R->L)->tmname[e], 0, PURE(VO_IS, TY_INT, m, vconstint(V, 0), 1));
 }
 
@@ -675,7 +675,7 @@ static int vnoevent (VC *V, VR x, TMS e) {
   VR m, guard;
   if (h == NULL) return 0;
   m = WORLD(VO_PTR, TY_TAB, x, 0, (int)offsetof(Table, metatable));
-  V->example[m] = (void *)(uintptr_t)h->metatable;
+  vexis(V, m, h->metatable);
   guard = PURE(VO_IS, TY_INT, m, vconstint(V, 0), h->metatable != NULL);
   return h->metatable == NULL || vlacks(V, m, G(V->R->L)->tmname[e], guard);
 }

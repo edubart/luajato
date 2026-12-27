@@ -739,8 +739,9 @@ static VR vsetmetatable (VC *V, const VLibCall *c) {
     if (V->R->why) return 0;
     if (VISCOPY(t) ? vtable(V, t)->metatable == NULL :
                      VI(t)->op == VO_NEW && VI(t)->c == 0) {
-      VR guard;
-      (void)vmeta(V, t, &guard);  /* (it has none) */
+      if (!ISFRESH(t) || VI(t)->d != V->st.v[VK_WORLD])
+        PURE(VO_IS, 0, WORLD(VO_PTR, TY_TAB, t, 0, (int)offsetof(Table, metatable)),
+             vconstint(V, 0), 0);  /* (it has none, whatever the one in its slot has) */
       vbarrier(V, t, m, VB_TABLE);
       vsetmeta(V, t, m, 0);
       return t;
