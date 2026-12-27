@@ -20,7 +20,6 @@
 #ifndef ljit_gen_h
 #define ljit_gen_h
 
-typedef struct JitSource { JitCont code; const char *name; } JitSource;
 typedef struct JitHoleNote {
   int32_t place;  /* from here */
   int16_t hole;

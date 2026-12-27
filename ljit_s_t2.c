@@ -539,8 +539,11 @@ T2_STENCIL(tr_nodue) {
    for the next collection.  (The sum of both is what is in use) */
 T2_STENCIL(tr_litter) {
   global_State *g = G(L);
-  g->GCtotalbytes -= (l_mem)JIT_U32(A);
-  if (jit_unlikely((g->GCdebt -= (l_mem)JIT_U32(A)) <= 0) &&
+  l_mem debt = g->GCdebt;
+  JIT_LESSU32(g->GCtotalbytes, A)
+  JIT_LESSU32(debt, A)
+  g->GCdebt = debt;
+  if (jit_unlikely(debt <= 0) &&
       !(g->gcstp & ~GCSTPUSR)) T2_GOTO(X0);  /* (stopped by the user: the turns there make
                                                 tables, for loops that wait for memory) */
   T2_NEXT(); }

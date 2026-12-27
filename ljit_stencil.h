@@ -353,6 +353,9 @@ JIT_DECL_DATA(NCACHE, JitNCache);
 #if !defined(JIT_EQ32)
 #define JIT_EQ32(m,h)	((m) == JIT_U32(h))
 #endif
+#if !defined(JIT_LESSU32)  /* 'm' of 64 bits less a hole, in one instruction */
+#define JIT_LESSU32(m,h)	(m) -= (l_mem)JIT_U32(h);
+#endif
 #if !defined(JIT_SAME)  /* are two integers equal? */
 #define JIT_SAME(a,b)	((a) == (b))
 #endif

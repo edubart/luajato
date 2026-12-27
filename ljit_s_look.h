@@ -216,7 +216,7 @@ int t_lacks (const Table *mt, const TString *k) {
 */
 #define ROTL(v,n)	(((v) << (n)) | ((v) >> (64 - (n))))
 
-static inline __attribute__((always_inline)) uint64_t nextrand (uint64_t *s) {
+static inline __attribute__((always_inline)) uint64_t jit_nextrand (uint64_t *s) {
   uint64_t s0 = s[0], s1 = s[1], s2 = s[2] ^ s0, s3 = s[3] ^ s1;
   s[0] = s0 ^ s3; s[1] = s1 ^ s2; s[2] = s2 ^ (s1 << 17); s[3] = ROTL(s3, 45);
   return ROTL(s1 * 5, 7) * 9;
@@ -226,7 +226,7 @@ static inline __attribute__((always_inline)) uint64_t nextrand (uint64_t *s) {
 static inline __attribute__((always_inline)) uint64_t randomto (uint64_t *s, uint64_t n) {
   uint64_t lim = n ? ~(uint64_t)0 >> JIT_CLZ(n) : 0, r;
   do {
-    r = nextrand(s) & lim;
+    r = jit_nextrand(s) & lim;
     __asm__("" : "+m"(*(uint64_t (*)[4])s));  /* (not in registers) */
   } while (jit_unlikely(r > n));
   return r;

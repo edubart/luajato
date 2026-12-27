@@ -3,13 +3,12 @@
 ** Writes QLua as a single file, for programs that embed it
 ** See Copyright Notice in lua.h
 **
-** usage: lua_boot miniqlua.lua miniqlua.h {CONDITION STENCILS}
+** usage: lua_boot miniqlua.lua miniqlua.h
 ** ('make miniqlua.h')
 **
-** The file is 'onelua.c' plus the JIT with its stencils ready made, so its
-** user needs no build step.  STENCILS is the ljit_stencils.h of a build and
-** CONDITION, for '#if', says for which machine, system and compiler that is.
-** Where none is true the file is the plain interpreter.
+** The file is 'onelua.c' plus the JIT and its stencils, as C functions that the
+** running JIT copies (ljit_gen.h), so its user needs no build step.  Where the
+** JIT does not work the file is the plain interpreter.
 ** Each header comes once, where it is first included.  All source files
 ** are one for the compiler then, but each must see the macros that it sees
 ** when it is compiled alone, so:
@@ -35,6 +34,30 @@ local function read (name)
   return s
 end
 
+-- without comments (but the license), a third of the file
+local function strip (s)
+  local t, pos = {}, 1
+  while true do
+    local i = s:find("[\"'/]", pos)
+    if not i then break end
+    local c, e, keep = s:sub(i, i), i, true
+    if c ~= "/" then  -- to the end of the string or character
+      e = i + 1
+      while s:sub(e, e) ~= c do e = e + (s:sub(e, e) == "\\" and 2 or 1) end
+    elseif s:sub(i + 1, i + 1) == "*" then
+      _, e = s:find("*/", i + 2, true)
+      keep = s:find("Permission is hereby granted", i, true)
+      keep = keep and keep < e or
+             s:sub(i, e):lower():find("fall%s*through")  -- (the compiler reads it)
+    end
+    t[#t + 1] = s:sub(pos, keep and e or i - 1) .. (keep and "" or " ")
+    pos = e + 1
+  end
+  t[#t + 1] = s:sub(pos)
+  -- (an empty line may end a macro)
+  return (table.concat(t):gsub("[ \t]+\n", "\n"):gsub("([^\\\n])\n\n+", "%1\n"))
+end
+
 local JITC <const> = {}  -- the JIT's C files, without the stencils
 for name in ("ljit ljit_v ljit_r_arith ljit_r_call ljit_r_cmp ljit_r_lib ljit_r_load ljit_r_mm \
               ljit_r_t2 ljit_r_table"):gmatch("%S+") do JITC[#JITC + 1] = name .. ".c" end
@@ -47,8 +70,6 @@ local function w (s) out[#out + 1] = s end
 
 -- what stands for ljit_stencils.h: the holes, their marks (ljit_gen.h), and numbers for
 -- the stencils that the C code names
-local JIT <const> = "defined(__x86_64__) && defined(__linux__) && !defined(__clang__) && __GNUC__ >= 14"
-local known = { JIT }
 local stencils
 do
   local t, holes, marks, i = {}, {}, {}, 0
@@ -74,9 +95,10 @@ do
     end
   end
   for k = #list, 1, -1 do if list[k]:find("^__") or list[k]:find("_$") then table.remove(list, k) end end
-  stencils = "enum {\n" .. table.concat(holes) .. "  JIT_NHOLES\n};\n__asm__(\n" ..
+  stencils = "enum {\n" .. table.concat(holes) .. "  JIT_NHOLES\n};\n" ..
+    "#if !defined(LUA_IMPL_PART) || LUA_IMPL_PART == 1\n__asm__(\n" ..
     '  ".pushsection ljit_marks, \\"a\\"\\n.balign 16\\n1:\\n.skip ' .. i * 256 .. '\\n"\n' ..
-    table.concat(marks) .. '  ".popsection\\n");\n' ..
+    table.concat(marks) .. '  ".popsection\\n");\n#endif\n' ..
     "enum {\n  JIT_ST_" .. table.concat(list, ",\n  JIT_ST_") .. "\n};\n#define JIT_ST_LIST  \\\n  \"" ..
     table.concat(list, "\",  \\\n  \"") .. "\"\n#define JIT_MAXSTENCILS\t16384\n"
 end
@@ -102,6 +124,9 @@ local function defined (line)
           s:match("^%a[%w_ ]*[ *](%l[%w_]+) %("))
 end
 
+local PUBLIC <const> = { luaconf = true, lua = true, lauxlib = true, lualib = true }
+local public  -- in one of these headers, which keep their comments
+
 local expand
 
 local function include (name)
@@ -119,8 +144,9 @@ local function include (name)
       local once, after = s:match("^(.*\n#endif%s+/%* " .. base .. "_h %*/\n)(.*)$")
       seen[name] = after or ""
       local file = macros
-      macros = nil
+      macros, public = nil, PUBLIC[base]
       expand(once or s)
+      public = nil
       macros = file
       s = seen[name]
     else return expand(s) end
@@ -132,6 +158,7 @@ end
 function expand (s)
   -- (the allocator of the 'lua' program may be in the file or not)
   s = s:gsub("__attribute__%(%(weak%)%);  /%* NULL without lrpalloc%.o %*/", "LRP_WEAK;")
+  if not public then s = strip(s) end
   for line in s:gmatch("([^\n]*)\n") do
     local name = line:match('^%s*#%s*include%s+"([^"]+)"')
     if name then include(name)
@@ -189,12 +216,16 @@ w[[
 **   #define LUA_IMPL
 **   #include "miniqlua.h"
 **
-** and compile that file with optimization (-O2 or -O3).
+** and compile that file with optimization (-O2 or -O3).  That takes about a
+** minute: the pieces of machine code that the JIT copies are 11,000 functions
+** of the file.  Two C files compile at the same time, and run a little faster:
+** both as above, one with '#define LUA_IMPL_PART 1' before it, the other with
+** '#define LUA_IMPL_PART 2'.
 **
-** The machine code that the JIT copies is ready made in this file, so the
-** JIT needs one of these: ]]
-w(table.concat(known, "\n**   or ") .. "\n")
-w[[
+** With GCC 16 the stencils reserve registers in their whole C file, rbp too:
+** other code there may not compile (alloca, arrays of variable size at -O0).
+**
+** The JIT needs GCC 14 or later on x86-64 Linux.
 ** Anything else, C++ too, gets the plain interpreter.  'luaJ_...' is
 ** internal; the API, the language and the libraries are those of Lua 5.5.
 **
@@ -237,9 +268,9 @@ w[[
 #endif
 
 ]]
-known = #known > 0 and table.concat(known, " ||  \\\n     ") or "0"
-w("#if !defined(LUA_NO_JIT) && !defined(__cplusplus) &&  \\\n    (" .. known .. ")\n")
 w[[
+#if !defined(LUA_NO_JIT) && !defined(LUA_32BITS) && !defined(__cplusplus) &&  \
+    !defined(__clang__) && __GNUC__ >= 14 && defined(__x86_64__) && defined(__linux__)
 #if !defined(LUA_USE_JIT)
 #define LUA_USE_JIT
 #endif
@@ -291,7 +322,9 @@ w[[
 
 #define LUA_CORE
 #define LUA_LIB
+#if !defined(LUA_IMPL_PART) || LUA_IMPL_PART == 1
 #define ljit_c
+#endif
 ]]
 include("lprefix.h")
 w("#endif\n\n#if defined(__cplusplus)\nextern \"C\" {\n#endif\n")
@@ -309,6 +342,7 @@ w[[
 extern "C" {
 #endif
 
+#if !defined(LUA_IMPL_PART)
 /* do not export internal symbols */
 #undef LUAI_FUNC
 #undef LUAI_DDEC
@@ -316,10 +350,14 @@ extern "C" {
 #define LUAI_FUNC	static
 #define LUAI_DDEC(def)	/* empty */
 #define LUAI_DDEF	static
+#endif
 
 ]]
 for h in ("lapi lcode lctype ldebug ldo lfunc lgc llex lopcodes lparser lstring ltable lundump \
            lvm ljit"):gmatch("%a+") do include(h .. ".h") end
+w("#if defined(LUA_USE_JIT)\n")
+for h in ("hash emit t2 stencils"):gmatch("%w+") do include("ljit_" .. h .. ".h") end
+w("#endif\n\n#if !defined(LUA_IMPL_PART) || LUA_IMPL_PART == 1\n")
 for name in read("onelua.c"):gmatch('\n#include "(%w+%.c)"') do
   if name ~= "ltests.c" and name ~= "lua.c" and name ~= "luac.c" then source(name) end
 end
@@ -336,7 +374,9 @@ for i = 1, 10 do
 end
 w("#endif\n\n#if defined(LUA_USE_LRPALLOC)\n")
 source("lrpalloc.c")
-w("#endif\n\n#if defined(LUA_USE_JIT)\n")
+w("#endif\n\n#if defined(LUA_MAKE_LUA)\n")
+source("lua.c")
+w("#endif\n#endif  /* part 1 */\n\n#if defined(LUA_USE_JIT) && (!defined(LUA_IMPL_PART) || LUA_IMPL_PART == 2)\n")
 w[[
 #undef ljit_c
 #undef ljit_x86_64_h
@@ -355,8 +395,6 @@ for name in ("arith call cmp core load loop table t2 tm"):gmatch("%S+") do
   source("ljit_s_" .. name .. ".c")
 end
 w("#pragma GCC pop_options\n")
-w("#endif\n\n#if defined(LUA_MAKE_LUA)\n")
-source("lua.c")
 w[[
 #endif
 
@@ -369,7 +407,8 @@ w[[
 #endif
 #pragma GCC diagnostic pop
 #endif
-#endif  /* LUA_IMPL */
+#undef LUA_IMPL  /* (once) */
+#endif
 ]]
 
 local f = assert(io.open(arg[1], "wb"))

@@ -351,28 +351,13 @@ stats:
 	cp *.c *.h *.lua makefile $@
 	$(MAKE) -C $@ CWARNS=-DLUAJ_STATS
 
-# QLua in a single file for other projects (miniqlua.lua), made by GCC 16 on
-# x86-64 Linux.  It has the stencils twice: GCC 14 and 15, which compile the file,
-# too, have no 'preserve_none', so theirs have C's registers (ljit_x86_64.h)
-MINI_IF= defined(__x86_64__) && defined(__linux__) && !defined(__clang__)
-miniqlua.h: miniqlua.lua onelua.c ljit_stencils.h cregs/ljit_stencils.h \
-  $(filter-out miniqlua.h,$(wildcard l*.c l*.h))
-	./lua_boot miniqlua.lua $@ \
-	  "$(MINI_IF) && __GNUC__ >= 16" ljit_stencils.h \
-	  "$(MINI_IF) && (__GNUC__ == 15 || __GNUC__ == 14 && \
-	defined(__OPTIMIZE__) && !defined(__SANITIZE_ADDRESS__))" cregs/ljit_stencils.h
-
-cregs/ljit_stencils.h: ljit_stencils.h
-	@printf '#if __has_attribute(preserve_none)\n1\n#endif' | \
-	  $(CC) -E -P -x c - | grep -q 1 && test '$(JIT_CC)$(JIT_ARCH)' = x86_64 || \
-	  { echo 'miniqlua.h needs GCC 16 on x86-64 Linux'; exit 1; }
-	mkdir -p cregs
-	cp *.c *.h *.lua makefile cregs
-	$(RM) $@
-	$(MAKE) -C cregs JITDEFS='$(JITDEFS) -DJIT_CREGS' ljit_stencils.h
+# QLua in a single file for other projects (miniqlua.lua): the compiler of its user
+# makes the stencils, too (ljit_gen.h)
+miniqlua.h: miniqlua.lua onelua.c ljitgen.lua lua_boot $(filter-out miniqlua.h ljit_stencils.h,$(wildcard l*.c l*.h))
+	./lua_boot miniqlua.lua $@
 
 clean:
-	$(RM) -r stats cregs
+	$(RM) -r stats
 	$(RM) miniqlua.h $(ALL_T) lua.exe $(ALL_O) lrpalloc.o lua_boot ljit_stencils.h compiler.stamp \
 	  ljit*.o *.d
 

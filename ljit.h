@@ -135,16 +135,16 @@
 ** integers and doubles.
 */
 #if defined(__cplusplus) || defined(LUAI_THROW) || !defined(__GNUC__)
-#error "the JIT needs GCC or clang, and C with longjmp errors (build with JIT=0)"
+#error "the JIT needs GCC or clang, and C with longjmp errors (build with JIT=0; miniqlua.h: LUA_NO_JIT)"
 #endif
 #if __SIZEOF_POINTER__ != 8 || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "the JIT needs a little-endian machine with 64-bit pointers (build with JIT=0)"
+#error "the JIT needs a little-endian machine with 64-bit pointers (build with JIT=0; miniqlua.h: LUA_NO_JIT)"
 #endif
 #if defined(_WIN64) && !defined(__USE_MINGW_SETJMP_NON_SEH)
 #error "longjmp must not unwind compiled code: -D__USE_MINGW_SETJMP_NON_SEH"
 #endif
 #if LUA_INT_TYPE == LUA_INT_INT || LUA_FLOAT_TYPE != LUA_FLOAT_DOUBLE
-#error "the JIT needs 64-bit integers and doubles (build with JIT=0)"
+#error "the JIT needs 64-bit integers and doubles (build with JIT=0; miniqlua.h: LUA_NO_JIT)"
 #endif
 
 #include <stdint.h>
@@ -163,7 +163,7 @@
 #elif defined(__riscv_float_abi_double)
 #include "ljit_riscv64.h"
 #else
-#error "no JIT backend for this machine (build with JIT=0)"
+#error "no JIT backend for this machine (build with JIT=0; miniqlua.h: LUA_NO_JIT)"
 #endif
 
 #include "ljit_numop.h"	/* float '+' and '*' keep their operand order */

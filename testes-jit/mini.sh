@@ -4,7 +4,6 @@
 # and programs that embed it (mini.c).
 #   mini.sh [--light] [CC ...]      default: gcc; others: gcc-14, gcc-15, clang
 # --light: without the Lua tests, which are only for the JIT.
-# The file itself is made by 'gcc', GCC 16.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC=$(cd "$HERE/.." && pwd)
@@ -39,6 +38,10 @@ one() {  # CC
   { ok "$cc shared" $cc -Og -g $w -fPIC -shared -o "$d/libmini.so" "$d/impl.c" -lm
     ok "$cc shared" $cc $w -o "$d/dyn" "$HERE/mini.c" "$d/libmini.so" "-Wl,-rpath,$d"
     runs "$cc shared" $jit "$d/dyn"; exit $rc; } & pids+=" $!"
+  { printf '#define LUA_IMPL_PART 1\n' | cat - "$d/impl.c" > "$d/part1.c"
+    printf '#define LUA_IMPL_PART 2\n' | cat - "$d/impl.c" > "$d/part2.c"
+    ok "$cc parts" $cc -O2 $w -o "$d/parts" "$d/part1.c" "$d/part2.c" "$HERE/mini.c" -lm
+    runs "$cc parts" $jit "$d/parts"; exit $rc; } & pids+=" $!"
   { ok "$cc no JIT" $cc -O1 $w -DLUA_NO_JIT -o "$d/nojit" "$d/impl.c" "$HERE/mini.c" -lm
     runs "$cc no JIT" 0 "$d/nojit"; exit $rc; } & pids+=" $!"
   for p in $pids; do wait "$p" || rc=1; done

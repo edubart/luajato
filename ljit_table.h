@@ -68,7 +68,7 @@ static __attribute__((noinline)) int collless (lua_State *L, const TValue *x,
                                                const TValue *y) {
   return luaV_lessthan(L, x, y);
 }
-LUAI_FUNC int luaJ_h_strless (lua_State *L, const TValue *x, const TValue *y);
+JIT_HIDDEN extern int luaJ_h_strless (lua_State *L, const TValue *x, const TValue *y);
 int luaJ_h_strless (lua_State *L, const TValue *x, const TValue *y) {
   return bytesorder() ? strless(tsvalue(x), tsvalue(y)) : collless(L, x, y);
 }

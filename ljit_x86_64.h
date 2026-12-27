@@ -149,7 +149,9 @@ JIT_VALUE(jit_u64, uint64_t, "movabs $0x7ffffffffffffff0, %0" JIT_HOLEHERE(8, 0,
 	__asm__("cmpq %2, %1" : "=@cce"(f_) : "r"(a), "rm"(b)); f_; })
 #define JIT_EQ32(m,h)	({ int f_;  \
 	__asm__("cmpl $0x7ffffff0, %k1" JIT_HOLEHERE(4, 3, 0)  \
-	        : "=@cce"(f_) : "rm"(m), JIT_H(h)); f_; })
+	        : "=@cce"(f_) : "rm"((uint32_t)(m)), JIT_H(h)); f_; })
+#define JIT_LESSU32(m,h)  \
+	__asm__("subq $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0) : "+rm"(m) : JIT_H(h) : "cc");
 #define JIT_SET8(m,h)	__asm__("movb $1, %0" JIT_HOLEHERE(1, 1, 0) : "=m"(m) : JIT_H(h));
 #define JIT_SETU32(m,h)	__asm__("movl $0x7ffffff0, %0" JIT_HOLEHERE(4, 3, 0) : "=m"(m) : JIT_H(h))
 #define JIT_SHIFTK(ins,o,x,h)	({ __typeof__(x) v_ = (x);  \

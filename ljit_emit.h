@@ -30,7 +30,12 @@
 ** helper table refers to them by assembler name.
 ** Core functions (luaV_*, luaD_*, luaH_*, ...) may be called directly.
 */
+#if defined(JIT_INFILE)  /* (options that take the tail calls away) */
+#define LUAJ_HELPER	extern __attribute__((visibility("hidden"), no_instrument_function,  \
+  no_profile_instrument_function, no_sanitize("thread")))
+#else
 #define LUAJ_HELPER	JIT_HIDDEN extern
+#endif
 #if defined(ljit_stencil_h)  /* (the helpers themselves run often enough) */
 #define LUAJ_COLD	__attribute__((cold))
 #else
@@ -180,6 +185,11 @@ typedef struct JitReloc {
 typedef uint16_t JitNRel;
 #else
 typedef uint8_t JitNRel;
+#endif
+
+#if defined(JIT_INFILE)
+/* a stencil as a function of the program (ljit_gen.h) */
+typedef struct JitSource { JitCont code; const char *name; } JitSource;
 #endif
 
 /* a stencil: offsets into the code and the relocations of all of them (those

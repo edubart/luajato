@@ -893,7 +893,7 @@ JIT_STENCIL(vfbits_5) {
 #define VRST(s)	((uint64_t *)getudatamem((Udata *)(uintptr_t)I(s)))
 #define VRND(s)  \
 JIT_STENCIL(vrndf_##s) {  \
-  F(7) = (lua_Number)(int64_t)(nextrand(VRST(s)) >> 11) * 0x1p-53;  \
+  F(7) = (lua_Number)(int64_t)(jit_nextrand(VRST(s)) >> 11) * 0x1p-53;  \
   JIT_NEXT(); }  \
 JIT_STENCIL(vrndi_5_##s) {  \
   uint64_t *s_ = VRST(s);  \
