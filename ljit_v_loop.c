@@ -29,19 +29,13 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
     VDECIDED(u); VDECIDED(v);
     if (u != v) {
       int ty = vjoin(vrange(V, u), vrange(V, v));
-      VR r, tu, tv;
-      if (ty == TY_MIX) {
-        u = vfloatof(V, u, &q, pc, &tu); v = vfloatof(V, v, y, pc, &tv);
-        r = vphinum(V, u, v, tu, tv, j);
-      }
-      else if (ty == TY_WAYS || (ty > TY_OPT && s >= VFLD)) r = vputany(V, u, v, &q, y, j);
-      else if (ty > TY_OPT) r = vphiopt(V, u, v, ty - TY_OPT, j);
+      if (ty == TY_WAYS || (ty > TY_OPT && s >= VFLD)) u = vputany(V, u, v, &q, y, j);
       else {
-        r = append(V, VO_PHI, ty, u, v, 0, 0, j);
-        vexis(V, r, V->example[u]);
+        VR tu, tv, has = VI(u)->ty == TY_NIL ? v : u;
+        u = vpartof(V, u, ty, &q, pc, &tu); v = vpartof(V, v, ty, y, pc, &tv);
+        u = vphiof(V, ty, u, tu, v, tv, V->example[VI(has)->ty == TY_OPT ? VI(has)->a : has], j);
       }
       if (V->R->why) return 0;
-      u = r;
     }
     x->s[s] = u;
   }
@@ -425,23 +419,16 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
 
 /* the next turn of the current loop has 'v' for its value 'p', which can hold it */
 static void vtonext (VC *V, VR p, VR v, int pc, VR poll) {
-  VR x, snap;
-  switch (VI(p)->ty) {
-    case TY_WAYS:
-      if (vanyof(V, v) != p) vputspare(V, v, VI(p)->k, V->st.block);
-      break;
-    case TY_MIX:
-      snap = V->st.snap; V->st.snap = poll;
-      v = vfloatof(V, v, &V->st, pc, &x);
-      V->st.snap = snap;
-      VOLD(VI(p)->a)->b = v; VOLD(VI(p)->b)->b = x;
-      break;
-    case TY_OPT:
-      v = voptof(V, v, voptty(V, p), &x);
-      VOLD(VI(p)->a)->b = v; VOLD(VI(p)->b)->b = x;
-      break;
-    default: VOLD(p)->b = v;
+  VR tag, snap = V->st.snap;
+  if (VI(p)->ty == TY_WAYS) {
+    if (vanyof(V, v) != p) vputspare(V, v, VI(p)->k, V->st.block);
+    return;
   }
+  V->st.snap = poll;
+  v = vpartof(V, v, vrange(V, p), &V->st, pc, &tag);
+  V->st.snap = snap;
+  if (tag) { VOLD(VI(p)->b)->b = tag; p = VI(p)->a; }
+  VOLD(p)->b = v;
 }
 
 /* The spare slots of the values of any type get their next ones at the end of a turn, one

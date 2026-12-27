@@ -252,14 +252,6 @@ static VR vconstval (VC *V, const TValue *o) {
   return r;
 }
 
-/* two numbers of either type meet at the start of a block: floats, and what says
-   that they are integers */
-static VR vphinum (VC *V, VR a, VR b, VR ta, VR tb, int blk) {
-  if (a != b) a = append(V, VO_PHI, TY_FLT, a, b, 0, 0, blk);
-  if (ta != tb) ta = append(V, VO_PHI, TY_INT, ta, tb, 0, 0, blk);
-  return append(V, VO_NUM, TY_MIX, a, ta, 0, 0, blk);
-}
-
 /* the type that 'r' has if it is not nil, or 0: it may not be in a VO_OPT */
 static int voptty (const VC *V, VR r) {
   if (VI(r)->ty == TY_OPT) r = VI(r)->a;
@@ -274,16 +266,22 @@ static VR voptof (VC *V, VR r, int ty, VR *is) {
   return VI(r)->ty == TY_NIL ? vconstbits(V, ty, 0) : r;
 }
 
-/* 'u' and 'v', each of type 'ty' or nil, meet at the start of block 'blk' */
-static VR vphiopt (VC *V, VR u, VR v, int ty, int blk) {
-  VR x, a, b;
-  x = VI(u)->ty == TY_NIL ? v : u;
-  x = VI(x)->ty == TY_OPT ? VI(x)->a : x;
-  u = voptof(V, u, ty, &a); v = voptof(V, v, ty, &b);
-  u = append(V, VO_PHI, ty, u, v, 0, 0, blk);
-  vexis(V, u, V->example[x]);
-  if (a != b) a = append(V, VO_PHI, TY_INT, a, b, 0, 0, blk);
-  return append(V, VO_OPT, TY_OPT, u, a, 0, 0, blk);
+/* 'r' as one of the two that meet in a value for 'ty', as 'vjoin' gives it, but for TY_WAYS:
+   its value, and in 'tag' what says of which type that is (TY_MIX), or if there is one
+   (TY_OPT + a type), or 0.  'q', 'pc': see 'vfloatof' */
+static VR vpartof (VC *V, VR r, int ty, VState *q, int pc, VR *tag) {
+  *tag = 0;
+  return ty == TY_MIX ? vfloatof(V, r, q, pc, tag) : ty > TY_OPT ? voptof(V, r, ty - TY_OPT, tag) : r;
+}
+
+/* a value for 'ty' at the start of block 'blk', of the parts 'u' with 'tu' and 'v' with 'tv', like
+   'ex'.  At that of a loop 'v' and 'tv' are 0 until its turn ends: 'vtonext' */
+static VR vphiof (VC *V, int ty, VR u, VR tu, VR v, VR tv, const void *ex, int blk) {
+  int one = ty == TY_MIX ? TY_FLT : ty > TY_OPT ? ty - TY_OPT : ty;
+  if (u != v || ty > TY_OPT) { u = append(V, VO_PHI, one, u, v, 0, 0, blk); vexis(V, u, ex); }
+  if (one == ty) return u;
+  if (tu != tv) tu = append(V, VO_PHI, TY_INT, tu, tv, 0, 0, blk);
+  return append(V, ty == TY_MIX ? VO_NUM : VO_OPT, ty == TY_MIX ? TY_MIX : TY_OPT, u, tu, 0, 0, blk);
 }
 
 /* the current way is one where the VO_OPT 'r' has a value ('is'), or has none */
@@ -391,21 +389,13 @@ static VR vloopphi (VC *V, VLoop *L, int s) {
   if (ty == TY_WAYS)
     r = vanyin(V, vtospare(V, in, L->pre), VI(in)->ty == TY_WAYS ? V->itemty[in] : TY_NIL,
                L->first);
-  else if (ty > TY_OPT) {
-    x = voptof(V, in, ty - TY_OPT, &tag);
-    x = append(V, VO_PHI, ty - TY_OPT, x, 0, 0, 0, L->first);
-    vexis(V, x, V->example[in]);
-    tag = append(V, VO_PHI, TY_INT, tag, 0, 0, 0, L->first);
-    r = append(V, VO_OPT, TY_OPT, x, tag, 0, 0, L->first);
-  }
-  else if (ty == TY_MIX) {
+  else {
     int f = V->frame, cur = V->loop;
     V->frame = L->frame; V->loop = L->outer;
-    x = vfloatof(V, in, &L->in, L->head, &tag);
+    x = vpartof(V, in, ty, &L->in, L->head, &tag);
     V->frame = f; V->loop = cur;
-    r = vphinum(V, x, 0, tag, 0, L->first);
+    r = vphiof(V, ty, x, tag, 0, 0, V->example[in], L->first);
   }
-  else r = append(V, VO_PHI, ty, in, 0, 0, 0, L->first);
   vexis(V, r, V->example[in]);
   return r;
 }
