@@ -1107,6 +1107,7 @@ static int vlibcall (VC *V, int pc, int n) {
 static int vrandcode (VC *V, const VIns *i, int d) {
   TR *R = V->R;
   int a = vintreg(V, i->a, i->b ? 7 : ISCR), b;
+  if (i->b) vlintscratch(V, i->a, 7);
   if (a < 0) return 0;
   if (i->ty == TY_FLT)
     return newitem(R, stencilnamed("tm_vrndf_%d", a)) >= 0 && movereg(R, TY_FLT, d, 7);

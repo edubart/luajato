@@ -504,6 +504,7 @@ Item *vtemplate (VC *V, const VIns *i, int d, const char *name, int holes) {
     if (VISFLT(v)) c = vfltreg(V, v, 7);
     else {
       if (!VHASREG(v)) used |= 1 << r;
+      vlintscratch(V, v, r);
       c = vintreg(V, v, r);
     }
     if (c < 0) return NULL;
@@ -978,6 +979,7 @@ static int vcmpcode (VC *V, const VBlock *B, const VIns *i) {
     if ((a = vintreg(V, i->a, ISCR)) < 0) return 0;
     if (ISK(i->b)) it = kitem(R, stencilnamed("t2_icmp_%s_%d_k", c, a), pooli(R, KINT(i->b)));
     else {
+      vlintscratch(V, i->b, 7);
       if ((b = vintreg(V, i->b, 7)) < 0) return 0;
       it = newitem(R, stencilnamed("t2_icmp_%s_%d_%d", c, a, b)) >= 0;
     }

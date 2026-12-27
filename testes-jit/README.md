@@ -69,8 +69,11 @@ is compared with memory where it is used, by plain C that knows nothing of the c
 what a store changes. It aborts with `value compiler check: ...`, the place in the program and both
 values. Of 35 faults planted in the compiler it named 9, most of the others only show in the output:
 wrong exits, control and arithmetic are not its business. It also looks whether each value is made
-before its use on every way. A region needs 8 more slots then, so programs that print the size of the
-stack differ. `LUA_JIT_VCHECK=0` switches it off.
+before its use on every way, and follows the registers and slots through the code: what is read must
+still be there (`vlintregs`; it goes by the operands that `ljit_v_ops.h` names, so a wrong entry there
+does not show). The comparisons with memory need 8 more slots and keep values alive for longer, so
+programs that print the size of the stack differ, and other values share registers than in the release
+build. `LUA_JIT_VCHECK=0` leaves only the comparisons out (step strip-cases).
 
 Checks that fail on purpose (`ljit_v_test.c`; the builds with the self-check): most exits of regions
 are hardly ever taken, because the program would have to break the check there. With `LUA_JIT_FORCE=N`

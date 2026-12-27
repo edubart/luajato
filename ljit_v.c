@@ -143,7 +143,7 @@ static unsigned char *vregion (TR *R) {
   if (!vfirstframe(V) || !vtables(V)) return NULL;
   if (!vbuild(V) || !vneeds(V) || !vfnsmade(V) || vworse(V) || !vlint(V) || !vregs(V)) return NULL;
   VDUMPS(vdump(V));
-  if (!vcode(V) || !force(R)) return NULL;
+  if (!vlintregs(V) || !vcode(V) || !force(R)) return NULL;
   R->pc = R->head;
   for (k = 0; k < V->nscans; k++)  /* (the region lives as long as they do) */
     if (V->scans[k].p != R->p && !usesfn(R, V->scans[k].p)) return NULL;

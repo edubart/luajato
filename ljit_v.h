@@ -908,10 +908,14 @@ V_FUNC int vckoff (void);
 V_FUNC VR vverify (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR r, int how);
 V_FUNC int vverifycode (VC *V, VR r);
 V_FUNC int vlint (VC *V);
+V_FUNC int vlintregs (VC *V);
+V_FUNC void vlintscratch (const VC *V, VR v, int scr);
 #define VERIFY(r,how)	vverify(V, op, ty, a, b, c, k, mem, r, how)
 #define VERIFYROOM	(vckoff() ? 0 : 8)	/* slots above the frames for it */
 #else
 #define vlint(V)	1
+#define vlintregs(V)	1
+#define vlintscratch(V,v,scr)	((void)0)
 #define VERIFY(r,how)	((void)(how), r)
 #define VERIFYROOM	0
 #endif

@@ -20,6 +20,7 @@
 
 #if defined(LUAJ_T2CHECK)
 
+/* LUA_JIT_VCHECK=0: no VO_VERIFY, so that values get the same places as in other builds */
 int vckoff (void) {
   static int off = -1;
   if (off < 0) {
@@ -209,7 +210,6 @@ static void vlintleads (VC *V, VR r) {
 int vlint (VC *V) {
   int b, j, n;
   VR r, o[4];
-  if (vckoff()) return 1;
   for (b = 0; b < V->nblocks; b++) {
     const VBlock *B = &V->blocks[b];
     for (r = B->phi; r; r = VI(r)->next) {
@@ -231,8 +231,162 @@ int vlint (VC *V) {
   return 1;
 }
 
-#endif
+/* The places of values: integer registers, float ones, then slots.  'vlintregs' goes through
+   the code as the CPU will and notes the value that each place has: what is read must still
+   be where 'vregs' put it.  (It uses nothing of how 'vregs' came to its result) */
+#define VPLACES(V)	(16 + (V)->top + (V)->nspill)
 
+/* the index 'r' after its loop: one step further, as VO_LAST wants it */
+#define VSTEPPED(r)	((r) | VLAZY)
+
+static l_noret vplacefailed (VC *V, const char *what, VR o, VR is, VR r, int b) {
+  fprintf(stderr, "value compiler check: %s: value %d (operation %d) should be at %d, where "
+          "value %d is: for value %d (operation %d), block %d, pc %d\n", what, o, VI(o)->op,
+          V->loc[o], is, r, VI(r)->op, b, (VI(r)->from & 0xffffff) + 1);
+  abort();
+}
+
+/* the place of 'r', or -1: it needs none, or has one of its own */
+static int vplaceof (VC *V, VR r) {
+  int c = V->loc[r];
+  if (VNOWHERE(r) || VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OBJ || VISPUT(VI(r)->op) ||
+      VI(r)->op == VO_FNEW) return -1;
+  if (c == VNOLOC || c == VSPILL || (VI(r)->ty == TY_BOOL && c < 0 && -1 - c < V->top) ||
+      (c >= 0 && (VISFLT(r) ? c > 6 : c == ISCR || c > (V->fewregs ? 6 : 7) ||
+                                      (c == 6 && !V->R->usesci))))
+    vplacefailed(V, "no such place", r, 0, r, VI(r)->block);
+  return c < 0 ? 15 - c : VISFLT(r) ? 8 + c : c;
+}
+
+/* 'v' needs the scratch register 'scr' if it has none: may another value be there? */
+void vlintscratch (const VC *V, VR v, int scr) {
+  if (VHASREG(v) || scr == ISCR || V->fewregs >= (scr == 7 ? 1 : 2)) return;
+  fprintf(stderr, "value compiler check: register %d is no scratch register\n", scr);
+  abort();
+}
+
+/* 'r', in block 'b', reads 'o' (for exits: as 'vtoslot' does) */
+static void vlintread (VC *V, const VR *has, VR r, VR o, int b, const char *what) {
+  int at;
+  if (o == 0 || o >= VDEAD) return;
+  if (V->need[o] == 1 && VSUM(VI(o))) o = VI(o)->a;
+  if (V->need[o] == 1 && VREST(VI(o))) {
+    vlintread(V, has, r, VI(o)->c, b, what);
+    o = VI(o)->d;
+  }
+  if ((at = vplaceof(V, o)) >= 0 && has[at] != o &&
+      !(VI(r)->op == VO_LAST && has[at] == VSTEPPED(o))) vplacefailed(V, what, o, has[at], r, b);
+}
+
+static void vlintexit (VC *V, const VR *has, VR r, int sn, int b) {
+  const VSnap *s = &V->snaps[sn];
+  int j;
+  for (j = 0; j < s->n; j++) vlintread(V, has, r, V->snapslots[s->at + j].v, b, "an exit");
+}
+
+/* the values of block 'to' that depend on the way get theirs, from 'b'.  'how': what code
+   there is for that */
+enum { VNOMOVE, VMOVED, VEARLY };  /* VEARLY: that for the next turn, seen from the way out */
+
+static void vlintmoves (VC *V, VR *has, int b, int to, int how, int sure) {
+  int second = V->blocks[to].pred[0] != b, at, phase;
+  VR r, s;
+  for (phase = !sure; phase < 2; phase++)
+    for (r = V->blocks[to].phi; r; r = VI(r)->next) {
+      s = second ? VI(r)->b : VI(r)->a;
+      if ((s == 0 || s == r) && V->need[r] == 2 && V->blocks[b].term == VT_LOOP &&
+          V->loops[V->blocks[to].loop].index == r && VI(V->blocks[b].last)->b != r)
+        vplacefailed(V, "no step", r, s, r, b);
+      if (V->need[r] < 2 || s == 0 || s == r || (at = vplaceof(V, r)) < 0) continue;
+      if (phase) {
+        if (how != VEARLY || VNOWHERE(s) || vplaceof(V, s) != at) has[at] = r;
+      }
+      else {
+        vlintread(V, has, r, s, b, "a way");
+        if (how == VNOMOVE && vplaceof(V, s) != at) vplacefailed(V, "no move", r, s, r, b);
+        for (s = VI(r)->next; s; s = VI(s)->next)  /* (all are written) */
+          if (V->need[s] >= 2 && vplaceof(V, s) == at) vplacefailed(V, "two", r, s, s, to);
+      }
+    }
+}
+
+/* block 'to' may begin with 'has', too: what differs is unknown there (0) */
+static int vlintjoin (VC *V, VR *in, char *seen, const VR *has, int to) {
+  int k, n = VPLACES(V), more = !seen[to];
+  in += to * n;
+  if (more) memcpy(in, has, (size_t)n * sizeof(VR));
+  else for (k = 0; k < n; k++) if (in[k] && in[k] != has[k]) in[k] = 0, more = 1;
+  seen[to] = 1;
+  return more;
+}
+
+/* what 'r' overwrites beside its own place: slots of the frame, and a call the floats that
+   'vfloats' does not name */
+static void vlintloses (VC *V, VR *has, VR r) {
+  const VIns *i = VI(r);
+  int c = i->op == VO_LIB ? vlib[i->k].code : 0, at;
+  if ((i->op == VO_PUT || i->op == VO_COPY || i->op == VO_EXTRA) && !(i->k & VSPARE) &&
+      (i->k & (VTAGOF - 1)) < V->top) has[16 + (i->k & (VTAGOF - 1))] = 0;
+  if (i->op == VO_FAST || i->op == VO_CHANGE || i->op == VO_NEW || c == C_STRINGS ||
+      c == C_CALL || (c == C_MOD && !(ISK(i->b) && knum(V, i->b) >= 1 && ispow2f(knum(V, i->b)))))
+    for (at = 8 + vfloats(V, r); at < 16; at++) has[at] = 0;
+}
+
+/* block 'b', which begins with 'has' and has room for a copy after it.  'sure': 'has' is
+   right for all ways.  Does it tell something new about the blocks that follow? */
+static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
+  const VBlock *B = &V->blocks[b];
+  const VIns *last = VI(B->last);
+  size_t size = (size_t)VPLACES(V) * sizeof(VR);
+  VR r, o[4], *way = has + VPLACES(V), tested = vtested(V, B);
+  int j, at, more = 0, loop = B->term == VT_LOOP, skip = 0;
+  for (r = B->first; r; r = VI(r)->next) {
+    if (V->need[r] < 2) continue;
+    for (j = sure && !skip ? voperands(V, r, o) : 0; j-- > 0; )
+      vlintread(V, has, r, o[j], b, "an operand");
+    vlintloses(V, has, r);
+    if (sure && vexitof(VI(r))) vlintexit(V, has, r, VI(r)->exit, b);
+    if (r == tested) skip = 1;  /* (one item for all from here on) */
+    if (!skip && !vnoreg(V, r) && (at = vplaceof(V, r)) >= 0) has[at] = r;
+  }
+  if (sure && VENDEXIT(V, b)) vlintexit(V, has, B->last, B->snap, b);
+  if (B->term == VT_EXIT || B->term == VT_LAST) return 0;
+  if (B->term == VT_T1) memset(has, 0, size);  /* (no value stays) */
+  for (j = 0; j < 1 + (B->term != VT_FALL && B->succ[1] != 0); j++) {
+    memcpy(way, has, size);
+    if (loop && j) {
+      if (vearly(V, b, B->succ[0])) vlintmoves(V, way, b, B->succ[0], VEARLY, sure);
+      if ((at = vplaceof(V, last->a)) >= 0 && way[at] == last->a) way[at] = 0;
+      if (last->b && (at = vplaceof(V, last->b)) >= 0 && way[at] == last->b)
+        way[at] = VSTEPPED(last->b);
+    }
+    vlintmoves(V, way, b, B->succ[j],
+               B->term == VT_FALL || (loop && !j) ? VMOVED : VNOMOVE, sure);
+    more |= vlintjoin(V, in, seen, way, B->succ[j]);
+  }
+  return more;
+}
+
+/* is every value still where it is read? */
+int vlintregs (VC *V) {
+  size_t n = (size_t)VPLACES(V);
+  VR *in = (VR *)tmem(V->R, (size_t)(V->nblocks + 2) * n * sizeof(VR)), *has;
+  char *seen = (char *)tmem(V->R, (size_t)V->nblocks);
+  int b, more, sure = 0;
+  if (V->R->why) return 0;
+  has = in + (size_t)V->nblocks * n;
+  seen[0] = 1;
+  do {
+    for (b = more = 0; b < V->nblocks; b++) {
+      if (!seen[b]) continue;
+      memcpy(has, in + (size_t)b * n, n * sizeof(VR));
+      more |= vlintblock(V, in, seen, has, b, sure);
+    }
+  } while (more || !sure++);
+  return 1;
+}
+
+#endif
 
 #if defined(TR_CHECK)
 
