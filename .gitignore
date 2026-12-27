@@ -18,6 +18,8 @@ lua_boot
 luac.out
 compiler.stamp
 stats/
+cregs/
+miniqlua.h
 testes-jit/.build
 bench/.build/
 *.d
