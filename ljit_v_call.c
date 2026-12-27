@@ -347,7 +347,8 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
   TValue k, o;
   int j, n = 0;
   if (V->example[key] == NULL || V->example[t] == NULL ||
-      (i->op == VO_NEW && !luaJ_mutated("t2.val.newex"))) return;  /* (made as seen) */
+      ((i->op == VO_NEW || VISCOPY(t)) && !luaJ_mutated("t2.val.newex"))) return;
+                      /* (made as seen; and 'vsetmeta' writes to that, which is no object) */
   setgcovalue(V->R->L, &k, (GCObject *)V->example[key]);
   if (vhasmethod(V, vtable(V, t), &k, p)) return;
   V->example[t] = NULL;
