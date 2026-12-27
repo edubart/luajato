@@ -278,7 +278,7 @@ static VR vpartof (VC *V, VR r, int ty, VState *q, int pc, VR *tag) {
    'ex'.  At that of a loop 'v' and 'tv' are 0 until its turn ends: 'vtonext' */
 static VR vphiof (VC *V, int ty, VR u, VR tu, VR v, VR tv, const void *ex, int blk) {
   int one = ty == TY_MIX ? TY_FLT : ty > TY_OPT ? ty - TY_OPT : ty;
-  if (u != v || ty > TY_OPT) { u = append(V, VO_PHI, one, u, v, 0, 0, blk); vexis(V, u, ex); }
+  if (u != v) { u = append(V, VO_PHI, one, u, v, 0, 0, blk); vexis(V, u, ex); }
   if (one == ty) return u;
   if (tu != tv) tu = append(V, VO_PHI, TY_INT, tu, tv, 0, 0, blk);
   return append(V, ty == TY_MIX ? VO_NUM : VO_OPT, ty == TY_MIX ? TY_MIX : TY_OPT, u, tu, 0, 0, blk);
