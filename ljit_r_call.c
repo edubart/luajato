@@ -136,7 +136,8 @@ static int fastpcall (lua_State *L) {
 /*
 ** An inlined 'pcall' that its region leaves.  It called the function where the
 ** arguments were ('vcall', ljit_v_call.c); now that one moves to where 'pcall'
-** has it, with all it called (n / 2 slots; n % 2: it did a tail call), and both
+** has it, with all it called (n / 4 slots; n % 2: it did a tail call; n / 2 % 2: of an
+** object with one '__call', never over more of them), and both
 ** get their frames.  'base': its R[0] in the region; 'fsize': of its frame, in
 ** bytes.  There are no pointers to these slots: a function that needs its
 ** upvalues closed is not inlined.
@@ -145,7 +146,7 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                        l_uint32 fsize) {
   CallInfo *nci = ci->next, *fci = nci->next;
   StkId func = base - 1;
-  memmove(func + 1, func, cast_sizet(n / 2) * sizeof(StackValue));
+  memmove(func + 1, func, cast_sizet(n / 4) * sizeof(StackValue));
   setbtvalue(s2v(func));  /* first result if no errors */
   setfvalue(s2v(func - 1), luaJ_pcall);
   if (!luaJ_mutated("t2.pcall.top")) L->top.p++;  /* (if an open instruction left it) */
@@ -154,7 +155,8 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
   nci->top.p = func + 1 + LUA_MINSTACK;
   fci->func.p = func + 1;
   fci->callstatus = (LUA_MULTRET + 1) | CIST_FRESH |
-                    (n % 2 && !luaJ_mutated("t2.pcall.tail") ? CIST_TAIL : 0);
+                    (n % 2 && !luaJ_mutated("t2.pcall.tail") ? CIST_TAIL : 0) |
+                    (luaJ_mutated("t2.pcall.cm") ? 0 : cast_uint(n / 2 % 2) << CIST_CCMT);
   fci->top.p = (StkId)((char *)(func + 2) + fsize);
   L->ci = fci;
 }

@@ -768,8 +768,8 @@ JIT_STENCIL(tr_pushmm) {
   TR_PUSH(B)
   JIT_NEXT();
 }
-/* 'pcall' and the function that it calls: what this has moves up by one (C: twice
-   the slots, + 1 after a tail call), since 'true' goes below it.  A, B: as above */
+/* 'pcall' and the function that it calls: what this has moves up by one (C: see
+   'luaJ_h_pushpcall'), since 'true' goes below it.  A, B: as above */
 JIT_STENCIL(tr_pushpc) {
   luaJ_h_pushpcall(L, ci, (StkId)((char *)base + JIT_U32(RB)), (int)JIT_U32(C),
                    JIT_U32(A));

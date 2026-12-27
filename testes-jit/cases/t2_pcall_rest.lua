@@ -1,6 +1,6 @@
 -- a region is left inside of an inlined pcall, after a store there (before one,
 -- it is left at the pcall itself): the rest runs in C, then the loop goes on
--- mutate: t2.pcall.tail t2.pcall.count t2.pcall.mm t2.pcall.poll
+-- mutate: t2.pcall.tail t2.pcall.cm t2.pcall.count t2.pcall.mm t2.pcall.poll
 local function objects (n)
   local t = {}
   for i = 1, n do t[i] = {v = i} end
@@ -54,6 +54,23 @@ local function loop2 (t, q)
   return s
 end
 run("tail call", loop2, function () seen = debug.traceback("tail") end); print(seen)
+
+-- the same to an object that is called: its function has one argument more
+local extra = 0
+local callee = setmetatable({}, {__call = function (_, o, q) q.v = 1; local v = o.v; return v * 2 + 1 end})
+local function object (o, q) return callee(o, q) end
+local function loop2o (t, q)
+  local s = 0
+  for i = 1, #t do
+    local ok, r = pcall(object, t[i], q)
+    s = s + (ok and r or 1000)
+  end
+  return s
+end
+run("tail call of an object", loop2o, function ()
+  local i = debug.getinfo(3, "t"); extra = extra + (i.istailcall and i.extraargs or 1000)
+end)
+print(extra)
 
 -- in a metamethod: C calls count as before after it, also after many
 local mt = {__index = function (o, k) local q = o.q; q.v = 1; local v = o.v; return v * 2 end}

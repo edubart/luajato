@@ -835,7 +835,7 @@ static int vpushto (VC *V, int f, int end) {
   else if (F->pcall == 1) {  /* and that of 'pcall'; 'to': the innermost one */
     t->st = JIT_ST_tr_pushpc;
     t->baked = 1; t->bn[0].off = 0;
-    t->bn[0].lsz = (uint32_t)(2 * (end - F->off + 1) + F->tail);
+    t->bn[0].lsz = (uint32_t)(4 * (end - F->off + 1) + 2 * F->cm + F->tail);
     t->cs = (uint32_t)(F->want + 1) | (uint32_t)CIST_C;
   }
   else if (F->nextra) {

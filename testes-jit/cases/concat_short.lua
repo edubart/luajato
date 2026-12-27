@@ -113,8 +113,10 @@ case("numbers", function ()
   return bad, n, c3(1, 2, mt), c3(mt, 1, 2), c3(1, mt, 2.5), c5(1, 2.5, "a", mt, 3), pcall(c3, 1, 2, nil), pcall(c3, 1, {}, 2)
 end)
 -- memory: the same objects are made
+local many = {}  -- (so that the table of strings has grown before)
+for i = 1, 2000 do many[i] = "many" .. i end
 collectgarbage()
-for r = 0, 3 do  -- (round 0 lets the table of strings grow)
+for r = 0, 3 do
   local t = {}
   for i = 1, 100 do t[i] = "s" .. tostring(r) .. "_" .. tostring(i) end
   local u = {}
@@ -125,6 +127,7 @@ for r = 0, 3 do  -- (round 0 lets the table of strings grow)
   for i = 2, 100 do u[i] = t[i] .. t[i - 1] .. "y" end
   if r > 0 then print("memory", (collectgarbage("count") - b) * 1024) end
 end
+many = nil
 collectgarbage("restart")
 -- collections in the middle
 collectgarbage("generational")

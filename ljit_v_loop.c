@@ -1110,7 +1110,7 @@ static int vrefused (VC *V, int pc, int *isnew) {
     for (l = V->loop; l; l = V->loops[l].outer)
       if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) ok = 0;
     for (g = V->frame; g > 0; g = V->frames[g].parent)
-      if (V->frames[g].mm || V->frames[g].way) ok = 0;
+      if (V->frames[g].mm || V->frames[g].way || V->frames[g].pcall) ok = 0;
     if (ok) break;
   }
   if (V->frame == 0 && VISMMBIN(GET_OPCODE(VF->code[pc]))) pc--;  /* (the operator) */
