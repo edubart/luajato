@@ -42,9 +42,10 @@ linux-*)
   # (not position-independent, as GCC makes it unless a distribution changes that: faster)
   build CC="$CC -fno-pie -no-pie" lua
   $X-strip -o "$D/qlua" lua
-  # (the libraries are, for programs of any kind; the stencils stay the same)
+  # (the libraries are, for programs of any kind; the stencils stay the same.  glibc 2.31 for
+  # riscv64 finds __riscv_flush_icache only for calls by a PLT: else there is no JIT with it)
   find . -maxdepth 1 -name '*.o' ! -name 'ljit_s_*' -delete; rm liblua.a
-  build CC="$CC" MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC' liblua.a
+  build CC="$CC" MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'"$([ $CPU != riscv64 ] || echo ' -fplt')" liblua.a
   cp liblua.a "$D/lib"
   $CC -shared -Wl,-soname,liblua.so -o "$D/lib/liblua.so" \
     -Wl,--whole-archive liblua.a -Wl,--no-whole-archive -lm -ldl

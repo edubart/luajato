@@ -31,7 +31,16 @@ Measured on: _machine, compiler, commit and date to be filled in_. Slowest cases
 
 ## Download
 
-Each version has [ready-made programs](https://github.com/edubart/qlua/releases) for Linux on amd64, arm64 and riscv64. They need glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) and nothing else, and load C modules built for Lua 5.5. To embed QLua in a C program, build it. The programs for arm64 and riscv64 are [experimental](#other-platforms).
+Each version has [ready-made archives](https://github.com/edubart/qlua/releases): the program `qlua`, `liblua` as a static and a shared library in `lib/`, and the C headers in `include/`.
+
+| archive | needs | JIT |
+|:--|:--|:--|
+| `linux-amd64` | glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) | yes |
+| `linux-arm64`, `linux-riscv64` | the same | [experimental](#other-platforms) |
+| `windows-amd64` | keep `lua55.dll` beside `qlua.exe` | [experimental](#other-platforms) |
+| `macos-arm64` | macOS 11 or later; not notarized: `xattr -d com.apple.quarantine qlua` after a download by a browser | **no, the interpreter only** |
+
+`qlua` loads C modules built for Lua 5.5.
 
 ## Build
 
