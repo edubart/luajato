@@ -110,6 +110,17 @@ static VR vclassfn (VC *V, VR t, const TString *key, int any) {
   return r;
 }
 
+/* does 't' inherit the function 'key' over more tables than 'vmethodof' looks at? */
+static int vfarfn (VC *V, VR t, const TString *key) {
+  const Table *h = vtable(V, t);
+  uint32_t n[3];
+  TValue k, o;
+  if (h == NULL || nodeof(h, key, n) != NULL || vmethodof(V, h->metatable, key, n) != NULL)
+    return 0;
+  setgcovalue(V->R->L, &k, obj2gco((TString *)(uintptr_t)key));
+  return vlookup(V, h, &k, &o) && ttisLclosure(&o);
+}
+
 /* the method 'key' of 't': by its layout; if that check failed, of its class with any
    layout; and if that failed too, or tier 1 saw several classes, whatever it has there */
 static VR vmethod (VC *V, VR t, const TString *key) {
@@ -127,7 +138,9 @@ static VR vmethod (VC *V, VR t, const TString *key) {
     if (V->R->why == NULL || !istab) return r;
   }
   if (!istab) return (VR)!fail(V->R, "v:method");
-  if (failed == FAILED_OTHER && !luaJ_t1moved(VF->scan->p, V->pc)) {
+  if ((failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key))) &&
+      !luaJ_t1moved(VF->scan->p, V->pc)) {
+    V->R->why = NULL;
     r = vnamed(V, t, key, 0, 0);  /* (the class may have been made again) */
     if (V->R->why == NULL && VI(r)->ty == TY_FN) return r;
   }
