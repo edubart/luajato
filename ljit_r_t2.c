@@ -377,12 +377,7 @@ void luaJ_h_moreroom (lua_State *L, CallInfo *ci, const Instruction *pc,
   CallInfo *c;
   int n, made = top & 2;
   top &= 1;
-  if (r->nlack < T2_LACKS) {
-    need = 0;
-    if (++r->nlack == T2_LACKS && r->nentry - r->lackat > T2_LACKS / 4 * 5) {
-      r->nlack = 0; r->lackat = r->nentry;
-    }
-  }
+  if (r->nlack < T2_LACKS) { r->nlack++; need = 0; }
   ci->u.l.savedpc = pc;
   if (!top) L->top.p = ci->top.p;  /* (an emergency collection) */
   for (n = need & 7, c = ci->next; n > 0 && c != NULL; c = c->next) n--;

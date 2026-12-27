@@ -72,8 +72,7 @@ typedef struct JitT2Ref {
                              again from PROBES, then only calls from C come there */
   uint32_t nentry;        /* entries (counted by the region code) */
   uint32_t ndeopt;        /* type checks that failed */
-  uint32_t nlack;         /* exits for a lack of room, up to T2_LACKS ... */
-  uint32_t lackat;        /* ... from this entry on */
+  uint32_t nlack;         /* exits for a lack of room, up to T2_LACKS */
   struct JitT2Proto *owner;
   JitT2Probe probe;
   struct T2Dep *deps;     /* the Protos this region inlined */
@@ -100,9 +99,8 @@ struct JitState;
 struct JitCtx;
 
 /* what a region lacks: stack slots from the base of its frame on, CallInfos.
-   Tier 1 makes what the calls that run need, as stock Lua does; when so many
-   entries (of 5/4 as many) end so, there is one that never runs, and the exit
-   makes it all */
+   Tier 1 makes what the calls that run need, as stock Lua does; after so many
+   exits the exit makes it all: some of the calls may never run */
 #define NEEDROOM(slots,cis)	(8 * (slots) + (cis))
 #define T2_LACKS	1000
 
