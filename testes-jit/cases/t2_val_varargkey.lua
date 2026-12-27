@@ -17,3 +17,22 @@ end
 print(s, x)
 for i = 1, 300 do f(3, i, i) end
 print(f(3, 5, 6))
+
+-- the same with keys that are not known, and names of other keys
+local function h (n, k, ...t)
+  local s = 0
+  for i = 1, n do s = s + (t[k] or 100) end
+  return s
+end
+local function names (n, ...t)
+  local s = 0
+  for i = 1, n do s = s + (t.n or 0) + (t.x or 1) + (t.name or 10) end
+  return s
+end
+local function sel (n, k, ...)
+  local s = 0
+  for i = 1, n do s = s + select(k, ...) end
+  return s
+end
+for i = 1, 300 do h(3, "n", i, i); names(3, i, i); sel(3, "#", i, i) end
+print(h(3, "n", 5, 6), h(3, "x", 5, 6), h(3, 2, 5, 6), names(3, 5), sel(3, "#", 5, 6, 7), sel(3, 2, 5, 6))
