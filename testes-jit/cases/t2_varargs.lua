@@ -351,3 +351,16 @@ do
     for q, r in ipairs{r1, r2, r3, r4} do show("argument", j, q, pcall(r, 40, v)) end
   end
 end
+
+-- a call, with few arguments, of a vararg function with more parameters than a region follows
+do
+  local p = {}
+  for i = 1, 127 do p[i] = "a" .. i end
+  local f = load("return function (" .. table.concat(p, ",") .. ", ...) return a1, a2, a127, ... end")()
+  local s = 0
+  for i = 1, 300 do
+    local a, b, c, d = f(i, 1)
+    if c == nil and d == nil then s = s + a + b end
+  end
+  print(s)
+end
