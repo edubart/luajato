@@ -255,7 +255,7 @@ static int vexitgc (VC *V, const Exit *x, const VSnap *s, const Instruction *u) 
   t->pc0 = ADDR(u + 1); t->a = (uint32_t)luaP_isIT(*u);
   if (x->due && !t->a) {
     const VScan *S = V->frames[s->frame].scan;  /* (dead ones may hold what it waits for) */
-    VSet l = S->live[s->pc - S->head] | vlocals(S, s->pc) | 1;
+    VSet l = vliveat(S, s->pc) | vlocals(S, s->pc) | 1;
     for (t->a = 1; l != 0; l >>= 1) t->a++;  /* its registers in use */
   }
   t->x0 = t->cont = ref(K_ITEM, R->nitems);

@@ -438,19 +438,19 @@ VR vnotany (VC *V, int s) {
   return vtyped(V, r, ty);
 }
 
-/* the slots from 'lo' on whose bits are in 'l' have in 'q' what they must have
-   after an exit */
-static void vsnapslots (VC *V, VState *q, int lo, VSet l) {
-  for (; l != 0; l >>= 1, lo++) {
-    VR r = q->s[lo];
-    if (!(l & 1) || r == 0) continue;
+/* the slots in 'on' have in 'q' what they must have after an exit */
+static void vsnapslots (VC *V, VState *q, const unsigned char *on) {
+  int s;
+  for (s = 0; s < V->top; s++) {
+    VR r = q->s[s];
+    if (!on[s] || r == 0) continue;
     if (r == VDEAD) { vfull(V, "v:dead"); continue; }
-    r = vread(V, q, lo);
-    if (vinslot(V, r, lo)) continue;
-    V->snapslots[V->nsnapslots].s = (VR)lo;
+    r = vread(V, q, s);
+    if (vinslot(V, r, s)) continue;
+    V->snapslots[V->nsnapslots].s = (VR)s;
     V->snapslots[V->nsnapslots++].v = VPAIR(r) ? VI(r)->a : r;
     if (VPAIR(r)) {
-      V->snapslots[V->nsnapslots].s = (VR)(VPAIR(r) | lo);
+      V->snapslots[V->nsnapslots].s = (VR)(VPAIR(r) | s);
       V->snapslots[V->nsnapslots++].v = VI(r)->b;
     }
   }
@@ -458,16 +458,11 @@ static void vsnapslots (VC *V, VState *q, int lo, VSet l) {
 
 /* an exit to 'pc' of the frame with the slots of 'q' */
 static VR vsnap (VC *V, int pc, VState *q) {
-  const VFrame *F = VF;
   int at = V->nsnapslots, n = V->nsnaps, open = q->open == VOPENMEM ? 0 : q->open;
-  VSet l = vlivemask(V, q, pc);
+  unsigned char on[VFLD];
   if (n >= VMAXSN - 1 || at >= VMAXSE - 2 * VNAMES) return !vfull(V, "v:exits");
-  vsnapslots(V, q, F->off, l);
-  for (; F->parent >= 0; F = &V->frames[F->parent]) {  /* and the frames around it */
-    const VFrame *P = &V->frames[F->parent];
-    vsnapslots(V, q, P->off, vlivearound(V, q, F));
-    vsnapslots(V, q, VFUNC(F), VSBIT(F->nextra + 1) - 1);
-  }
+  vlive(V, q, pc, on);
+  vsnapslots(V, q, on);
   if (V->nobjs || V->nfns) vsnapobs(V, q, at);
   if (V->nsnaps != n) return vsnap(V, pc, q);  /* (a value of a loop was made, whose check
                                               has an exit of its own in between) */

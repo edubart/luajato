@@ -20,28 +20,6 @@
 */
 
 
-/* the registers of the frame that are read from 'pc' on, in the state 'q' */
-VSet vlivemask (const VC *V, const VState *q, int pc) {
-  const VFrame *F = VF;
-  const Proto *p = F->scan->p;
-  VSet l = VSBIT(q->open && q->open != VOPENMEM ? VOPENEND(q->open) - F->off : p->maxstacksize) - 1;
-  int s;
-  if (pc >= F->scan->head && pc <= F->scan->end) return l & F->scan->live[pc - F->scan->head];
-  l &= vlocals(F->scan, pc);
-  for (s = 0; s < p->maxstacksize; s++)  /* (what is no variable is not read there) */
-    if (q->s[F->off + s] == VDEAD) l &= ~VSBIT(s);
-  return l;
-}
-
-/* those of the frame around 'F' that are read after the call, or can be seen */
-VSet vlivearound (const VC *V, const VState *q, const VFrame *F) {
-  const VFrame *P = &V->frames[F->parent];
-  int a = VFUNC(F) - P->off;
-  VSet l = P->scan->live[F->callpc + 1 - P->scan->head] | vlocals(P->scan, F->callpc);
-  if (F->result < P->off + a && q->s[F->result] == VDEAD) l &= ~VSBIT(F->result - P->off);
-  return l & ~VSFROM(a);
-}
-
 /* which names count in the state 'q' at 'pc', and how often each object is held */
 static void vholds (VC *V, const VState *q, VR r, VHeld *h) {
   int j;
@@ -55,19 +33,11 @@ static void vholds (VC *V, const VState *q, VR r, VHeld *h) {
     }
 }
 
-static void vheldin (VC *V, const VState *q, int lo, VSet l, VHeld *h) {
-  for (; l != 0; l >>= 1, lo++)
-    if (l & 1) { h->on[lo] = 1; vholds(V, q, q->s[lo], h); }
-}
-
 static void vheld (VC *V, const VState *q, int pc, VHeld *h) {
-  const VFrame *F = VF;
+  int s;
   memset(h, 0, sizeof(*h));
-  vheldin(V, q, F->off, vlivemask(V, q, pc), h);
-  for (; F->parent >= 0; F = &V->frames[F->parent]) {
-    vheldin(V, q, V->frames[F->parent].off, vlivearound(V, q, F), h);
-    vheldin(V, q, VFUNC(F), VSBIT(F->nextra + 1) - 1, h);
-  }
+  vlive(V, q, pc, h->on);
+  for (s = 0; s < V->top; s++) if (h->on[s]) vholds(V, q, q->s[s], h);
 }
 
 /* a new object like 'like', or without keys */

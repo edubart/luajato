@@ -849,8 +849,6 @@ V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
 
 
 /* ljit_v_obj.c */
-V_FUNC VSet vlivemask (const VC *V, const VState *q, int pc);
-V_FUNC VSet vlivearound (const VC *V, const VState *q, const VFrame *F);
 V_FUNC VR vobvalue (VC *V, VR r, const TString *key, lua_Integer i);
 /* the metatable of object 'r', or 0 */
 #define vobmeta(V,r)	vobvalue(V, r, VMT, 0)

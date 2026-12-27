@@ -121,7 +121,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
   VSet set = 0;  /* slots below VSETBITS that have another value now */
   unsigned char on[VFLD];
   int s;
-  vlive(V, pc, on);
+  vlive(V, q, pc, on);
   for (s = 0; s < V->top; s++)  /* (first: it may leave) */
     if (on[s] && VOBNAME(q->s[s])) vrealinstate(V, q, q->s[s]);
   for (s = 0; s < V->top; s++) {
@@ -168,12 +168,13 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   if (b == 0 || V->neras >= VMAXER - 1) return vfull(V, "v:eras");
   E = &V->eras[++V->neras];
   E->up = q->era; E->from = (VR)V->nir; E->call = call; E->depth = VF->depth;
-  vlive(V, pc, on);
   for (s = 0; s < V->top; s++) {
-    E->old[s] = (s >= VF->off && s < VF->off + VSLOTS && (set >> (s - VF->off) & 1)) ?
-                VDEAD : q->s[s];
-    q->s[s] = on[s] ? 0 : VDEAD;
+    int isnew = s >= VF->off && s < VF->off + VSLOTS && (set >> (s - VF->off) & 1);
+    E->old[s] = isnew ? VDEAD : q->s[s];
+    if (isnew) q->s[s] = 0;
   }
+  vlive(V, q, pc, on);
+  for (s = 0; s < V->top; s++) q->s[s] = on[s] ? 0 : VDEAD;
   for (; s < VFLD; s++) E->old[s] = VDEAD;
   memset(&q->s[VFLD], 0, (VNAMES - VFLD) * sizeof(VR));  /* (no objects) */
   q->era = V->blocks[b].era = (VR)V->neras;

@@ -260,16 +260,20 @@ static void vcountlocals (VScan *S) {
     S->nlocal[AT(pc)] = (unsigned char)(S->nlocal[AT(pc)] + S->nlocal[AT(pc) - 1]);
 }
 
-/* the slots that are read from 'pc' on, by what is known of the ways on from there */
+/* the slots that are read from 'pc' on, or are variables that can be seen there (loops are
+   no parts of expressions: at one around the region nothing else is read) */
+static VSet vliveat (const VScan *S, int pc) {
+  return pc >= S->head && pc <= S->end ? S->live[pc - S->head] : vlocals(S, pc);
+}
+
+/* the same, by what is known of the ways on from there */
 static VSet vlivebefore (const VScan *S, int pc) {
   int t[2], j = vsuccs(S->p->code, pc, t);
   Instruction i = S->p->code[pc];
   OpCode op = GET_OPCODE(i);
   VSet u = 0, set = vsets(i);
   while (j-- > 0) {
-    int in = (t[j] >= S->head && t[j] <= S->end + 1);
-    VSet w = in ? S->live[AT(t[j])] : vlocals(S, t[j]);  /* (loops are no parts of
-                                                                 expressions) */
+    VSet w = vliveat(S, t[j]);
     if (op == OP_FORLOOP || op == OP_FORPREP) u |= w;
     else if (op == OP_TESTSET && t[j] == pc + 2)
       u |= w;  /* (it sets its slot only when it jumps) */
@@ -332,19 +336,31 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   return S;
 }
 
-/* 'on': which slots of all frames are read after 'pc' of the frame, or in those around
-   it */
-static void vlive (const VC *V, int pc, unsigned char *on) {
+/* 'on' is that of register 0: 1 for those in 'l' */
+static void vmarks (unsigned char *on, VSet l) {
+  uint64_t w = (uint64_t)l;
+  for (;; w = (uint64_t)(l >>= 64), on += 64) {
+    for (; w != 0; w &= w - 1) on[__builtin_ctzll(w)] = 1;
+    if (l >> 64 == 0) return;
+  }
+}
+
+/* 'on': the slots of all frames up to V->top that must have their values at 'pc' of the frame,
+   in the state 'q'.  What is seen as a variable but has none ('VDEAD') is not read there */
+static void vlive (const VC *V, const VState *q, int pc, unsigned char *on) {
   const VFrame *F = VF;
-  VSet l = 0;
-  int s, end = V->top;
-  for (;; F = &V->frames[F->parent]) {
-    l |= pc >= F->scan->head && pc <= F->scan->end + 1 ? F->scan->live[pc - F->scan->head] :
-         vlocals(F->scan, pc);
-    for (s = F->off; s < end; s++)
-      on[s] = (unsigned char)(s - F->off < VSLOTS && (l >> (s - F->off) & 1));
-    if (F->parent < 0) return;
-    for (s = end = VFUNC(F); s < F->off; s++) on[s] = 1;
-    l = vlocals(V->frames[F->parent].scan, F->callpc); pc = F->callpc + 1;
+  int end = q->open && q->open != VOPENMEM ? VOPENEND(q->open) - F->off : F->scan->p->maxstacksize;
+  int s;
+  memset(on, 0, (size_t)V->top);
+  vmarks(on + F->off, vliveat(F->scan, pc) & (VSBIT(end) - 1));
+  if (pc < F->scan->head || pc > F->scan->end)
+    for (s = F->off; s < F->off + end; s++) if (q->s[s] == VDEAD) on[s] = 0;
+  for (; F->parent >= 0; F = &V->frames[F->parent]) {  /* and those around it, after the call */
+    const VFrame *P = &V->frames[F->parent];
+    int f = VFUNC(F);
+    vmarks(on + P->off, (vliveat(P->scan, F->callpc + 1) | vlocals(P->scan, F->callpc)) &
+                        ~VSFROM(f - P->off));
+    if (F->result < f && q->s[F->result] == VDEAD) on[F->result] = 0;
+    memset(on + f, 1, (size_t)(F->off - f));  /* (its function, and the extra arguments) */
   }
 }
