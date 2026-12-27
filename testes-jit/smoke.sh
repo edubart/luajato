@@ -2,7 +2,7 @@
 # testes-jit/smoke.sh [--no-jit] LUA [RUNNER ...] -- is this 'lua' fit to be given away?
 # Seconds, two minutes under emulation.  Needs no stock Lua, no compiler and no GNU tools:
 #   smoke.sh ./lua                  smoke.sh ./lua qemu-riscv64 -L /usr/riscv64-linux-gnu
-#   jit     the JIT is in it and compiles a loop (--no-jit: it is a plain interpreter)
+#   jit     the JIT is in it, compiles a loop, and can be switched off (--no-jit: it is a plain interpreter)
 #   cases   Lua tests do the same as with LUA_JIT=0 in tier 1 alone, in both tiers at once and by default
 #   suite   the upstream testes files, in the same ways
 # (with --no-jit once each, in the interpreter)
@@ -21,9 +21,11 @@ report() {     # NAME STATUS TEXT
 }
 runjobs() { xargs -P "$(getconf _NPROCESSORS_ONLN)" -L 1 bash -c '"$@"' _; }
 
-LUA_JIT_STATS=1 lua -e 'local s = 0; for i = 1, 1e6 do s = s + i end; print(s)' > "$OUT/jit.log" 2>&1
-grep -q '^500000500000' "$OUT/jit.log" &&
-  [ "$(grep -c '^\[jit\] tier2: compiled loop' "$OUT/jit.log")" = $JIT ]
+jit1() {       # SETTING N: the loop runs, and gives N regions of tier 2
+  env $1 LUA_JIT_STATS=1 lua -e 'local s = 0; for i = 1, 1e6 do s = s + i end; print(s)' > "$OUT/jit.log" 2>&1
+  grep -q '^500000500000' "$OUT/jit.log" && [ "$(grep -c '^\[jit\] tier2: compiled loop' "$OUT/jit.log")" = $2 ]
+}
+jit1 LUA_JIT=1 $JIT && jit1 LUA_JIT_TIER=1 0 && jit1 LUA_JIT=0 0
 report jit $? "$([ $JIT = 1 ] && echo yes || echo 'none, as asked'), $(lua -v 2>&1 | tr -d '\r')"
 
 # Together these reach nearly all that the whole of cases/, suite/ and testes/ reaches in the C code of Lua and of both
