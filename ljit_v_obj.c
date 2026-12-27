@@ -40,6 +40,13 @@ static void vheld (VC *V, const VState *q, int pc, VHeld *h) {
   for (s = 0; s < V->top; s++) if (h->on[s]) vholds(V, q, q->s[s], h);
 }
 
+/* to write into object 'r', which may be older than the last mark */
+static VOb *vob (VC *V, VR r) {
+  VOb *o = &V->objs[VI(r)->k];
+  if (VI(r)->k < V->mark.nobjs) vkeep(V, o, sizeof(*o));
+  return o;
+}
+
 /* a new object like 'like', or without keys */
 static VR vnewob (VC *V, const VOb *like) {
   VOb *o = &V->objs[V->nobjs];
@@ -111,7 +118,9 @@ static VModel *vmodelof (VC *V, const JitTpl *d) {
 /* 'm' is the metatable of the table 't' that was made here; 'now': just now */
 static void vsetmeta (VC *V, VR t, VR m, int now) {
   int at = (int)offsetof(Table, metatable);
-  vmodel(V, t)->t.metatable = (Table *)(uintptr_t)V->example[m];
+  Table *e = &vmodel(V, t)->t;
+  vkeep(V, &e->metatable, sizeof(e->metatable));
+  e->metatable = (Table *)(uintptr_t)V->example[m];
   if (VI(t)->op == VO_NEW) VOLD(t)->c = m;
   if (now) append(V, VO_STORE, TY_TAB, t, 0, m, at, V->st.block);
   else {
@@ -179,7 +188,7 @@ VR vreal (VC *V, VR r) {
   unsigned char on[VMAXKEYS];
   VR t, x, m;
   VModel *e;
-  VOb *o = &V->objs[k];
+  const VOb *o = &V->objs[k];
   const JitTpl *d;
   if (!vstillob(V, &r)) return r;
   m = vobmeta(V, r);
@@ -210,7 +219,7 @@ VR vreal (VC *V, VR r) {
   }
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == r) V->st.s[s] = t;
-  return o->real = t;
+  return vob(V, r)->real = t;
 }
 
 /* the same in the state 'q' */
@@ -274,7 +283,7 @@ static int voblate (VC *V, const VOb *o, int j) {
 
 /* object 'r' [key] = v.  0: it needs a table */
 static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
-  VOb *o = OB(r);
+  VOb *o = vob(V, r);
   const VObField *f;
   int j = vobkey(o, key, i), l, isnew;
   uint64_t seen = 0;
@@ -375,7 +384,7 @@ static int voblist (VC *V, Instruction i, VR o) {
       return fail(V->R, "v:list");
     o = vnewob(V, NULL);
     if (V->R->why) return 0;
-    OB(o)->tpl = d;
+    vob(V, o)->tpl = d;
     V->st.s[VF->off + a] = o; V->st.open = 0;
   }
   for (j = 1; j <= n; j++) {
@@ -400,7 +409,7 @@ static int vlowobj (VC *V, int pc) {
     if (t == NULL) return fail(R, "v:constructor");
     r = vnewob(V, NULL);
     if (R->why) return 0;
-    OB(r)->tpl = t;
+    vob(V, r)->tpl = t;
     /* (an exit that has no memory for it would raise the error around the 'pcall') */
     if (VF->pcall) r = vreal(V, r);
   }
@@ -476,7 +485,7 @@ static VR vcopyob (VC *V, const VState *q, VR r) {
   VOb *w;
   int j;
   if (V->R->why) return 1;
-  o = OB(r); w = OB(p);
+  o = OB(r); w = vob(V, p);
   for (w->n = j = 0; j < o->n; j++) {
     if (q->s[o->f[j].name] == 0) continue;
     w->f[w->n] = o->f[j];
@@ -563,7 +572,7 @@ static void vobopen (VC *V, int l, VHeld *h, unsigned char *w) {
     if (h->on[s] && VISOBJ(r)) {
       VR p = vcopyob(V, &L->in, r);
       if (V->R->why) return;
-      OB(p)->loop = l;
+      vob(V, p)->loop = l;
       for (j = 0; j < OB(p)->n; j++) {
         const VObField *f = &OB(p)->f[j];
         L->in.s[f->name] = V->st.s[f->name] = vread(V, &L->in, vobname(OB(r), f));
@@ -635,7 +644,7 @@ static int vobclose (VC *V, VLoop *L) {
         q[n++].v = VISOBJ(V->st.s[m]) || V->st.s[m] == VDEAD ? V->st.s[m] : vread(V, &V->st, m);
       }
     }
-    then.s[q[i].s] = h; OB(h)->real = 0;  /* (that of the next turn, a new one) */
+    then.s[q[i].s] = h; vob(V, h)->real = 0;  /* (that of the next turn, a new one) */
   }
   V->st = then;
   return V->R->why == NULL;

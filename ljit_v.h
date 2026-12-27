@@ -330,6 +330,7 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VMAXSN	(V->max / 5)
 #define VMAXER	(V->max / 20)
 #define VMAXSE	(V->max + V->max / 2)
+#define VMAXLOG	(V->max * 100)
 #define VMAXSPARE	64	/* slots of VO_ANY */
 #define VDEAD	0xffff	/* a slot that is not read any more */
 #define VLAZY	0x8000	/* | loop: its value there, not asked for yet */
@@ -400,8 +401,8 @@ typedef struct VBlock {
   VR succ[2], pred[2];
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
-  unsigned char cut;   /* 'vcut' takes some of it away */
   unsigned char on;    /* 'vunmade': 1: the object comes there, 2: it is made there */
+  int kept;            /* 'vblock' */
 } VBlock;
 
 typedef struct VState {
@@ -432,8 +433,15 @@ typedef struct VEra {
 	int neras;  /* (the last one) */ \
 	int nobjs, nobnames;  /* objects; names */ \
 	int room;  /* the slots that stock Lua would ask for */ \
-	int tmp;  /* spare slots after the frames: one of VO_GET, and of VO_ANY */
+	int tmp;  /* spare slots after the frames: one of VO_GET, and of VO_ANY */ \
+	int nlog;  /* bytes of 'log' */
 typedef struct VSizes { VSIZES } VSizes;
+
+/* where the lists of values begin */
+#define VHEADS  \
+	VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */ \
+	VR same[256];  /* the last one with these bits of its operation and operands: see 'sib' */
+typedef struct VHeads { VHEADS } VHeads;
 
 typedef struct VLoop {
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
@@ -453,7 +461,8 @@ typedef struct VLoop {
   VState in;
   VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
   VR slots[VNAMES]; int nphi;
-  VSizes was;          /* before it */
+  VSizes was; VHeads heads;  /* before it */
+  uint64_t sum;        /* (check build) of all tables then: 'vcut' */
 } VLoop;
 
 typedef struct VSnap { int frame, pc, at, n; int x, open; } VSnap;
@@ -567,9 +576,14 @@ typedef struct VC {
                           number in an outer variable: the variable.  Set by 'vexis' */
   unsigned char *itemty;  /* [nir] of a table: the type of an item that was stored; of
                           VO_LEN: it may look for the length */
-  VR chain[VO_MAX + 32];  /* the last value of each operation; constants: by their bits */
-  VR same[256];        /* the last one with these bits of its operation and operands; */
-  unsigned char *hash; VR *sib;  /* [nir] these bits, and the one before with them */
+  union { VHeads heads; struct { VHEADS }; };
+  VR *sib;             /* [nir] the one before with the same bits */
+
+  /* What was there before the last mark (the start of a loop, or of an instruction that may be
+     refused) changes only by way of 'vkeep', 'vold' and 'vblock': 'vcut' puts it back */
+  char *log;
+  VSizes mark;
+  int marks;           /* how many there were */
 
   /* where they are, and the exits */
   VBlock *blocks;
@@ -654,7 +668,7 @@ typedef struct VC {
 #define VI(r)	((const VIns *)&V->ir[r])  /* (it stays as it was made, but for: */
 #define VNEW(r)	vnew(V, r)  /* one that 'append' just made: only here it gets its other fields.
 			   (Not what 'vemit' gives: that may be older, and somebody else's) */
-#define VOLD(r)	(&V->ir[r])  /* its place in lists; what the next turn has for a phi; that it
+#define VOLD(r)	vold(V, r)  /* its place in lists; what the next turn has for a phi; that it
 			   has to be 'exact', or its type decided something; what is known of a
 			   new table now; and what the passes after 'vbuild' decide) */
 #define ISK(r)	(VI(r)->op == VO_K)
@@ -674,7 +688,8 @@ typedef struct VC {
    so may be that of a VO_TMP.  Until something depends on it, an operation that wants
    another one may set it */
 #define VGUESSED(r)	(VI(r)->op == VO_SLOT || VI(r)->op == VO_TMP)
-#define VDECIDED(r)	((void)(VGUESSED(r) && (VOLD(r)->guess = VG_DECIDED)))
+#define VDECIDED(r)	((void)(VGUESSED(r) && VI(r)->guess != VG_DECIDED &&  \
+			        (VOLD(r)->guess = VG_DECIDED)))
 
 /* objects: tables that are not made.  'vreal' makes one, and gives its new name to all of the
    state, but not to the variables of C.  So VISOBJ, which has to be asked before any use of an
@@ -682,7 +697,7 @@ typedef struct VC {
    VOBNAME: is 'r' the name of an object?  In a state that is not the current one, or after it */
 #define VOBNAME(r)	(VKNOWN(r) && VI(r)->ty == TY_OBJ)
 #define VISOBJ(r)	(VOBNAME(r) && vstillob(V, &(r)))
-#define OB(r)	(&V->objs[VI(r)->k])
+#define OB(r)	((const VOb *)&V->objs[VI(r)->k])
 static const char vmt = 0;
 #define VMT	((const TString *)&vmt)  /* the 'key' of its metatable */
 
@@ -842,6 +857,7 @@ V_FUNC VR vconstbits (VC *V, int ty, uint64_t b);
 V_FUNC int vtypeof (const TValue *o);
 V_FUNC int vnewtype (TRFact *f, int tag);
 V_FUNC VIns *vnew (VC *V, VR r);
+V_FUNC VIns *vold (VC *V, VR r);
 V_FUNC int vnewspare (VC *V, int n);
 V_FUNC VR vread (VC *V, VState *q, int s);
 V_FUNC VR vnotany (VC *V, int s);
@@ -903,8 +919,8 @@ V_FUNC VR vnextkey (VC *V, VR t, VR q, int *k);
 
 /* ljit_v_lower.c */
 V_FUNC void vexit (VC *V, int pc, int kind);
-V_FUNC int vtruth (const VC *V, VR r);
-V_FUNC int visnil (const VC *V, VR r);
+V_FUNC int vtruth (VC *V, VR r);
+V_FUNC int visnil (VC *V, VR r);
 V_FUNC void vgoto (VC *V, int pc, int cold);
 V_FUNC void vbranch (VC *V, int cond, VR a, VR b, VWays *w);
 V_FUNC void vbranchnil (VC *V, VR r, VWays *w);
@@ -973,11 +989,12 @@ V_FUNC unsigned char *finish (TR *R);
 #if defined(TR_CHECK)
 V_FUNC int force (TR *R);
 V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
-V_FUNC void vlintcut (const VC *V, int nir);
+V_FUNC uint64_t vlintsum (const VC *V);
+#define VCHECKSUM(x)	x
 #else
 #define force(R)	1
 #define vmust(V,ok,r,what)	((void)0)  /* the compiler stops unless 'ok': value 'r' 'what' */
-#define vlintcut(V,nir)	((void)0)
+#define VCHECKSUM(x)	((void)0)
 #endif
 #if defined(LUAJ_T2CHECK)
 V_FUNC int vckoff (void);

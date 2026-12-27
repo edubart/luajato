@@ -698,7 +698,7 @@ static VR vresultat (VC *V, const VLibCall *c, VR r, int j, char t, int any, int
   if (j == 0 && (saw & ~(1 << TY_NIL)) == 1 << TY_INT) ty = TY_INT;  /* (match with '()') */
   if (!any) return vtmp(V, r, j + 1, ty, VI(r)->exit);
   r = vcopied(V, 0, VSPARE | j, &G(V->R->L)->nilvalue);
-  V->itemty[r] = (unsigned char)ty;
+  vislike(V, r, ty);
   return r;
 }
 

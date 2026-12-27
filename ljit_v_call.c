@@ -26,7 +26,7 @@ static int viscalled (const Proto *p, int pc) {
 
 /* does the function of the frame begin at 'pc' with a test of a constant, or return
    one to a test?  Then ways to it need not meet there */
-static int vknown (const VC *V, int pc) {
+static int vknown (VC *V, int pc) {
   const VFrame *F = VF, *P = &V->frames[F->parent];
   Instruction i = F->code[pc], t = P->code[F->callpc + 1];
   VR r;

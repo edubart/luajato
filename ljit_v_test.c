@@ -401,6 +401,7 @@ void vprovefn (VC *V, VR f, const Proto *p) {
   VR by;
   if (V->R->why || f == 0) return;
   if ((by = vsaysfn(V, f, p)) == 0) by = vframefn(V, f);
+  if (f < V->mark.nir) vkeep(V, &V->proof[f], sizeof(VProof));
   V->callee[V->nframes] = V->proof[f].fn = by;
   vmust(V, by != 0, f, "is maybe another function");
 }
@@ -427,6 +428,7 @@ void vprove (VC *V, VR r, VR guard) {
   int needs = vopinfo[i->op].memory;
   VProof *Q = &V->proof[r];
   if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
+  if (r < V->mark.nir) vkeep(V, Q, sizeof(*Q));
   Q->guard = guard ? guard : VF->guard; Q->a = i->a;
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
@@ -700,20 +702,34 @@ void vmust (const VC *V, int ok, VR r, const char *what) {
   abort();
 }
 
-/* the table was cut back to the values below 'nir': none of these names one that is gone */
-void vlintcut (const VC *V, int nir) {
-  int r;
-  for (r = 1; r < nir; r++) {
-    const VIns *i = VI(r);
-    int uses = vopinfo[i->op].uses;  /* (others are no values: slots, types) */
-    if (i->op == VO_LOAD || i->op == VO_ITEMN || i->op == VO_ITEMT) uses |= 2 | 8;
-    vmust(V, !(((uses & 1) && i->a >= nir) || ((uses & 2) && i->b >= nir) ||
-               ((uses & 4) && i->c >= nir) || ((uses & 8) && i->d >= nir) || i->mem >= nir),
-          (VR)r, "names one that is gone");
-#if defined(LUAJ_T2CHECK)
-    if (V->proof[r].fn >= nir) V->proof[r].fn = 0;
-#endif
+/* a sum of the tables as they are now: is it the same when all since then is undone? */
+static uint64_t sumof (uint64_t h, const void *p, size_t n) {
+  const char *b = (const char *)p;
+  uint64_t w = 0;
+  for (; n >= 8; b += 8, n -= 8) { memcpy(&w, b, 8); h = (h ^ w ^ h >> 29) * 0x9e3779b97f4a7c15u; }
+  w = 0; memcpy(&w, b, n);
+  return (h ^ w ^ h >> 29) * 0x9e3779b97f4a7c15u;
+}
+
+/* (without value 1: it is written to when there is no more room) */
+uint64_t vlintsum (const VC *V) {
+  size_t n = (size_t)V->nir;
+  int l;
+  VR r;
+  uint64_t h = sumof(14695981039346656037u, V->ir + 2, (n - 2) * sizeof(VIns));
+  h = sumof(h, V->blocks, (size_t)V->nblocks * sizeof(VBlock));
+  h = sumof(h, V->objs, (size_t)V->nobjs * sizeof(VOb));
+  h = sumof(h, V->example, n * sizeof(void *)); h = sumof(h, V->itemty, n);
+  for (l = 1; l <= V->nloops; l++) {
+    const VLoop *L = &V->loops[l];
+    h = sumof(h, L, offsetof(VLoop, in)); h = sumof(h, L->phiof, sizeof(L->phiof));
+    h = sumof(h, &L->nphi, sizeof(L->nphi));
   }
+  for (r = V->chain[VO_NEW]; r; r = VI(r)->prev) h = sumof(h, vmodel(V, r), sizeof(VModel));
+#if defined(LUAJ_T2CHECK)
+  h = sumof(h, V->proof, n * sizeof(VProof));
+#endif
+  return sumof(h, &V->heads, sizeof(V->heads));
 }
 
 

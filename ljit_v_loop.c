@@ -121,9 +121,12 @@ static int varrive (VC *V, int pc) {
   return V->R->why == NULL;
 }
 
-/* the state and the sizes, for 'vcut' */
+/* a mark: the state and the sizes, for 'vcut' */
 static void vremember (VC *V, VLoop *L) {
-  L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop; L->was = V->size;
+  L->in = V->st; L->pre = V->st.block; L->outer = (VR)V->loop; L->was = V->mark = V->size;
+  L->heads = V->heads;
+  V->marks++;
+  VCHECKSUM(L->sum = V->nir < 500 || V->marks % 16 == 0 ? vlintsum(V) : 0);  /* (it takes long) */
 }
 
 /* the step of the counted loop from 'head' on, in slot 'a': as the constant of the
@@ -240,7 +243,7 @@ static int vopen (VC *V, int head, int a, int run) {
   if (mem) { a = -1; run = 0; }
   if (V->blocks[pre].snap == 0) {
     if (V->st.snap == 0) V->st.snap = vsnap(V, head, &V->st);
-    V->blocks[pre].snap = V->st.snap;
+    vblock(V, pre)->snap = V->st.snap;
   }
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
   if (run) { VR t = RD(a + 1); if (VISOBJ(t)) vreal(V, t); RD(a + 3); }
@@ -276,68 +279,38 @@ static int vopen (VC *V, int head, int a, int run) {
   return R->why == NULL;
 }
 
-/* cut what came since loop 'L' began out of block 'B' */
-static void vcutblock (VC *V, const VLoop *L, VBlock *B) {
-  VR r, last = 0;
-  while (B->phi >= L->was.nir) B->phi = VI(B->phi)->next;
-  if (B->store >= L->was.nir) B->store = 0;
-  if (B->snap >= L->was.nsnaps) B->snap = 0;
-  if (!B->cut) return;
-  B->cut = 0;
-  for (r = B->first; r; r = VI(r)->next)
-    if (r < L->was.nir) {
-      if (r == B->store) B->before = last;
-      if (last) VOLD(last)->next = r; else B->first = r;
-      last = r;
-    }
-  if (last) { VOLD(last)->next = 0; B->last = last; }
-  else if (B->first >= L->was.nir) B->first = B->last = 0;
-}
-
-/* cut the table back to where loop 'l' began (0: the call) */
+/* All is again as it was where loop 'l' began, or an instruction (VTHISINSTR), or a call (0):
+   what came since then is cut off the tables, and what it changed before that is undone.
+   (What was learnt for the next try is in 'seen') */
 static void vcut (VC *V, int l) {
-  VLoop *L = &V->loops[l];
-  int i, b;
-  for (i = V->nir - 1; i >= L->was.nir; i--) {
-    *vchain(V, (VR)i) = VI(i)->prev;
-    V->same[V->hash[i]] = V->sib[i];
-    V->blocks[VI(i)->block].cut = 1;
-  }
-  for (b = 0; b < L->was.nblocks; b++) vcutblock(V, L, &V->blocks[b]);
-  for (i = 1; i <= L->was.nloops; i++) {
-    VLoop *M = &V->loops[i];
-    while (M->nphi > 0 && M->phiof[M->slots[M->nphi - 1]] >= L->was.nir)
-      M->phiof[M->slots[--M->nphi]] = 0;
-  }
-  for (i = V->chain[VO_NEW]; i; i = VI(i)->prev)  /* what 'vsetmeta' knew is gone */
-    if (VI(i)->mem >= L->was.nir || VI(i)->d >= L->was.nir)
-      VOLD(i)->mem = (VR)i;  /* (not ISFRESH) */
-  vlintcut(V, L->was.nir);
-  V->blocks[L->pre].term = 0;
-  V->size = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
+  const VLoop *L = &V->loops[l];
+  vmust(V, !V->full, 0, "is maybe not in the log");
+  vundo(V, L->was.nlog);
+  V->heads = L->heads;
+  V->size = V->mark = L->was; V->st = L->in; V->loop = L->outer; V->dead = 0;
   memset(&V->st.s[V->nobnames], 0, (size_t)(VNAMES - V->nobnames) * sizeof(VR));
-  for (i = 0; i < V->nobjs; i++) {  /* the table and the keys that an object got since then */
-    if (V->objs[i].real >= V->nir) V->objs[i].real = 0;
-    while (V->objs[i].n > 0 && V->objs[i].f[V->objs[i].n - 1].name >= V->nobnames) V->objs[i].n--;
-  }
+  VCHECKSUM(vmust(V, L->sum == 0 || L->sum == vlintsum(V), 0, "changed in a part that was cut off"));
 }
 
 /* value 'r' becomes one of the start of the loop 'L': 'a', then 'b' */
 static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   VIns *i = VOLD(r);
-  VBlock *B = &V->blocks[i->block];
-  VR *p, last = 0;
+  VBlock *B = vblock(V, i->block), *F;
+  VR p = 0, x;
   vmust(V, VI(a)->ty == i->ty || V->R->why, r, "starts with one of another type");
-  for (p = &V->chain[i->op]; *p != r; p = &VOLD(*p)->prev) ;
-  *p = i->prev;
-  for (p = &B->first; *p != r; p = &VOLD(*p)->next) last = *p;
-  *p = i->next;
-  if (B->last == r) B->last = last;
-  if (B->before == r) B->before = last;
-  for (p = &V->chain[VO_PHI]; *p > r; p = &VOLD(*p)->prev) ;  /* (in order: 'vcut') */
-  i->prev = *p; *p = r;
-  for (p = &V->blocks[L->first].phi; *p > r; p = &VOLD(*p)->next) ;
-  i->next = *p; *p = r;
+  for (x = V->chain[i->op]; x != r; x = VI(x)->prev) p = x;
+  if (p) VOLD(p)->prev = i->prev; else V->chain[i->op] = i->prev;
+  p = vprevious(V, B, r);
+  if (p) VOLD(p)->next = i->next; else B->first = i->next;
+  if (B->last == r) B->last = p;
+  if (B->before == r) B->before = p;
+  for (p = 0, x = V->chain[VO_PHI]; x > r; x = VI(x)->prev) p = x;  /* (in order) */
+  i->prev = x;
+  if (p) VOLD(p)->prev = r; else V->chain[VO_PHI] = r;
+  F = vblock(V, L->first);
+  for (p = 0, x = F->phi; x > r; x = VI(x)->next) p = x;
+  i->next = x;
+  if (p) VOLD(p)->next = r; else F->phi = r;
   i->op = VO_PHI; i->a = a; i->b = b; i->c = i->d = 0; i->k = 0; i->mem = 0;
   i->block = L->first;
 }
@@ -532,8 +505,8 @@ static int vnextvals (VC *V, const VLoop *L, int pc, VR poll) {
 static int vafter (VC *V, const VLoop *L, int b) {
   int s = newblock(V, b);
   if (s == 0) return 0;
-  V->blocks[b].succ[1] = (VR)s; V->blocks[b].likely = 1;
-  V->blocks[s].pred[0] = (VR)b; V->blocks[s].np = 1;
+  vblock(V, b)->succ[1] = (VR)s; vblock(V, b)->likely = 1;
+  vblock(V, s)->pred[0] = (VR)b; vblock(V, s)->np = 1;
   V->st.block = (VR)s; V->st.snap = 0;
   for (s = 0; s < V->nobnames; s++) {
     lua_Integer k;
@@ -559,7 +532,8 @@ static int vclose (VC *V, int pc) {
   VR poll, r;
   if (L->mem) {
     if (V->nobjs && V->st.snap == 0) V->st.snap = vsnap(V, L->head, &V->st);
-    vstoreall(V, &V->st, L->head, 0); poll = vempty(V, L->head); L->nphi = 0;
+    vstoreall(V, &V->st, L->head, 0); poll = vempty(V, L->head);
+    vkeep(V, &L->nphi, sizeof(int)); L->nphi = 0;
   }
   else {  /* (a new one: with the values that the next turn begins with) */
     poll = vsnap(V, L->a >= 0 ? pc : L->head, &V->st);
@@ -588,19 +562,19 @@ static int vclose (VC *V, int pc) {
     if (R->why) return 0;
   }
   b = V->st.block;
-  V->blocks[b].snap = poll;
+  vblock(V, b)->snap = poll;
   r = appendx(V, VO_LITTER, 0, 0, 0, 0, L->first, b, poll);
   VNEW(r)->moved = L->a >= 0 && !L->left;  /* ('vlittercode') */
-  L->last = (VR)(V->nblocks - 1);
-  V->blocks[b].succ[0] = L->first; V->blocks[L->first].pred[1] = (VR)b; V->blocks[L->first].np = 2;
+  vkeep(V, &L->last, sizeof(VR)); L->last = (VR)(V->nblocks - 1);
+  vblock(V, b)->succ[0] = L->first; vblock(V, L->first)->pred[1] = (VR)b; vblock(V, L->first)->np = 2;
   if (L->a >= 0) {
     append(V, VO_LOOP, 0, L->counter, L->index, 0, L->step, b);
-    V->blocks[b].term = VT_LOOP;
+    vblock(V, b)->term = VT_LOOP;
     V->loop = L->outer;
     if (!vafter(V, L, b)) return 0;
   }
   else {
-    V->blocks[b].term = VT_FALL;
+    vblock(V, b)->term = VT_FALL;
     V->loop = L->outer; V->dead = 1;
   }
   if (L->run) vlistend(V, pc, L->a - VF->off, PURE(VO_LAST, TY_INT, L->index, vconstint(V, -1), 0),
@@ -640,7 +614,7 @@ static int vforprep (VC *V, int pc) {
     vgoto(V, luaJ_target(VF->code, pc), 1);
   }
   if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return V->R->why == NULL; }
-  V->blocks[yes].snap = V->st.snap;  /* (again from here) */
+  vblock(V, yes)->snap = V->st.snap;  /* (again from here) */
   c = vintarith(V, VO_SUB, down ? init : lim, down ? lim : init);
   if (!ISK(by) || KINT(by) != 1) {
     if (!ISK(c)) PURE(VO_GE, 0, c, vconstint(V, 0), 0);
@@ -686,7 +660,7 @@ static int vipairs (VC *V, int pc) {
     vgoto(V, end + 2, 1);
   }
   if ((yes = vtakeway(V, &w, 1)) == 0) { V->dead = 1; return R->why == NULL; }
-  V->blocks[yes].snap = V->st.snap;  /* (again from here) */
+  vblock(V, yes)->snap = V->st.snap;  /* (again from here) */
   seen->count = vaddk(V, n, -1);
   seen->ver = V->st.v[VK_TAGS]; seen->tver = V->st.v[VK_TAG(ty)];
   ra[a + 3] = vconstint(V, 1);
@@ -799,7 +773,7 @@ static int vturn (VC *V, int pc) {
     }
     V->st.snap = 0;
     if (run)  /* (the new item is no value yet) */
-      V->blocks[no].snap = vsnap(V, pc, &V->st);
+      vblock(V, no)->snap = vsnap(V, pc, &V->st);
     c = vaddk(V, c, -1);
     if (run) seen->count = c; else ra[a] = c;
     ra[a + (run ? 3 : 2)] = vintarith(V, VO_ADD, iv, step);
@@ -876,7 +850,7 @@ static int vmore (VC *V, VR x, VR y, int a, int call, int first, int keep) {
   ra[3] = ra[4] = vconstbits(V, TY_NIL, 0);
   vgoto(V, call + 2, first);
   if ((no = vtakeway(V, &w, 0)) == 0) return 0;
-  V->blocks[no].snap = V->st.snap;
+  vblock(V, no)->snap = V->st.snap;
   return no;
 }
 
@@ -922,7 +896,7 @@ static VR vitemof (VC *V, VR t, VR q, int ty, const TValue *o, VR guard) {
   VPlace P;
   if (ty == TY_WAYS) {
     VR v = vany(V, t, q, 0, 0, TY_WAYS);
-    V->itemty[v] = (unsigned char)vtypeof(o);
+    vislike(V, v, vtypeof(o));
     return v;
   }
   P = vitemat(ARRAYOF(t), q, 0, o);
@@ -1015,7 +989,7 @@ static int vlistturn (VC *V, int pc, int a, int first) {
   vseen(V, t, 1, &o);
   v = ISK(q) ? vany(V, t, 0, 0, (int)KINT(q), TY_WAYS) : vany(V, t, q, 0, 0, TY_WAYS);
   if (V->R->why) return -1;
-  V->itemty[v] = (unsigned char)vtypeof(&o);
+  vislike(V, v, vtypeof(&o));
   vmore(V, PURE(VO_TMPI, TY_INT, v, 0, 0), vconstint(V, LUA_VNIL), a, call, first, !first);
   if (first) ra[a + 2] = vconstbits(V, TY_NIL, 0);  /* (or else it may be one to be closed) */
   ra[a + 3] = q;

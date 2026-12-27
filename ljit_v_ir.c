@@ -28,6 +28,41 @@ static int vfull (VC *V, const char *why) {
   return fail(V->R, why);
 }
 
+/* the 'n' bytes at 'p' are about to change: 'vcut' puts them back */
+static inline __attribute__((always_inline)) void vkeep (VC *V, void *p, size_t n) {
+  const size_t what[2] = {(size_t)p, n};
+  size_t all = ((n + 7) & ~(size_t)7) + sizeof(what);
+  if (V->nlog + (int)all > VMAXLOG) { vfull(V, "v:log"); return; }
+  memcpy(V->log + V->nlog, p, n);
+  V->nlog += (int)all;
+  memcpy(V->log + V->nlog - sizeof(what), what, sizeof(what));
+}
+
+/* all is as it was when the log had 'n' bytes */
+static void vundo (VC *V, int n) {
+  while (V->nlog > n) {
+    size_t what[2];
+    memcpy(what, V->log + V->nlog - sizeof(what), sizeof(what));
+    V->nlog -= (int)(((what[1] + 7) & ~(size_t)7) + sizeof(what));
+    memcpy((void *)what[0], V->log + V->nlog, what[1]);
+  }
+}
+
+/* to write into value 'r', or into block 'b', which may be older than the last mark */
+VIns *vold (VC *V, VR r) {
+  if (r < V->mark.nir) vkeep(V, &V->ir[r], sizeof(VIns));
+  return &V->ir[r];
+}
+
+static VBlock *vblock (VC *V, int b) {
+  VBlock *B = &V->blocks[b];
+  if (b < V->mark.nblocks && B->kept != V->marks) {  /* (once is enough) */
+    vkeep(V, B, sizeof(*B));
+    B->kept = V->marks;
+  }
+  return B;
+}
+
 static int newblock (VC *V, int idom) {
   VBlock *b = &V->blocks[V->nblocks];
   if (V->nblocks >= VMAXBL - 1) return vfull(V, "v:blocks");
@@ -38,8 +73,9 @@ static int newblock (VC *V, int idom) {
 }
 
 static void vfall (VC *V, int b, int to) {
-  V->blocks[b].term = VT_FALL; V->blocks[b].succ[0] = (VR)to;
-  V->blocks[to].pred[V->blocks[to].np++] = (VR)b;
+  VBlock *B = vblock(V, b), *T = vblock(V, to);
+  B->term = VT_FALL; B->succ[0] = (VR)to;
+  T->pred[T->np++] = (VR)b;
 }
 
 /* the three that write there: 'append', and these two */
@@ -61,7 +97,9 @@ static int vexfits (const VC *V, VR r, const void *o) {
 static void vexis (VC *V, VR r, const void *o) {
   int fits = VISMADE(r) || vexfits(V, r, o);
   vmust(V, fits, r, "has an example of another type");
-  if (!VISMADE(r)) EXAMPLE(r) = fits ? o : NULL;
+  if (VISMADE(r)) return;
+  if (r < V->mark.nir) vkeep(V, &EXAMPLE(r), sizeof(o));
+  EXAMPLE(r) = fits ? o : NULL;
 }
 
 /* the object 'o', if it is one, is an example of the value 'r'.  Not if that has another
@@ -71,6 +109,12 @@ static void vexof (VC *V, VR r, const TValue *o) {
   int ty = VI(r)->ty;
   if (o && (iscollectable(o) || ttislcf(o)) && (ty == vtypeof(o) || ty >= TY_OPT))
     vexis(V, r, val_(o).p);
+}
+
+/* 'itemty' of 'r' */
+static void vislike (VC *V, VR r, int ty) {
+  if (r < V->mark.nir) vkeep(V, &V->itemty[r], 1);
+  V->itemty[r] = (unsigned char)ty;
 }
 
 /* 'm' is the model of the table 'r', which was just made here */
@@ -100,6 +144,13 @@ static VR *vchain (VC *V, VR r) {
   return &V->chain[VI(r)->op == VO_K ? VO_MAX + VKHASH(b) : VI(r)->op];
 }
 
+/* what is before 'r' in its block 'B', or 0 */
+static VR vprevious (const VC *V, const VBlock *B, VR r) {
+  VR p = 0, x;
+  for (x = B->first; x != r; x = VI(x)->next) p = x;
+  return p;
+}
+
 static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) {
   VIns *i = &V->ir[V->nir];
   VR *ch;
@@ -109,23 +160,23 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
   i->a = (VR)a; i->b = (VR)b; i->c = (VR)c; i->k = k; i->block = (VR)block;
   i->from = V->frame << 24 | V->pc;
   if (op > VO_SLOT && op != VO_PUT) {
-    VDECIDED(a); VDECIDED(b);
-    if (vopinfo[op].uses & 4) VDECIDED(c);  /* (else it may be a slot or a type) */
+    VDECIDED(i->a); VDECIDED(i->b);
+    if (vopinfo[op].uses & 4) VDECIDED(i->c);  /* (else it may be a slot or a type) */
   }
   ch = vchain(V, (VR)V->nir); i->prev = *ch; *ch = (VR)V->nir;
-  ch = &V->same[V->hash[V->nir] = VHASH(op, a, b, k)];
+  ch = &V->same[VHASH(op, a, b, k)];
   V->sib[V->nir] = *ch; *ch = (VR)V->nir;
   EXAMPLE(V->nir) = NULL; V->itemty[V->nir] = 0;
-  if (op == VO_PHI) { i->next = V->blocks[block].phi; V->blocks[block].phi = (VR)V->nir; }
+  if (op == VO_PHI) { i->next = V->blocks[block].phi; vblock(V, block)->phi = (VR)V->nir; }
   else if (op != VO_K && op != VO_OBJ) {
-    VBlock *B = &V->blocks[block];
-    VR *at = B->last ? &VOLD(B->last)->next : &B->first;
-    if (B->last && VI(B->last)->op == VO_CMP) {  /* (a slot: before the end) */
-      for (at = &B->first; *at != B->last; at = &VOLD(*at)->next) ;
-      i->next = B->last;
+    VBlock *B = vblock(V, block);
+    VR at = B->last;
+    if (at && VI(at)->op == VO_CMP) {  /* (a slot: before the end) */
+      i->next = at; at = vprevious(V, B, at);
     }
     else B->last = (VR)V->nir;
-    *at = (VR)V->nir;
+    if (at) VOLD(at)->next = (VR)V->nir;
+    else B->first = (VR)V->nir;
   }
   V->nir++;
   vmade(V, (VR)(V->nir - 1));
@@ -313,7 +364,10 @@ static Table *vtable (const VC *V, VR t) {
 static VR vseenlive (VC *V, VR r, int s) {
   const TValue *o = frameval(V->R, s);
   if (V->R->early || s >= V->R->p->maxstacksize || ISK(r) || !ISPTR(VI(r)->ty)) return r;
-  if (VI(r)->op == VO_NEW) { if (o && ttistable(o)) vmodel(V, r)->live = hvalue(o); }
+  if (VI(r)->op == VO_NEW) {
+    VModel *m = vmodel(V, r);
+    if (o && ttistable(o)) { vkeep(V, &m->live, sizeof(m->live)); m->live = hvalue(o); }
+  }
   else if (V->example[r] == NULL || (VI(r)->op == VO_PHI && VI(VI(r)->a)->op == VO_NEW))
     vexof(V, r, o);
   return r;
@@ -323,7 +377,7 @@ static VR vseenlive (VC *V, VR r, int s) {
    it is probably a 'like' (0: that is not known) */
 static VR vanyin (VC *V, int k, int like, int block) {
   VR r = append(V, VO_ANY, TY_WAYS, 0, 0, 0, k, block);
-  V->itemty[r] = (unsigned char)like;
+  vislike(V, r, like);
   return r;
 }
 
@@ -382,7 +436,7 @@ static VR vslot (VC *V, int e, int s) {
     if (f == NULL || (k = vnewspare(V, 1)) == 0) return 1;
     r = append(V, VO_SLOTA, TY_WAYS, 0, 0, 0, s, b);
     VNEW(r)->d = (VR)k;
-    V->itemty[r] = (unsigned char)vtypeof(o);  /* (a guess) */
+    vislike(V, r, vtypeof(o));  /* (a guess) */
     vexof(V, r, o);
     return r;
   }
@@ -409,7 +463,9 @@ VR vread (VC *V, VState *q, int s) {
   if (r & VLAZY) {
     VLoop *L = &V->loops[r & 0xff];
     if (L->phiof[s] == 0) {
-      L->phiof[s] = vloopphi(V, L, s);
+      VR p = vloopphi(V, L, s);
+      vkeep(V, &L->phiof[s], sizeof(VR)); vkeep(V, &L->nphi, sizeof(int));
+      L->phiof[s] = p;
       L->slots[L->nphi++] = (VR)s;
     }
     return vseenlive(V, L->phiof[s], s);
@@ -589,9 +645,10 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
   if (op == VO_LOAD || op == VO_ITEMN) VNEW(r)->d = guard;  /* ('vcarry') */
   vprove(V, r, guard);
   if (early) {
-    VR *at = B->before ? &VOLD(B->before)->next : &B->first;
-    VOLD(last)->next = 0; B->last = last;
-    VNEW(r)->next = *at; *at = r; B->before = r;
+    VOLD(last)->next = 0; B->last = last;  /* ('appendx' kept 'B', too) */
+    if (B->before) { VNEW(r)->next = VI(B->before)->next; VOLD(B->before)->next = r; }
+    else { VNEW(r)->next = B->first; B->first = r; }
+    B->before = r;
     return r;
   }
   return VERIFY(r, blk == V->st.block ? VCLOADED : VCMOVED);

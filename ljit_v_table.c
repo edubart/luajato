@@ -43,7 +43,7 @@ static void vchanges (VC *V, int which, VSet m) {
 
 /* one that changes something: here, and no exit from before it is good after it */
 static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
-  VBlock *B = &V->blocks[V->st.block];
+  VBlock *B = vblock(V, V->st.block);
   VR before = B->last, r = append(V, op, ty, a, b, c, k, V->st.block);
   if (B->store == 0) { B->store = r; B->before = before; B->osnap = V->st.snap; }
   V->st.snap = 0;
@@ -484,7 +484,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
     vnometa(V, t, TM_NEWINDEX);
     if (vt == TY_NIL) { WORLD(VO_BOUND, 0, t, b, (int)k - 1); ty = 0; }
     else {
-      V->itemty[t] = (unsigned char)vt;
+      vislike(V, t, vt);
       vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, VK_ARR);
       if (ISNUM(v)) ty = TY_MIX;
       else if (vt != TY_TAB && vt != TY_STR && vt != TY_BOOL) ty = 0;  /* (variants) */
@@ -555,7 +555,7 @@ static int vitemtype (VC *V, VR t, VR b, lua_Integer k, int store, TValue *o) {
     ty = V->read.ty;
   ty = vexpect(f, ty);
   if (f && (f->failed & FAILED_FLT) && ty == TY_MIX)
-    V->itemty[t] = TY_MIX;  /* (integers among floats are anywhere; a float among integers
+    vislike(V, t, TY_MIX);  /* (integers among floats are anywhere; a float among integers
                                often is only the first item) */
   else if (ISNUMTY(ty) && V->itemty[t] == TY_MIX) ty = TY_MIX;
   if (!store && ty == 0 && f == NULL) {
@@ -570,7 +570,7 @@ static int vitemtype (VC *V, VR t, VR b, lua_Integer k, int store, TValue *o) {
 /* the item b + k of 't', which had several types, now 'ty': 'is' by 'vonetype'; '*o': one */
 static VR vmanyitem (VC *V, VR t, VR b, lua_Integer k, int is, int ty, TValue *o) {
   VR r = vany(V, t, b, 0, (int)k, is);
-  if (is == TY_WAYS) V->itemty[r] = (unsigned char)ty;
+  if (is == TY_WAYS) vislike(V, r, ty);
   else if (vtypeof(o) != (ty = is - TY_OPT)) vsuchitem(V, t, ty, o);
   if (vtypeof(o) == ty) vexof(V, is == TY_WAYS ? r : VI(r)->a, o);
   return r;
@@ -739,7 +739,7 @@ static int vfieldtypes (VC *V, VR t, VR key, const TRFact *f, TValue *o, int *ha
 /* 'r', which may have several types, is probably one like '*o' */
 static VR vanylike (VC *V, VR r, const TValue *o) {
   vexof(V, VI(r)->ty == TY_OPT ? VI(r)->a : r, o);
-  if (VI(r)->ty == TY_WAYS) V->itemty[r] = (unsigned char)vtypeof(o);
+  if (VI(r)->ty == TY_WAYS) vislike(V, r, vtypeof(o));
   return r;
 }
 

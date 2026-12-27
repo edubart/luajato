@@ -6,13 +6,13 @@
 
 
 void vexit (VC *V, int pc, int kind) {
-  VBlock *b = &V->blocks[V->st.block];
+  VBlock *b = vblock(V, V->st.block);
   VR x = vsnap(V, pc, &V->st);
   b->term = VT_EXIT; b->kind = (unsigned char)kind; b->snap = x;
 }
 
 /* what a test of 'r' gives: 0, 1, or -1: not known */
-int vtruth (const VC *V, VR r) {
+int vtruth (VC *V, VR r) {
   int ty = VI(r)->ty;
   VDECIDED(r);
   if (ty == TY_OPT || ty == TY_WAYS) return -1;
@@ -20,7 +20,7 @@ int vtruth (const VC *V, VR r) {
   return ty != TY_NIL;
 }
 
-int visnil (const VC *V, VR r) {
+int visnil (VC *V, VR r) {
   if (!VKNOWN(r)) return 0;
   VDECIDED(r);
   return VI(r)->ty == TY_NIL;
@@ -63,12 +63,12 @@ void vgoto (VC *V, int pc, int cold) {
 /* two ways lead on from the end of block 'b', which is a 'term' */
 static int vfork (VC *V, int b, int term) {
   int k;
-  V->blocks[b].term = (unsigned char)term;
+  vblock(V, b)->term = (unsigned char)term;
   for (k = 0; k < 2; k++) {
     int to = newblock(V, b);
-    V->blocks[b].succ[k] = (VR)to;
+    vblock(V, b)->succ[k] = (VR)to;
     if (to == 0) return 0;
-    V->blocks[to].pred[0] = (VR)b; V->blocks[to].np = 1;
+    vblock(V, to)->pred[0] = (VR)b; vblock(V, to)->np = 1;
   }
   return 1;
 }
@@ -117,7 +117,7 @@ VR vmarker (VC *V) { return append(V, VO_NOP, 0, 0, 0, 0, 0, V->st.block); }
 /* all values that 'pc' needs go to their slots, at the end of the block of 'q'; 'all':
    objects that no code reads again too, as they are not collected before that */
 void vstoreall (VC *V, VState *q, int pc, int all) {
-  VBlock *B = &V->blocks[q->block];
+  VBlock *B = vblock(V, q->block);
   VSet set = 0;  /* slots below VSETBITS that have another value now */
   unsigned char on[VFLD];
   int s;
@@ -177,9 +177,9 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   for (s = 0; s < V->top; s++) q->s[s] = on[s] ? 0 : VDEAD;
   for (; s < VFLD; s++) E->old[s] = VDEAD;
   memset(&q->s[VFLD], 0, (VNAMES - VFLD) * sizeof(VR));  /* (no objects) */
-  q->era = V->blocks[b].era = (VR)V->neras;
+  q->era = vblock(V, b)->era = (VR)V->neras;
   E->block = q->block = (VR)b;
-  E->snap = q->snap = V->blocks[b].snap = vempty(V, pc);
+  E->snap = q->snap = vblock(V, b)->snap = vempty(V, pc);
   if (q->open != VOPENMEM) V->snaps[E->snap].open = q->open;  /* (two ways that meet) */
   mk = vmarker(V);
   for (s = 0; s < 64; s++) q->v[s] = mk;
@@ -234,7 +234,7 @@ static int visfn (VC *V, int a) {
 
 /* a VO_T1 of 'kind' for the instruction at 'pc', at the end of the current block */
 static void vputt1 (VC *V, int pc, int kind) {
-  VBlock *B = &V->blocks[V->st.block];
+  VBlock *B = vblock(V, V->st.block);
   vstoreall(V, &V->st, pc, 1);
   append(V, VO_T1, kind, 0, 0,
          vtakes(VF->code[pc]) && V->st.open != VOPENMEM ? V->st.open : 0,
@@ -325,7 +325,7 @@ VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
 
 /* the return or tail call at 'pc' of the region's function, as in tier 1 */
 static int vlast (VC *V, int pc) {
-  VBlock *B = &V->blocks[V->st.block];
+  VBlock *B = vblock(V, V->st.block);
   vputt1(V, pc, 0);
   B->term = VT_LAST; B->snap = vempty(V, pc);
   V->dead = 1;
@@ -384,7 +384,7 @@ static int vtypename (VC *V, VR x, const TString *name) {
   if (k >= 0 && luaJ_name(V->R->L, LUA_TLIGHTUSERDATA) != name) {
     VR v = VI(VI(VI(x)->b)->a)->a;  /* (its tag & 15 is the index) */
     if (V->itemty[v] != tys[k] && !(k == LUA_TNUMBER && V->itemty[v] == TY_INT)) {
-      V->itemty[v] = tys[k]; vexis(V, v, NULL);
+      vislike(V, v, tys[k]); vexis(V, v, NULL);
     }
     return k;
   }
@@ -877,6 +877,7 @@ static int vcallat (VC *V, int pc) {
   if (V->st.open != VOPENMEM && vcall(V, pc))
     return V->frame == f ? pc + 1 : VF->nextra > 0;  /* (done: OP_VARARGPREP) */
   if (V->frame > 0 || GET_OPCODE(VF->code[pc]) == OP_CALL) return vrefuse(V, NULL);
+  if (V->full) return -1;  /* (nor could 'vcut' put all back) */
   vcut(V, 0); V->R->why = NULL;
   return vlast(V, pc) ? pc + 1 : -1;
 }
@@ -1038,6 +1039,7 @@ static int vbegin (VC *V, int *isnew) {
     *isnew = !isnext && !VF->seen[0].each;
     return 1;
   }
+  if (V->full) return 0;
   R->why = NULL;
   vcut(V, 0);
   if (!visfn(V, a) || isnext || (o != NULL && vnolearn(o))) vsettier1(V, S->end, 1);
@@ -1092,7 +1094,7 @@ int vbuild (VC *V) {
   V->nobnames = VFLD;
   (void)newblock(V, 0);
   (void)vsnap(V, pc, &V->st);  /* (number 1: at the entry) */
-  V->st.snap = V->blocks[0].snap = 1;
+  V->st.snap = vblock(V, 0)->snap = 1;
   (void)appendx(V, VO_LITTER, 0, 0, 0, 0, -1, 0, 1);
   if (!vbegin(V, &isnew)) return 0;
   for (;;) {
@@ -1119,6 +1121,7 @@ int vbuild (VC *V) {
       s = vback(V, at, at, pc, -1, 0);
       isnew = (s == at); pc = at;
     }
+    if (V->full) return 0;  /* (the log may lack what 'vreopen' needs) */
     if (V->redo) {
       vdropway(V, V->pc, V->loops[V->redo].frame);
       R->why = NULL;
@@ -1132,6 +1135,7 @@ int vbuild (VC *V) {
       V->dead = 1; pc--;
     }
   }
+  V->mark.nir = V->mark.nblocks = 0;  /* (nothing is undone from here on) */
   vslotsfirst(V);
   return 1;
 }
