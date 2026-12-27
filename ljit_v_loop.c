@@ -104,13 +104,13 @@ static int varrive (VC *V, int pc) {
   VPend *last = vway(V, pc);
   if (!V->dead && !vwayon(V, pc, 0)) return 0;
   if (last == NULL) return 1;
-  if (at == pc && VF->seen[pc - VF->scan->head].alt) last->cold = -1;
+  if (last->st.alt) last->cold = -1;
   for (pass = -1; pass < 2; pass++)  /* (first the usual ones) */
     for (i = 0; i < V->npend; i++) {
       VPend *p = &V->pend[i];
       if (p->pc != pc || p->frame != V->frame || p->cold > pass) continue;
-      if (!V->dead && V->st.open != p->st.open && V->st.open != VOPENMEM &&
-          p->st.open != VOPENMEM) continue;
+      if (!V->dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
+          V->st.open != VOPENMEM && p->st.open != VOPENMEM))) continue;
       p->pc = -1;
       if (V->dead) {
         V->st = p->st; V->dead = 0;
@@ -1064,14 +1064,13 @@ static int valone (const VC *V, int pc) {
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
 static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, out = -1, f = V->frame;
-  int real = f == 0 && VF->seen[pc - VF->scan->head].alt == VREAL;  /* (its short way is in) */
+  int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
   if (V->refused && vunseen(V, pc)) out = EX_GUARD;
   else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
   if (out >= 0) {
     vforgive(V);
-    vdropway(V, pc, f);
     vcut(V, VTHISINSTR);
     vexit(V, pc, out); V->dead = 1;
     return pc + 1;
@@ -1087,7 +1086,6 @@ static int vrefused (VC *V, int pc, int *isnew) {
   vsettier1(V, q, V->frame == 0 && !real);
   for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].frame == 0 && !V->loops[l].mem) p = l;
-  vdropway(V, pc, p < 0 ? V->frame : 0);
   if (p < 0) {
     vcut(V, VTHISINSTR);
     if (V->frame == 0 && !real) return pc;

@@ -740,17 +740,6 @@ static int vlower (VC *V, int pc) {
   return 1;
 }
 
-/* what was done from the call in frame 'f' on that led to 'pc', or from there, is
-   dropped */
-void vdropway (VC *V, int pc, int f) {
-  int g = V->frame;
-  for (;; g = V->frames[g].parent) {
-    V->frames[g].seen[pc - V->frames[g].scan->head].alt = 0;
-    if (g <= f) return;
-    pc = V->frames[g].callpc;
-  }
-}
-
 /* can this be a VO_T1 in an inlined function?  It goes on in one place, and leaves
    nothing behind that a return of the function has to end */
 int vsimple (Instruction i) {
@@ -969,6 +958,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
                                             : GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
       F->seen[pc - F->scan->head].peel != PEEL_NOW && !vloophead(V, pc)) return -1;
   *isnew = V->refused = 0;
+  V->alt = V->st.alt; V->st.alt = 0;
   /* (for when it is refused later) */
   vremember(V, &V->loops[VTHISINSTR]);
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
@@ -1123,7 +1113,6 @@ int vbuild (VC *V) {
     }
     if (V->full) return 0;  /* (the log may lack what 'vreopen' needs) */
     if (V->redo) {
-      vdropway(V, V->pc, V->loops[V->redo].frame);
       R->why = NULL;
       s = vreopen(V, V->redo); isnew = 1; f = V->frame;
       if (s < 0 && (V->refused = f > 0)) { pc = VF->callpc; f = VF->parent; }

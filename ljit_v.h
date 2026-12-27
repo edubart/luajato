@@ -410,6 +410,9 @@ typedef struct VState {
   VR block, snap;      /* snap: an exit that is good from here on, or 0 */
   VR open;             /* VOPENTO(s): what an open call or '...' left ends before slot s, and
                           the next instruction takes it; 0: nothing is open; or VOPENMEM */
+#define VREAL	255
+  VR alt;              /* the way leads to a CALL: 1 + the function that it has there, of those
+                          that 'vchoose' knows; VREAL: that is called, not inlined; else 0 */
   VR era;
 } VState;
 
@@ -530,9 +533,6 @@ typedef struct VSeen {
                            its items then */
   VR world, nodes;     /* over 'next': the version of VK_KEYS at its last step, and
                           where the nodes of the table are */
-#define VREAL	255
-  unsigned char alt;   /* the functions that a CALL did not find so far ('vchoose'), or
-                          VREAL: it is made */
   unsigned char run;
   unsigned char each;  /* over 'ipairs': 1: the items have any type ('veach') */
   unsigned char peel;  /* PEEL_* */
@@ -620,6 +620,7 @@ typedef struct VC {
   int again;           /* so many tables that follow are like 'like': 'vallturns' */
   Table *like;
   int redo;            /* a loop to begin again: it changes more than was known */
+  int alt;             /* 'st.alt' where this instruction began */
   int refused;         /* the last instruction needs a VO_T1 */
   int full;            /* no more room in one of the tables: nothing else helps */
   int raw;             /* 'vitem' is for 'rawget' or 'rawset': no metamethod counts */
@@ -938,7 +939,6 @@ V_FUNC int vtest (VC *V, int pc, VR x, VR y, int cond);
 V_FUNC VR voperandc (VC *V, Instruction i);
 V_FUNC int vclassed (const VC *V, VR t);
 V_FUNC unsigned char veach (VC *V, int pc, int end, VR t);
-V_FUNC void vdropway (VC *V, int pc, int f);
 V_FUNC int vsimple (Instruction i);
 V_FUNC int vbuild (VC *V);
 

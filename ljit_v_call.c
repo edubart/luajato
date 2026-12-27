@@ -390,7 +390,7 @@ static void vnoway (VC *V) {
     p->st.s[k] = k - func < F->nargs ? F->in[k - func] : VDEAD;
   if (GETARG_B(P->code[F->callpc]) == 0)
     p->st.open = (VR)VOPENTO(func + F->nargs);
-  P->seen[F->callpc - P->scan->head].alt = VREAL;
+  p->st.alt = VREAL;
   V->dead = 1;
 }
 
@@ -576,15 +576,14 @@ static VR vsetfn (VC *V, int pc, VR fn) {
    way of its own: when 'vbuild' is through one, it comes back to the CALL for the next.  What
    is known of '*to' on this one, which then is a constant if it is a C function: CALLEE_... */
 static int vchoose (VC *V, int pc, VR *to) {
-  unsigned char *alt = &VF->seen[pc - VF->scan->head].alt;  /* (the next one is alt - 1) */
   void *c[MAXCALLEE];
   int n, isnew, k, isc = VI(*to)->ty == TY_CFN;
   const TRFact *f = vfact(V, VF->code + pc);
   VR fn = *to, is = 0;
-  if (*alt == VREAL) return fail(V->R, "v:call");
+  VPend *next = NULL;
+  if (V->alt == VREAL) return fail(V->R, "v:call");
   n = vcallees(V, pc, fn, c, &isnew);
-  k = *alt ? *alt - 1 : isnew ? -1 : 0;  /* (-1: that of 'fn' as it is) */
-  *alt = 0;
+  k = V->alt ? V->alt - 1 : isnew ? -1 : 0;  /* (-1: that of 'fn' as it is) */
   if (n == 0 && V->example[fn] &&
       (f == NULL || (isc && !(f->types & 1 << TY_CFN)))) return CALLEE_ANY;
   if (k >= 0) vexis(V, fn, c[k]);
@@ -608,12 +607,12 @@ static int vchoose (VC *V, int pc, VR *to) {
             &w);
     if (!vbothways(V, &w)) return 0;
     vtakeway(V, &w, 0);
-    if (vpend(V, V->frame, pc, 0) == NULL) return 0;
+    if ((next = vpend(V, V->frame, pc, 0)) == NULL) return 0;
+    next->st.alt = (VR)(k + 2);
     vtakeway(V, &w, 1);
-    *alt = (unsigned char)(k + 2);
   }
   if (isc) *to = vsetfn(V, pc, is);
-  return *alt ? CALLEE_KNOWN : CALLEE_LAST;
+  return next ? CALLEE_KNOWN : CALLEE_LAST;
 }
 
 /* The function of the CALL at 'pc'.  If that found a Lua function once, and a C function
