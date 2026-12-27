@@ -547,7 +547,7 @@ w("for k = 1, " .. (WARM + 50) .. " do")
 w([==[
   log("K " .. k .. " " .. tostring(pcall(calls, k)))
   canact = false
-  if k % 16 == 0 and gethook() then sethook() end
+  if k % 16 == 0 and type(gethook()) == "function" then sethook() end  -- (LUA_JIT_FORCE sets a C hook)
   if k % 8 == 0 then debug.setmetatable(0, nil); debug.setmetatable(nil, nil) end
   if nact > 400 and nev > 1500 then break end
 end
