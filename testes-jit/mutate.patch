@@ -2154,7 +2154,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -657,3 +657,3 @@
+@@ -659,3 +659,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2381,12 +2381,12 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
-@@ -272,3 +272,3 @@
+@@ -280,3 +280,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -392,3 +392,3 @@
+@@ -399,3 +399,3 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
 +      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
@@ -2475,12 +2475,12 @@
      u = V->snapslots[s->at + j].v;
 --- a/ljit_v_link.c
 +++ b/ljit_v_link.c
-@@ -121,3 +121,3 @@
+@@ -124,3 +124,3 @@
    uint64_t b; memcpy(&b, &x, 8);
 -  return (b & (((uint64_t)1 << 52) - 1)) == 0;
 +  return (b & (((uint64_t)1 << 52) - 1)) == 0 || luaJ_mutated("t2.div.pow2");
  }
-@@ -146,8 +146,9 @@
+@@ -149,8 +149,9 @@
    else {
 -    int small = (mod == 2 && c >> 32 == 0);
 +    int small = (mod == 2 && (c >> 32 == 0 || luaJ_mutated("t2.imods.divisor")));
@@ -2493,7 +2493,7 @@
 -    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
 +    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
      it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
-@@ -279,2 +280,3 @@
+@@ -292,2 +293,3 @@
      case JIT_HOLE_PC1: *v = item->pc1; break;
 +    case JIT_HOLE_MUT: *v = luaJ_muthole; break;
      case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
@@ -2863,31 +2863,31 @@
 -    if (ty == TY_NIL) vnometa(V, t, TM_NEWINDEX);
 +    if (ty == TY_NIL && !luaJ_mutated("t2.val.nilset")) vnometa(V, t, TM_NEWINDEX);
    }                                                   /* (a nil was just stored) */
-@@ -599,3 +600,3 @@
+@@ -601,3 +602,3 @@
    vitemchk(V, t, &P, &ty);
 -  if (ty == TY_NIL) vnometa(V, t, TM_INDEX);
 +  if (ty == TY_NIL && !luaJ_mutated("t2.val.nilget")) vnometa(V, t, TM_INDEX);
    return V->R->why ? 1 : vreadat(V, &P, ty);
-@@ -671,2 +672,3 @@
+@@ -673,2 +674,3 @@
      P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
 +    if (luaJ_mutated("t2.val.findguard")) P.guard = 0;
    }
-@@ -835,3 +837,3 @@
-   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || f == NULL ||
--      !(f->failed & FAILED_EARLY)) return;
-+      !(f->failed & FAILED_EARLY) || luaJ_mutated("t2.val.again")) return;
-   if (istab && f->inherits <= 0) f->inherits = vinherits(V, hvalue(o), key);
-@@ -897,3 +899,3 @@
+@@ -836,3 +838,3 @@
+   if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
+-      vtypeof(o) != TY_TAB) return;
++      vtypeof(o) != TY_TAB || luaJ_mutated("t2.val.again")) return;
+   if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
+@@ -898,3 +900,3 @@
  static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
 -  if (ty == TY_NIL || ty == 0)
 +  if (ty == TY_NIL || (ty == 0 && !luaJ_mutated("t2.val.anymeta")))
      vnometa(V, t, TM_NEWINDEX);
-@@ -975,3 +977,3 @@
+@@ -976,3 +978,3 @@
      int a = V->loops[l].a;
 -    if (a >= 0 && (s == a || s == a + 1)) return -1;
 +    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
    }
-@@ -1007,3 +1009,3 @@
+@@ -1008,3 +1010,3 @@
      fn = f->up[n].v; at = f->up[n].at;
 -    guard = f->up[n].guard;
 +    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;
