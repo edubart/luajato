@@ -35,7 +35,8 @@
 **     are in their registers here (else GCC moves them aside and back in
 **     stencils with several ends); JIT_F2IGO(n,v,l), JIT_I2DT(i) and JIT_FTMP: (optional,
 **     see there)
-**     JIT_V64(h): any 64-bit value; JIT_DECJNZ(c,l); JIT_I2D(i): (optional)
+**     JIT_V64(h): any 64-bit value; JIT_DECJNZ(c,l); JIT_DECJNZP(c,l,p),
+**     JIT_I2D(i): (optional)
 **     an integer as a double; JIT_SHIFTK(ins,o,x,h): (optional) 'x o h' for a
 **     shift 'o' (instruction 'ins') by a hole in [0, 63]; JIT_PLUSIDX(i,h):
 **     (optional) integer 'i' plus a value in [0, 255] minus 128;
@@ -224,7 +225,12 @@ char *jit_plus (const void *p, const void *s) {
 /* 'if (c-- != 0) goto l' for an integer register */
 #define JIT_DECJNZ(c,l)  \
 	__asm__ goto("subq $1, %0; jnc %l[" #l "]" : "+r"(c) : : "cc" : l)
-/* the same in memory */
+/* 'if (c-- == 0) go on; else goto l', but to 'p' once in 65536 times: only the lower
+   16 bits count down, until they borrow */
+#define JIT_DECJNZP(c,l,p)  \
+	__asm__ goto("subw $1, %w0; jnc %l[" #l "]; subq $65536, %0; jnc %l[" #p "]"  \
+	             : "+r"(c) : : "cc" : l, p)
+/* 'JIT_DECJNZ' in memory */
 #define JIT_DECJNZM(c,l)  \
 	__asm__ goto("subq $1, %0; jnc %l[" #l "]" : "+m"(c) : : "cc" : l)
 /* n = the integer part of the float 'v', or 'goto l' (out of range, NaN, and

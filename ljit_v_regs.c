@@ -247,6 +247,15 @@ static void vplaces (VC *V) {
     for (r = B->first; r; r = VI(r)->next) V->pos[r] = V->end[r] = ++p;
     V->bpos[b] = ++p;
   }
+  for (l = 1; l <= V->nloops; l++) {
+    V->loops[l].slow = 0; V->loops[V->loops[l].outer].slow = 1;
+  }
+  for (l = 0; l < 4; l++) {
+    static const unsigned char ops[] = {VO_FAST, VO_GET, VO_SET, VO_LIB};
+    for (r = V->chain[ops[l]]; r; r = VI(r)->prev)
+      if (l < 3 || VI(r)->k == VL_EQ || VI(r)->k == VL_LESS)
+        V->loops[V->blocks[VI(r)->block].loop].slow = 1;
+  }
 }
 
 /* where the values that block 'b' uses are used last, and how often */

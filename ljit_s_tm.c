@@ -968,7 +968,37 @@ JIT_STENCIL(vloop_##c##_##i) {  \
   JIT_NEXT();  \
  loop: ;  \
   JIT_GOTO(TARGET); }
-#define VLOOP_C(c)	T2_IRS(VLOOP,c)  \
+/* the same, which look for hooks themselves, once in many turns: X0 as before the step */
+#if defined(LUAJ_T2CHECK) || !defined(JIT_DECJNZP)
+#undef JIT_DECJNZP
+#if defined(LUAJ_T2CHECK)
+#define POLLTURNS	4u
+#else
+#define POLLTURNS	65536u
+#endif
+#define JIT_DECJNZP(c,l,p)	{  \
+	lua_Unsigned c_ = l_castS2U(c); (c) = l_castU2S(c_ - 1u);  \
+	if (c_ % POLLTURNS != 0) goto l;  \
+	if (c_ != 0) goto p; }
+#endif
+#define VPOLL(nm,c,STEP,BACK)  \
+JIT_STENCIL(nm) {  \
+  STEP;  \
+  JIT_DECJNZP(I(c), loop, poll);  \
+  JIT_NEXT();  \
+ loop: ;  \
+  JIT_GOTO(TARGET);  \
+ poll: __attribute__((cold));  \
+  if (jit_likely(!T2_HOOKED) || JIT_MUTATED("t2.count.poll")) JIT_GOTO(TARGET);  \
+  I(c)++; if (!JIT_MUTATED("t2.count.back")) { BACK; }  \
+  JIT_GOTO(X0); }
+/* (the empty asm: else GCC keeps the old 'i' beside the new one) */
+#define VLOOPP(c,i)  \
+  VPOLL(vloopp_##c##_##i, c,  \
+        I(i) = JIT_PLUSS32(I(i), SC); __asm__("" : "+r"(I(i))),  \
+        I(i) = intop(-, I(i), JIT_S32(SC)))
+#define VLOOP_C(c)	T2_IRS(VLOOP,c) T2_IRS(VLOOPP,c)  \
+  VPOLL(vcountp_##c, c, (void)0, (void)0)  \
 JIT_STENCIL(vcount_##c) {  \
   JIT_DECJNZ(I(c), loop);  \
   JIT_NEXT();  \

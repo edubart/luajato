@@ -231,7 +231,9 @@ static void vliveness (VScan *S) {
     again = 0;
     for (pc = S->end; pc >= S->head; pc--) {
       VSet u = vlivebefore(S, pc), *live = &S->live[AT(pc)];
-      if (VISLAST(GET_OPCODE(code[pc]))) *live = u;  /* (variables end here) */
+      OpCode op = GET_OPCODE(code[pc]);
+      if (VISLAST(op) && (op != OP_TAILCALL || luaJ_mutated("t2.val.tailvars")))
+        *live = u;  /* (variables end here, but C functions called so still see them) */
       else if (u & ~*live) {
         *live |= u;
         again |= S->lend[AT(pc)] != 0;

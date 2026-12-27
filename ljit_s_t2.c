@@ -354,6 +354,12 @@ T2_STENCIL(pollj) {
 
 T2_STENCIL(jmp) { T2_GOTO(TARGET); }
 
+/* a loop's last turns do not look for hooks */
+T2_STENCIL(late) {
+  if (jit_unlikely(T2_HOOKED)) JIT_CI->u.l.trap = LATEHOOK;
+  T2_NEXT();
+}
+
 /* count an entry (the address of a uint32_t counter in PC1) */
 T2_STENCIL(count) {
   (*(uint32_t *)JIT_U64(PC1))++;

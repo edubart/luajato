@@ -296,6 +296,8 @@ VR vputany (VC *V, VR u, VR v, const VState *x, const VState *y, int j) {
 /* the return or tail call at 'pc' of the region's function, as in tier 1 */
 static int vlast (VC *V, int pc) {
   VBlock *B = &V->blocks[V->st.block];
+  if (V->nloops && GET_OPCODE(VF->code[pc]) != OP_TAILCALL &&
+      !luaJ_mutated("t2.count.late")) append(V, VO_LATE, 0, 0, 0, 0, 0, V->st.block);
   vputt1(V, pc, 0);
   B->term = VT_LAST; B->snap = vempty(V, pc);
   V->dead = 1;

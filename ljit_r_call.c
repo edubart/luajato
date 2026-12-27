@@ -371,8 +371,11 @@ static void doreturn (lua_State *L, CallInfo *ci, StkId ra, int n,
 */
 uintptr_t luaJ_h_rethook (lua_State *L, CallInfo *ci, StkId base, StkId ra,
                           int n, int nparams1) {
+  int late = (ci->u.l.trap == LATEHOOK), mask = L->hookmask;
   UNUSED(base);
+  if (late) L->hookmask = mask & ~LUA_MASKRET;
   doreturn(L, ci, ra, n, nparams1, 0);
+  if (late) L->hookmask = mask;
   if (ci->callstatus & CIST_FRESH)
     return (uintptr_t)ci | (uintptr_t)J_DONE;
   luaJ_mmreturned(L, ci->previous);
