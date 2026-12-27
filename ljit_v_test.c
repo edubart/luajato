@@ -486,9 +486,12 @@ void vprove (VC *V, VR r, VR guard) {
   Q->guard = guard ? guard : VF->guard; Q->a = i->a;
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
+    VR fn;
     if (i->k < (int)UPVOFF(0) ||
         (ty != TY_FN && ty != TY_CCL && ty != TY_CFN && ty != TY_WAYS)) return;
-    if ((Q->by = vsaysfn(V, i->a, NULL)) == 0) Q->guard = Q->by = vframefn(V, i->a);
+    Q->by = vsaysfn(V, i->a, NULL);
+    /* (newer than what the call checked: read again in the function, so never before that) */
+    if ((fn = vframefn(V, i->a)) != 0 && (Q->by == 0 || i->a > fn)) Q->guard = Q->by = fn;
   }
   else if ((needs & N_VALUE) && i->k) Q->by = vsaysnot0(V, VI(i->k)->b, 0);
   else {
@@ -847,10 +850,10 @@ static int forceitem (TR *R, int st, const Exit *x, const Item *t, uint64_t h) {
   if (f == NULL || (it = newitem(R, st)) < 0) return -1;
   if (forced == NULL && luaJ_statson(R->L)) atexit(forcestats);
   f->next = forced; forced = f;
-  /* a quarter of the checks fail again and again (a hook costs time in
-     proportion to the depth of the stack) */
+  /* a quarter of the checks fail again and again, but never each time: one that holds may
+     lead back to itself (a hook costs time in proportion to the depth of the stack) */
   f->n = forcenum(h);
-  f->period = (h >> 32 & 3) || st == JIT_ST_tr_hook ? 0 : forcenum(h >> 40);
+  f->period = (h >> 32 & 3) || st == JIT_ST_tr_hook ? 0 : 1 + forcenum(h >> 40);
   f->count = forcenum(h >> 20) / 8 + 1;
   f->what = luaJ_stencilname(st == JIT_ST_tr_exit ? st : t->st);
   f->kind = x->kind; f->ver = R->ref->nver + 1;

@@ -93,7 +93,7 @@ Checks that fail on purpose (`ljit_v_test.c`; the builds with the self-check): m
 are hardly ever taken, because the program would have to break the check there. With `LUA_JIT_FORCE=N`
 half of the checks of a region (fewer in its later versions) get an item in front that counts down, from 1 to
 1023, small numbers as likely as large ones, and leaves through the exit of the check although it holds; a quarter of
-them do so again and again. In front of a poll the item sets a count hook instead, as a signal handler
+them do so again and again, not each time. In front of a poll the item sets a count hook instead, as a signal handler
 could, which removes itself. The output must still be stock's. The choice depends on N and the place in the
 program only; what stays random is Lua's string-hash seed. The self-check runs after the items are in, so it
 also proves that each forced exit gets the state it expects. With `LUA_JIT_STATS=1` every exit (`tr_exit`)
