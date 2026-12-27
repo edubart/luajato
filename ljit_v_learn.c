@@ -49,9 +49,9 @@ static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c
   int n = 0;
   if (i != g->pc) return 0;
   o = s2v(L->ci->func.p + 1 + g->slot + GETARG_A(*i));
-  if (ttislcf(o) && (c->ty == TY_CFN || c->at.part == AT_OPERAND)) q = val_(o).p;
-  else if (!ttisLclosure(o)) return 0;
-  else { q = clLvalue(o)->p; luaJ_keepfn(L, clLvalue(o)); }
+  if (ttisLclosure(o)) { q = clLvalue(o)->p; luaJ_keepfn(L, clLvalue(o)); }
+  else if (ttislcf(o) && (c->ty == TY_CFN || c->at.part == AT_OPERAND)) q = val_(o).p;
+  else return 0;
   for (f = v->fact; f < e; f++)
     if (f->callee != NULL && f->at.pc == i) {
       if (f->callee == q) return f->ncallee++ < 4;  /* (it was collected) */
@@ -68,13 +68,13 @@ static int newcallee (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c
 static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
                   int tag, int now) {
   int bit = c->expected, op = c->at.part == AT_VALUE ? (int)GET_OPCODE(*c->at.pc) : -1;
+  int iscall = GET_OPCODE(*c->at.pc) == OP_CALL || GET_OPCODE(*c->at.pc) == OP_TAILCALL;
   TRFact *f;
-  if (op == OP_CALL || op == OP_TAILCALL) {
+  if (iscall && c->at.part == AT_VALUE) {
     if (!now) return 0;  /* (which function was that?) */
     if (newcallee(L, v, g, c)) return 1;
   }
-  else if (now && c->at.part == AT_OPERAND && (GET_OPCODE(*c->at.pc) == OP_CALL ||
-           GET_OPCODE(*c->at.pc) == OP_TAILCALL)) (void)newcallee(L, v, g, c);
+  else if (iscall && now && c->at.part == AT_OPERAND) (void)newcallee(L, v, g, c);
   for (f = v->fact; f < v->fact + v->nfact; f++)
     if (f->callee == NULL && samesite(f->at, c->at)) break;
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }

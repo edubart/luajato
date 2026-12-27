@@ -551,23 +551,36 @@ static int vcallees (VC *V, int pc, VR fn, void **c, int *isnew) {
   const TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
   const void *ex = V->example[fn];
   int n = 0, isc = VI(fn)->ty == TY_CFN;
-  if (ex != NULL && !isc) ex = ((const LClosure *)ex)->p;
   *isnew = 1;
-  for (; f < e && VI(fn)->op != VO_FUN && !VISFNEW(fn) && !ISK(fn); f++)
-    if (f->callee && f->at.pc == VF->code + pc && f->isc == isc &&
-        (c[n] = isc ? (void *)(uintptr_t)f->callee
-                    : (void *)luaJ_keptfn(V->R->L, (const Proto *)f->callee)) != NULL) {
-      *isnew &= (ex != NULL && ex != f->callee);
-      n++;
-    }
+  if (VI(fn)->op == VO_FUN || VISFNEW(fn) || ISK(fn)) return 0;  /* (it is one function) */
+  if (ex != NULL && !isc) ex = ((const LClosure *)ex)->p;
+  for (; f < e; f++) {
+    if (f->callee == NULL || f->at.pc != VF->code + pc || f->isc != isc) continue;
+    c[n] = isc ? (void *)(uintptr_t)f->callee
+               : (void *)luaJ_keptfn(V->R->L, (const Proto *)f->callee);
+    if (c[n] == NULL) continue;  /* (no closure of it is left) */
+    if (ex == NULL || ex == f->callee) *isnew = 0;
+    n++;
+  }
   return n;
+}
+
+/* what tells which function 'fn' is: its Proto, or the C function itself */
+static VR vwhich (VC *V, VR fn) {
+  return VI(fn)->ty == TY_CFN ? fn : PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p));
+}
+
+/* the function at the CALL at 'pc' is 'fn' from here on, in its register, too: a second read
+   of that must not give another value, of which something else is known */
+static VR vsetfn (VC *V, int pc, VR fn) {
+  return V->st.s[VF->off + GETARG_A(VF->code[pc])] = fn;
 }
 
 /* The CALL at 'pc' found functions of several Protos, or several C functions.  Each gets a
    way of its own: when 'vbuild' is through one, it comes back to the CALL for the next.  What
    is known of '*to' on this one, which then is a constant if it is a C function: CALLEE_... */
 static int vchoose (VC *V, int pc, VR *to) {
-  unsigned char *alt = &VF->seen[pc - VF->scan->head].alt;
+  unsigned char *alt = &VF->seen[pc - VF->scan->head].alt;  /* (the next one is alt - 1) */
   void *c[MAXCALLEE];
   int n, isnew, k, yes, no, isc = VI(*to)->ty == TY_CFN;
   const TRFact *f = vfact(V, VF->code + pc);
@@ -582,8 +595,7 @@ static int vchoose (VC *V, int pc, VR *to) {
   if (k >= 0) vexis(V, fn, c[k]);
   if (V->example[fn] == NULL) {  /* the region leaves there and learns which it is */
     V->st.snap = vsnap(V, pc, &V->st);
-    PUREG(VO_IS, TY_CFN, isc ? fn : PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p)),
-          vconstint(V, 0), 0, vhere(V, V->st.block));
+    PUREG(VO_IS, TY_CFN, vwhich(V, fn), vconstint(V, 0), 0, vhere(V, V->st.block));
     vexit(V, pc, EX_T1); V->dead = 1;
     return CALLEE_LAST;
   }
@@ -591,30 +603,28 @@ static int vchoose (VC *V, int pc, VR *to) {
     is = vconstbits(V, TY_CFN, ADDR(V->example[fn]));
     if (!luaJ_mutated("t2.call.example")) vexis(V, is, V->example[fn]);  /* ('vispcall') */
   }
-  if (k == n - 1 || n == 0) {  /* the check is here, not before a loop: 'newcallee' */
+  if (n == 0 || k == n - 1) {  /* the check is here, not before a loop: 'newcallee' */
     V->st.snap = vsnap(V, pc, &V->st);
     if (isc && !luaJ_mutated("t2.call.isc")) PUREG(VO_IS, TY_CFN, fn, is, 0, vhere(V, V->st.block));
   }
   else {
-    vbranch(V, VC_EQ, isc ? fn : PURE(VO_PTR, TY_INT, fn, 0, (int)offsetof(LClosure, p)),
-            isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
+    vbranch(V, VC_EQ, vwhich(V, fn), isc ? is : vconstptr(V, ((LClosure *)V->example[fn])->p),
             &yes, &no);
     if ((p = vpend(V, V->frame, pc, 0)) == NULL) return 0;
     p->st.block = (VR)no;
     V->st.block = (VR)yes;
     *alt = (unsigned char)(k + 2);
   }
-  if (isc) V->st.s[VF->off + GETARG_A(VF->code[pc])] = *to = is;
+  if (isc) *to = vsetfn(V, pc, is);
   return *alt || luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;
 }
 
-/* The CALL at 'pc' found a Lua function once, and a C function once, in register 'a': each
-   kind has a way.  The function, of one type.  (It goes back to its register: a second read
-   of that must not give another value, for which 'vchoose' chose nothing) */
-static VR vfnkind (VC *V, int pc, int a) {
+/* The function of the CALL at 'pc'.  If that found a Lua function once, and a C function
+   once, each kind has a way */
+static VR vfnkind (VC *V, int pc) {
+  int yes, no, a = GETARG_A(VF->code[pc]);
   VR fn = RDANY(a);
   const TRFact *f = vfactat(V, siteof(VF->code + pc, AT_OPERAND));
-  int yes, no;
   VState st;
   if (VI(fn)->ty != TY_WAYS || V->R->why) return RD(a);
   V->st.snap = vsnap(V, pc, &V->st);  /* (for 'newcallee') */
@@ -622,10 +632,10 @@ static VR vfnkind (VC *V, int pc, int a) {
   vbranch(V, VC_EQ, PURE(VO_TMPI, TY_INT, fn, 0, 0), vconstint(V, LUA_VLCF), &yes, &no);
   st = V->st;
   V->st.block = (VR)no;
-  V->st.s[VF->off + a] = vtyped(V, fn, TY_FN);
+  vsetfn(V, pc, vtyped(V, fn, TY_FN));
   if (vpend(V, V->frame, pc, 0) == NULL) return 1;
   V->st = st; V->st.block = (VR)yes;
-  return V->st.s[VF->off + a] = vtyped(V, fn, TY_CFN);
+  return vsetfn(V, pc, vtyped(V, fn, TY_CFN));
 }
 
 /* 'pcall(f, ...)', the call 'C': it becomes one of f, if that is a Lua function.  0: it is
@@ -660,7 +670,7 @@ static int vcall (VC *V, int pc) {
   if (GET_OPCODE(i) == OP_TAILCALL) {  /* (it returns where this function does) */
     C.tail = 1; C.mm = F->mm; C.want = F->want; C.res = F->result; C.pcall = F->pcall;
   }
-  C.fn = C.mm ? RD(C.a) : vfnkind(V, pc, C.a);
+  C.fn = C.mm ? RD(C.a) : vfnkind(V, pc);
   if (V->R->why) return 0;
   if (!C.mm && (VI(C.fn)->ty == TY_FN || VI(C.fn)->ty == TY_CFN)) {
     C.known = vchoose(V, pc, &C.fn);
