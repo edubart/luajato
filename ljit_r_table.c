@@ -689,14 +689,17 @@ static CallInfo *getslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
                           void *cont, int *prot) {
   LClosure *cl = clLvalue(s2v(ci->func.p));
   StkId ra = base + GETARG_A(i);
-  TValue *o = s2v(base + GETARG_B(i)), *key = cl->p->k + GETARG_C(i), index;
+  TValue *o = s2v(base + GETARG_B(i)), *key, index;
   lu_byte tag;
   switch (GET_OPCODE(i)) {
-    case OP_GETTABUP: o = cl->upvals[GETARG_B(i)]->v.p; break;
+    case OP_GETTABUP:
+      o = cl->upvals[GETARG_B(i)]->v.p; key = cl->p->k + GETARG_C(i); break;
     case OP_GETTABLE: key = s2v(base + GETARG_C(i)); break;
     case OP_GETI: setivalue(&index, GETARG_C(i)); key = &index; break;
-    case OP_SELF: setobj2s(L, ra + 1, o); break;
-    default: lua_assert(GET_OPCODE(i) == OP_GETFIELD);
+    case OP_SELF: setobj2s(L, ra + 1, o);  /* FALLTHROUGH */
+    default:
+      lua_assert(GET_OPCODE(i) == OP_GETFIELD || GET_OPCODE(i) == OP_SELF);
+      key = cl->p->k + GETARG_C(i);
   }
   if (ttisinteger(key)) { luaV_fastgeti(o, ivalue(key), s2v(ra), tag); }
   else luaV_fastget(o, key, s2v(ra), luaH_get, tag);
@@ -709,16 +712,19 @@ static CallInfo *getslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
 static CallInfo *setslow (lua_State *L, CallInfo *ci, StkId base, Instruction i,
                           void *cont, int *prot) {
   LClosure *cl = clLvalue(s2v(ci->func.p));
-  TValue *o = s2v(base + GETARG_A(i)), *key = cl->p->k + GETARG_B(i), index;
+  TValue *o = s2v(base + GETARG_A(i)), *key, index;
   TValue *v = TESTARG_k(i) ? cl->p->k + GETARG_C(i) : s2v(base + GETARG_C(i));
   Table *t;
   CallInfo *nci = NULL;
   int hres = HNOTATABLE;
   switch (GET_OPCODE(i)) {
-    case OP_SETTABUP: o = cl->upvals[GETARG_A(i)]->v.p; break;
+    case OP_SETTABUP:
+      o = cl->upvals[GETARG_A(i)]->v.p; key = cl->p->k + GETARG_B(i); break;
     case OP_SETTABLE: key = s2v(base + GETARG_B(i)); break;
     case OP_SETI: setivalue(&index, GETARG_B(i)); key = &index; break;
-    default: lua_assert(GET_OPCODE(i) == OP_SETFIELD);
+    default:
+      lua_assert(GET_OPCODE(i) == OP_SETFIELD);
+      key = cl->p->k + GETARG_B(i);
   }
   t = ttistable(o) ? hvalue(o) : NULL;
   if (t != NULL && ttisinteger(key)) {

@@ -635,7 +635,8 @@ static VR varithop (VC *V, Instruction i) {
     VO_IDIV, VO_BAND, VO_BOR, VO_BXOR, VO_SHL, VO_SHR};  /* (0: '^') */
   OpCode op = GET_OPCODE(i);
   int b = getarg(i, POS_B, SIZE_B), c = getarg(i, POS_C, SIZE_C);
-  const TValue *k = &VF->scan->p->k[c];
+  const Proto *p = VF->scan->p;
+  const TValue *k = c < p->sizek ? &p->k[c] : NULL;  /* (no constants: 'p->k' is NULL) */
   VR r;
   switch (op) {
     case OP_UNM:

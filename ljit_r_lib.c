@@ -376,7 +376,7 @@ static Table *listarg (lua_State *L, StkId a, int n) {
 
 /* would no '__index' be called for the 'n' items after the first 'i' (in the array)? */
 static int readable (const Table *t, lua_Unsigned i, lua_Unsigned n) {
-  return t->metatable == NULL || luaJ_manyfull(getArrTag(t, i), (unsigned)n);
+  return t->metatable == NULL || n == 0 || luaJ_manyfull(getArrTag(t, i), (unsigned)n);
 }
 
 
