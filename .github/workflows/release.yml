@@ -1,0 +1,53 @@
+# For each tag: 'lua' for Linux on three machines, tested, as a release on GitHub.
+# A tag with a '-' (v1.0-beta, v1.0-rc1) makes a prerelease.
+name: release
+
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+          - { arch: riscv64, runner: ubuntu-24.04 }  # (cross-compiled, tested under qemu)
+    runs-on: ${{ matrix.runner }}
+    container: debian:forky
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/release.sh ${{ matrix.arch }} "${GITHUB_REF_NAME//\//-}"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: qlua-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum qlua-*.tar.gz > SHA256SUMS
+          [[ $GITHUB_REF_NAME != *-* ]] || pre=--prerelease
+          # (it is there when the workflow runs again)
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "QLua $GITHUB_REF_NAME" ${pre:-} \
+              --notes 'Programs for Linux with glibc 2.31 or newer: unpack one and run `./qlua program.lua`.'
+          gh release upload "$GITHUB_REF_NAME" qlua-*.tar.gz SHA256SUMS --clobber

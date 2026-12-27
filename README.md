@@ -29,6 +29,10 @@ Measured on: _machine, compiler, commit and date to be filled in_. Slowest cases
 
 `bench/experiment.sh full ./lua` repeats the measurement.
 
+## Download
+
+Each version has [ready-made programs](https://github.com/edubart/qlua/releases) for Linux on amd64, arm64 and riscv64. They need glibc 2.31 or newer (Debian 11, Ubuntu 20.04, RHEL 9 or later; not Alpine) and nothing else, and load C modules built for Lua 5.5. To embed QLua in a C program, build it.
+
 ## Build
 
 ```bash
