@@ -815,8 +815,12 @@ static int vnextloop (VC *V, int pc, int *isnew) {
 /* the call or tail call at 'pc' */
 static int vcallat (VC *V, int pc) {
   int f = V->frame;
-  if (V->st.open != VOPENMEM && vcall(V, pc))
-    return V->frame == f ? pc + 1 : VF->nextra > 0;  /* (done: OP_VARARGPREP) */
+  if (V->st.open != VOPENMEM && vcall(V, pc)) {
+    if (V->frame != f) return VF->nextra > 0;  /* (done: OP_VARARGPREP) */
+    return pc + (VF->seen[pc - VF->scan->head].alt == 0 ||  /* (or again for the function of
+                                                    the next way: 'vchoose', 'vselfturn') */
+                 luaJ_mutated("t2.val.selfway"));
+  }
   if (V->frame > 0 || GET_OPCODE(VF->code[pc]) == OP_CALL) return vrefuse(V, NULL);
   vcut(V, 0); V->R->why = NULL;
   return vlast(V, pc) ? pc + 1 : -1;
