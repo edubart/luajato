@@ -6,15 +6,15 @@
 -- sees the table.  A nil value is luaH_psetshortstr's "nothing to do":
 -- no anchor.  SETFIELD, SETFIELD with a constant, SETTABUP (a global);
 -- each body fills its registers with sentinels first; run by run.sh
--- dead temporaries only show in a run without debug information, where a region
--- stores them (no slot has a name there)
+-- dead temporaries only show in a run without debug information.  Regions do not store
+-- them, so 'f' has more registers there than they take
 collectgarbage("incremental")  -- (when the collector runs changes dead slots)
 local STRIPPED = debug.getinfo(1, "l").currentline < 0
 local case = dofile((arg[0]:match(".*/") or "") .. "_harness.lua")
 
 local trig = setmetatable({}, {__index = function (t, k)
   local out = {}
-  for i = 1, 12 do
+  for i = 1, 10 do
     local n, v = debug.getlocal(2, i)
     if not n then break end
     if n ~= "(temporary)" or STRIPPED then
@@ -46,6 +46,13 @@ for _, s in ipairs(setters) do
                                       "S7", "S8" end
     if name == "glob" then fn(it) else fn(t, it) end
     local s = trig.x
+    if it == "never" then
+      local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+      local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+      local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+      local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+      local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+    end
     return s, t.f
   end
   case("deadanchor." .. name, f)

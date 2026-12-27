@@ -74,9 +74,48 @@ static int vsuccs (const Instruction *code, int pc, int *t) {
   return 2;
 }
 
+/* Without debug information nobody knows how many variables there are, only how many there
+   can be: what an instruction sets may be one.  A call, a new table, a closure and a loop
+   stand above all of them.  Those at 'i' */
+static int vatmost (Instruction i, int n) {
+  int a = GETARG_A(i);
+  switch (GET_OPCODE(i)) {
+    case OP_CALL: case OP_TAILCALL: case OP_SELF: case OP_NEWTABLE: case OP_CLOSURE:
+    case OP_CONCAT: case OP_FORPREP: case OP_TFORPREP: break;
+    case OP_FORLOOP: a += 3; break;
+    case OP_TFORCALL: a += 3 + GETARG_C(i); break;
+    default: return n;
+  }
+  return a < n && !luaJ_mutated("t2.val.atmost") ? a : n;
+}
+
+/* and after the one at 'pc', with 'n' before it */
+static int vnextmost (const Instruction *code, int pc, int n) {
+  Instruction i = code[pc];
+  int to = GETARG_A(i);
+  n = vatmost(i, n);
+  switch (GET_OPCODE(i)) {
+    case OP_CALL: case OP_VARARG: to += GETARG_C(i) - 1; break;
+    case OP_TFORCALL: return to + 3 + GETARG_C(i);
+    case OP_TFORLOOP: return to + 3;  /* (up to its CLOSE) */
+    case OP_TAILCALL: case OP_FORLOOP: return to;
+    case OP_CONCAT: to++; break;
+    case OP_TFORPREP: to += 3 + GETARG_C(code[luaJ_target(code, pc)]); break;
+    default: for (to = n; vsets(i) >> to; to++) ;
+  }
+  return to > n ? to : n;
+}
+
+/* the parameters, and the table of the extra arguments */
+#define VPARAMS(p)	((p)->numparams + (((p)->flag & (PF_VAHID | PF_VATAB)) != 0))
+
 /* the number of variables at 'pc' */
 static int vnlocal (const Proto *p, int pc) {
   int k, n = 0;
+  if (p->sizelineinfo == 0) {
+    for (k = 0, n = VPARAMS(p); k < pc; k++) n = vnextmost(p->code, k, n);
+    return n;
+  }
   for (k = 0; k < p->sizelocvars && p->locvars[k].startpc <= pc; k++)
     n += p->locvars[k].endpc > pc;
   return n;
@@ -191,7 +230,17 @@ static int vwrites (VScan *S) {
 /* how many variables there are at each pc */
 static void vcountlocals (VScan *S) {
   const Proto *p = S->p;
-  int pc, j;
+  int pc, j, n;
+  if (p->sizelineinfo == 0) {
+    for (n = vnlocal(p, S->head), pc = S->head; pc <= S->end + 1; pc++) {
+      for (j = pc; j <= S->lend[AT(pc)] && j <= S->end; j++)  /* (those at the start of a loop
+                                                 are there in all of it) */
+        n = vatmost(p->code[j], n);
+      S->nlocal[AT(pc)] = (unsigned char)n;
+      if (pc <= S->end) n = vnextmost(p->code, pc, n);
+    }
+    return;
+  }
   for (j = 0; j < p->sizelocvars && p->locvars[j].startpc <= S->end + 1; j++) {
     int from = p->locvars[j].startpc, end = p->locvars[j].endpc;
     if (end <= S->head || end <= from) continue;
@@ -232,6 +281,9 @@ static void vliveness (VScan *S) {
     for (pc = S->end; pc >= S->head; pc--) {
       VSet u = vlivebefore(S, pc), *live = &S->live[AT(pc)];
       OpCode op = GET_OPCODE(code[pc]);
+      if (S->p->sizelineinfo == 0 && !luaJ_mutated("t2.val.nomore"))  /* (what the way on takes
+                                                 for variables may be none here yet) */
+        u &= vlocals(S, pc) | vuses(code[pc]);
       if (VISLAST(op) && (op != OP_TAILCALL || luaJ_mutated("t2.val.tailvars")))
         *live = u;  /* (variables end here, but C functions called so still see them) */
       else if (u & ~*live) {
@@ -251,7 +303,7 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   int j;
   for (j = 0; j < V->nscans; j++)
     if (V->scans[j].p == p && V->scans[j].head == h && V->scans[j].end == e) return &V->scans[j];
-  if (p->maxstacksize > VSLOTS - 4 || p->sizelineinfo == 0 ||
+  if (p->maxstacksize > VSLOTS - 4 ||
       (int)n > luaJ_t2_stats(G(R->L)->jit)->max.region + 1 || V->nscans >= VMAXFR) { R->why = "v:size"; return NULL; }
   S = &V->scans[V->nscans];
   S->p = p; S->head = h; S->end = e;
