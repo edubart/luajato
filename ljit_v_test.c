@@ -143,7 +143,7 @@ VR vverify (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR r, in
         V->pc == (VI(u)->from & 0xffffff)) return r;
   u = append(V, VO_VERIFY, 0, a, b, c, op | ty << 8 | how << 16, V->st.block);
   if (V->R->why) return r;
-  VI(u)->d = isval ? r : 0; V->example[u] = (void *)(intptr_t)k;
+  VNEW(u)->d = isval ? r : 0; V->example[u] = (void *)(intptr_t)k;
   VDECIDED(r);
   return r;
 }

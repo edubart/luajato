@@ -301,10 +301,10 @@ static void vcut (VC *V, int l) {
     for (r = B->first; r; r = VI(r)->next)
       if (r < L->nir) {
         if (r == B->store) B->before = last;
-        if (last) VI(last)->next = r; else B->first = r;
+        if (last) VOLD(last)->next = r; else B->first = r;
         last = r;
       }
-    if (last) { VI(last)->next = 0; B->last = last; }
+    if (last) { VOLD(last)->next = 0; B->last = last; }
     else if (B->first >= L->nir) B->first = B->last = 0;
   }
   for (i = 1; i <= L->nloops; i++) {
@@ -326,18 +326,18 @@ static void vcut (VC *V, int l) {
 
 /* value 'r' becomes one of the start of the loop 'L': 'a', then 'b' */
 static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
-  VIns *i = VI(r);
+  VIns *i = VOLD(r);
   VBlock *B = &V->blocks[i->block];
   VR *p, last = 0;
-  for (p = &V->chain[i->op]; *p != r; p = &VI(*p)->prev) ;
+  for (p = &V->chain[i->op]; *p != r; p = &VOLD(*p)->prev) ;
   *p = i->prev;
-  for (p = &B->first; *p != r; p = &VI(*p)->next) last = *p;
+  for (p = &B->first; *p != r; p = &VOLD(*p)->next) last = *p;
   *p = i->next;
   if (B->last == r) B->last = last;
   if (B->before == r) B->before = last;
-  for (p = &V->chain[VO_PHI]; *p > r; p = &VI(*p)->prev) ;  /* (in order: 'vcut') */
+  for (p = &V->chain[VO_PHI]; *p > r; p = &VOLD(*p)->prev) ;  /* (in order: 'vcut') */
   i->prev = *p; *p = r;
-  for (p = &V->blocks[L->first].phi; *p > r; p = &VI(*p)->next) ;
+  for (p = &V->blocks[L->first].phi; *p > r; p = &VOLD(*p)->next) ;
   i->next = *p; *p = r;
   i->op = VO_PHI; i->a = a; i->b = b; i->c = i->d = 0; i->k = 0; i->mem = 0;
   i->block = L->first;
@@ -464,13 +464,13 @@ static void vtonext (VC *V, VR p, VR v, int pc, VR poll) {
       snap = V->st.snap; V->st.snap = poll;
       v = vfloatof(V, v, &V->st, pc, &x);
       V->st.snap = snap;
-      VI(VI(p)->a)->b = v; VI(VI(p)->b)->b = x;
+      VOLD(VI(p)->a)->b = v; VOLD(VI(p)->b)->b = x;
       break;
     case TY_OPT:
       v = voptof(V, v, voptty(V, p), &x);
-      VI(VI(p)->a)->b = v; VI(VI(p)->b)->b = x;
+      VOLD(VI(p)->a)->b = v; VOLD(VI(p)->b)->b = x;
       break;
-    default: VI(p)->b = v;
+    default: VOLD(p)->b = v;
   }
 }
 
@@ -596,8 +596,8 @@ static int vclose (VC *V, int pc) {
   }
   b = V->st.block;
   V->blocks[b].snap = poll;
-  r = append(V, VO_LITTER, 0, 0, 0, 0, L->first, b);
-  VI(r)->exit = poll; VI(r)->moved = L->a >= 0 && !L->left;  /* ('vlittercode') */
+  r = appendx(V, VO_LITTER, 0, 0, 0, 0, L->first, b, poll);
+  VNEW(r)->moved = L->a >= 0 && !L->left;  /* ('vlittercode') */
   L->last = (VR)(V->nblocks - 1);
   V->blocks[b].succ[0] = L->first; V->blocks[L->first].pred[1] = (VR)b; V->blocks[L->first].np = 2;
   if (L->a >= 0) {
@@ -878,7 +878,7 @@ VR vcopied (VC *V, VR q, int from, const TValue *o) {
   int k = vnewspare(V, 1);
   if (k == 0) return 1;
   r = append(V, VO_COPY, 0, q, 0, 0, VSPARE | k, V->st.block);
-  VI(r)->d = (VR)from;
+  VNEW(r)->d = (VR)from;
   return vspare(V, k, o);
 }
 
@@ -913,9 +913,7 @@ static int vonturn (VC *V, int head, int call, int first) {
 VR vnextkey (VC *V, VR t, VR q, int *k) {
   VR sn = vsnapnow(V);
   if (V->R->why || (*k = vnewspare(V, 2)) == 0) return 0;
-  q = append(V, VO_NEXTK, TY_INT, t, q, 0, *k, V->st.block);
-  VI(q)->exit = sn;
-  return q;
+  return appendx(V, VO_NEXTK, TY_INT, t, q, 0, *k, V->st.block, sn);
 }
 
 /* the key and the value of node 'q', which are of type 'ty' as 'o' was */

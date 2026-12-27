@@ -76,14 +76,14 @@ static void vexacts (VC *V) {
   VR r;
   if (luaJ_mutated("t2.val.exact")) return;
   for (r = V->chain[VO_ITEMT]; r; r = VI(r)->prev)
-    if (V->need[r] && !VI(VI(r)->d)->exact) VI(VI(r)->d)->exact = 1;
+    if (V->need[r] && !VI(VI(r)->d)->exact) VOLD(VI(r)->d)->exact = 1;
   do {
     more = 0;
     for (op = 0; op < 2; op++) for (r = V->chain[op ? VO_LIB : VO_PHI]; r; r = VI(r)->prev) {
-      VIns *i = VI(r);
+      const VIns *i = VI(r);
       if (!i->exact || i->ty != TY_FLT || (op && i->k != VL_FMIN && i->k != VL_FMAX)) continue;
-      if (!VI(i->a)->exact) more = VI(i->a)->exact = 1;
-      if (!VI(i->b)->exact) more = VI(i->b)->exact = 1;
+      if (!VI(i->a)->exact) more = VOLD(i->a)->exact = 1;
+      if (!VI(i->b)->exact) more = VOLD(i->b)->exact = 1;
     }
   } while (more);
 }
@@ -124,13 +124,13 @@ static int vlasts (VC *V) {
     V->loop = L->outer; V->st.block = L->pre;
     c = VI(L->count);
     r = c->op == VO_SUB && c->b == L->init ? c->a : vintarith(V, VO_ADD, L->count, L->init);
-    VI(L->index)->c = r; VI(L->index)->d = L->counter;
-    VI(V->blocks[L->last].last)->b = 0;  /* (until it is known to be needed) */
+    VOLD(L->index)->c = r; VOLD(L->index)->d = L->counter;
+    VOLD(V->blocks[L->last].last)->b = 0;  /* (until it is known to be needed) */
   }
   if ((V->iv = (VR *)tmem(V->R, (size_t)V->nir * sizeof(VR))) == NULL) return 0;
   for (j = VO_LOAD; j <= VO_STORE; j++)
     for (r = V->chain[j]; r; r = VI(r)->prev) {
-      VIns *i = VI(r);
+      VIns *i = VOLD(r);
       VR x = j == VO_LOAD ? i->c : i->d, iv, inv = 0;
       if (x == 0 || VI(x)->op != VO_NEG) continue;
       iv = VI(x)->a;
@@ -149,7 +149,7 @@ static int vlasts (VC *V) {
 
 /* load or store 'r', of which 'vlasts' says that it may, takes the count for its index */
 static void vbycount (VC *V, VR r) {
-  VIns *i = VI(r);
+  VIns *i = VOLD(r);
   VR iv = V->iv[r];
   int l = V->blocks[VI(iv)->block].loop;
   lua_Integer k;
@@ -162,7 +162,7 @@ static void vbycount (VC *V, VR r) {
     x = PURE(VO_NEG, TY_INT, x, 0, 0);
     a = PURE(VO_ADD, TY_INT, a, PURE(VO_SHL, TY_INT, x, 0, 3), 0);
   }
-  i = VI(r); i->a = a; i->k -= (int)k * 8;
+  i = VOLD(r); i->a = a; i->k -= (int)k * 8;
   *(i->op == VO_LOAD ? &i->c : &i->d) = VI(iv)->d;
 }
 
@@ -199,7 +199,7 @@ static void vneeded (VC *V, VR *stack) {
     vexacts(V);
     for (more = 0, r = V->chain[VO_ITEMN]; r; r = VI(r)->prev)
       if (VI(r)->exact == 1 && V->need[r]) {
-        VI(r)->exact = 2; more = 1;
+        VOLD(r)->exact = 2; more = 1;
         vmarksnap(V, stack, VI(r)->exit);
       }
   } while (more);
@@ -220,7 +220,7 @@ static void vindexes (VC *V, VR *stack) {
   }
   for (op = VO_LOAD; op <= VO_STORE; op++)
     for (r = V->chain[op]; r; r = VI(r)->prev) {
-      VIns *i = VI(r);
+      const VIns *i = VI(r);
       if (V->iv[r] == 0 || V->need[r] < 2) continue;
       if (!V->loops[V->blocks[VI(V->iv[r])->block].loop].left) vbycount(V, r);
       V->iv[r] = 0;
@@ -230,7 +230,7 @@ static void vindexes (VC *V, VR *stack) {
   for (l = 1; l <= V->nloops; l++) {
     const VLoop *L = &V->loops[l];
     if (L->a >= 0 && L->index && L->last && V->need[L->index] == 2)
-      VI(V->blocks[L->last].last)->b = L->index;
+      VOLD(V->blocks[L->last].last)->b = L->index;
   }
 }
 

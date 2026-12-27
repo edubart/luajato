@@ -611,7 +611,12 @@ typedef struct VC {
 /*
 ** What a value is
 */
-#define VI(r)	(&V->ir[r])
+#define VI(r)	((const VIns *)&V->ir[r])  /* (it stays as it was made, but for: */
+#define VNEW(r)	vnew(V, r)  /* one that 'append' just made: only here it gets its other fields.
+			   (Not what 'vemit' gives: that may be older, and somebody else's) */
+#define VOLD(r)	(&V->ir[r])  /* its place in lists; what the next turn has for a phi; that it
+			   has to be 'exact', or its type decided something; what is known of a
+			   new table now; and what the passes after 'vbuild' decide) */
 #define ISK(r)	(VI(r)->op == VO_K)
 #define KINT(r)	((lua_Integer)V->consts[VI(r)->k])
 #define KPTR(r)	((void *)(uintptr_t)KINT(r))
@@ -629,7 +634,7 @@ typedef struct VC {
    so may be that of a VO_TMP.  Until something depends on it, an operation that wants
    another one may set it */
 #define VGUESSED(r)	(VI(r)->op == VO_SLOT || VI(r)->op == VO_TMP)
-#define VDECIDED(r)	((void)(VGUESSED(r) && (VI(r)->guess = VG_DECIDED)))
+#define VDECIDED(r)	((void)(VGUESSED(r) && (VOLD(r)->guess = VG_DECIDED)))
 
 /* objects: tables that are not made */
 #define VISOBJ(r)  \
@@ -783,6 +788,7 @@ V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
 V_FUNC VR vconstbits (VC *V, int ty, uint64_t b);
 V_FUNC int vtypeof (const TValue *o);
 V_FUNC int vnewtype (TRFact *f, int tag);
+V_FUNC VIns *vnew (VC *V, VR r);
 V_FUNC int vnewspare (VC *V, int n);
 V_FUNC VR vread (VC *V, VState *q, int s);
 V_FUNC VR vnotany (VC *V, int s);

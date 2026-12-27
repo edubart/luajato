@@ -1,4 +1,3 @@
--- mutate: t2.val.loadguard
 -- An item goes to another place and is read there: that place's check does not say that the
 -- item may be loaded from where it came, here a key far outside of the array ('vcarry')
 local S <const> = 32000

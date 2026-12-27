@@ -147,15 +147,15 @@ static Table *vexample (VC *V, const JitTpl *d) {
 static void vsetmeta (VC *V, VR t, VR m, int now) {
   int at = (int)offsetof(Table, metatable);
   ((Table *)V->example[t])->metatable = (Table *)V->example[m];
-  if (VI(t)->op == VO_NEW) VI(t)->c = m;
+  if (VI(t)->op == VO_NEW) VOLD(t)->c = m;
   if (now) append(V, VO_STORE, TY_TAB, t, 0, m, at, V->st.block);
   else {
     int fresh = (VI(t)->mem == V->st.v[VK_TAGS]);
     vwrite(V, VO_STORE, TY_TAB, t, 0, m, 0, at, VK_WORLD);
     if (!luaJ_mutated("t2.val.lenmt")) vclobber(V, VBIT(VK_TAGS));  /* (lengths: '__len') */
-    if (fresh) VI(t)->mem = V->st.v[VK_TAGS];
+    if (fresh) VOLD(t)->mem = V->st.v[VK_TAGS];
   }
-  if (VI(t)->op == VO_NEW) VI(t)->d = V->st.v[VK_WORLD];
+  if (VI(t)->op == VO_NEW) VOLD(t)->d = V->st.v[VK_WORLD];
 }
 
 /* the template for a table with the 'n' keys 'on' of object 'o': as the stock functions
@@ -192,7 +192,7 @@ static void vrealfield (VC *V, VR t, const VOb *o, const JitTpl *d, int j, VR x)
   }
   vputat(V, &P, x, 0, -1);
   if ((VI(x)->ty == TY_MIX || VI(x)->ty == TY_WAYS) && !luaJ_mutated("t2.val.freshnum"))
-    VI(t)->mem = t;  /* (not ISFRESH: the tag in 'e' is one of several) */
+    VOLD(t)->mem = t;  /* (not ISFRESH: the tag in 'e' is one of several) */
 }
 
 /* a table for object 'r', for all names in the current state */
@@ -215,11 +215,10 @@ VR vreal (VC *V, VR r) {
   if ((d = vlatetpl(V, o, on, n)) == NULL) V->R->why = "v:late key";
   if (d == NULL || (e = vexample(V, d)) == NULL) return 1;
   x = vsnapnow(V);
-  t = append(V, VO_NEW, TY_TAB, 0, 0, 0, k, V->st.block);
-  VI(t)->exit = x;
+  t = appendx(V, VO_NEW, TY_TAB, 0, 0, 0, k, V->st.block, x);
   V->example[t] = e;
-  VI(t)->moved = 1;  /* (it may get more keys) */
-  VI(t)->mem = V->st.v[VK_TAGS]; VI(t)->d = V->st.v[VK_WORLD];  /* (of 'c') */
+  VNEW(t)->moved = 1;  /* (it may get more keys) */
+  VNEW(t)->mem = V->st.v[VK_TAGS]; VNEW(t)->d = V->st.v[VK_WORLD];  /* (of 'c') */
   if (m) vsetmeta(V, t, m, 1);
   for (j = 0; j < o->n; j++) {
     const VObField *f = &o->f[j];

@@ -23,11 +23,7 @@
 
 static VR vload (VC *V, int ty, VR a, VR b, int k, int mem, VR guard) {
   VR neg = b && ty != TY_BOOL ? PURE(VO_NEG, TY_INT, b, 0, 0) : 0;
-  int n = V->nir;
-  VR r = vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
-  if (r >= n || (VI(r)->op == VO_LOAD && luaJ_mutated("t2.val.loadguard")))
-    VI(r)->d = guard;  /* ('vcarry'; an older one may be of another place, stored here) */
-  return r;
+  return vemit(V, VO_LOAD, ty, a, b, neg, k, mem, guard);
 }
 
 /* the loops around here change this, too: those that did not know it begin again.
@@ -55,10 +51,10 @@ static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
 }
 
 static void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
-  VR r;
+  VR r, sn = VHASX(op) ? vsnapnow(V) : 0;  /* (after it there is another one) */
   vchanges(V, 0, VBIT(mem));
   r = veffect(V, op, ty, a, b, c, k);
-  VI(r)->d = d; VI(r)->mem = V->st.v[mem];
+  VNEW(r)->d = d; VNEW(r)->mem = V->st.v[mem]; VNEW(r)->exit = sn;
   V->st.v[mem] = r;
 }
 
@@ -113,7 +109,7 @@ static VR vputop (VC *V, int op, int ty, const VPlace *P, VR c, VR d, int k, int
   VR r;
   if (mem >= 0) { vwrite(V, op, ty, P->base, P->index, c, d, k, mem); return V->st.v[mem]; }
   r = append(V, op, ty, P->base, P->index, c, k, V->st.block);
-  VI(r)->d = d;
+  VNEW(r)->d = d;
   return r;
 }
 
@@ -237,9 +233,9 @@ static VR vloadnum (VC *V, const VPlace *P) {
   VR r = vemit(V, VO_ITEMN, TY_FLT, P->base, P->index, 0, k, mem, P->guard);
   VR tag = vemit(V, VO_ITEMT, TY_INT, P->base, P->index, 0,
                  P->kind == VP_ITEM ? P->tagoff : k, mem, P->guard);
-  VI(r)->d = P->guard;  /* ('vcarrynum') */
-  if (VI(tag)->d && VI(tag)->d != r) VI(r)->exact = 1;
-  else VI(tag)->d = r;  /* (who needs the tag needs the integer) */
+  VOLD(r)->d = P->guard;  /* (that of the last one who read it: 'vcarrynum') */
+  if (VI(tag)->d && VI(tag)->d != r) VOLD(r)->exact = 1;
+  else VOLD(tag)->d = r;  /* (who needs the tag needs the integer) */
   return PURE(VO_NUM, TY_MIX, r, tag, 0);
 }
 
@@ -434,9 +430,8 @@ int vistab (VC *V, VR r) {
 
 /* what is in slot 'at' (as k >> 2 of a VO_TMP), a 'ty', left there by 'g' */
 VR vtmp (VC *V, VR g, int at, int ty, VR sn) {
-  VR r = append(V, VO_TMP, ty == TY_MIX ? TY_FLT : ty, g, 0, 0,
-                at << 2 | (ty == TY_MIX), V->st.block);
-  VI(r)->exit = sn;
+  VR r = appendx(V, VO_TMP, ty == TY_MIX ? TY_FLT : ty, g, 0, 0,
+                 at << 2 | (ty == TY_MIX), V->st.block, sn);
   if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
   if (ty != TY_MIX) return r;
   g = append(V, VO_TMPI, TY_INT, g, 0, 0, at << 2, V->st.block);
@@ -446,19 +441,17 @@ VR vtmp (VC *V, VR g, int at, int ty, VR sn) {
 /* the item b + k of 't' of type 'ty', or that with the key 'name', wherever it is: by
    way of a slot */
 static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
-  VR sn = vsnapnow(V), g = append(V, VO_GET, 0, t, b, name, k, V->st.block), r;
-  VI(g)->exit = sn;
+  VR sn = vsnapnow(V), g = appendx(V, VO_GET, 0, t, b, name, k, V->st.block, sn), r;
   vnewspare(V, 0);
   if (ty == TY_WAYS) {  /* (it stays, so in a slot of its own) */
     int to = vnewspare(V, 1);
     if (to == 0) return 1;
-    VI(g)->d = (VR)to;
+    VNEW(g)->d = (VR)to;
     return append(V, VO_ANY, TY_WAYS, 0, 0, 0, to, V->st.block);
   }
   if (ty >= TY_OPT) {  /* that, or a nil */
-    r = append(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, V->st.block);
-    g = append(V, VO_TMPIS, TY_INT, g, 0, 0, ty, V->st.block);
-    VI(r)->exit = VI(g)->exit = sn;
+    r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, V->st.block, sn);
+    g = appendx(V, VO_TMPIS, TY_INT, g, 0, 0, ty, V->st.block, sn);
     return append(V, VO_OPT, TY_OPT, r, g, 0, 0, V->st.block);
   }
   return vtmp(V, g, 0, ty, sn);
@@ -474,12 +467,11 @@ static void vitemsset (VC *V, int ty) {
 /* that item becomes 'v', by way of a slot, too */
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   int mix = VI(v)->ty == TY_MIX;
-  VR sn = vsnapnow(V);
+  (void)vsnapnow(V);  /* (it may make values, and they come before the VO_PUT) */
   vnewspare(V, 0);
   append(V, VO_PUT, 0, mix ? VI(v)->a : v, 0, 0, VTMP, V->st.block);
   if (mix) append(V, VO_PUT, 0, VI(v)->b, 0, 0, VTAGOF | VTMP, V->st.block);
   vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
-  VI(V->st.v[VK_ARR])->exit = sn;
   vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
   if (name)  /* (a new key may move the nodes) */
     vclobber(V, VFROM(VK_FIELD0) | (luaJ_mutated("t2.val.setvworld") ? 0 : VBIT(VK_WORLD)));
@@ -490,7 +482,6 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
 static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
   int vt = VI(v)->ty;
   VPlace P;
-  VR sn;
   if (VFAILED & (FAILED_PLACE | FAILED_AGAIN)) {
     vsetany(V, t, b, 0, (int)k, v);
     return;
@@ -500,9 +491,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
     if (vt == TY_NIL) { WORLD(VO_BOUND, 0, t, b, (int)k - 1); ty = 0; }
     else {
       V->itemty[t] = (unsigned char)vt;
-      sn = vsnapnow(V);
       vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, VK_ARR);
-      VI(V->st.v[VK_ARR])->exit = sn;
       if (ISNUM(v)) ty = TY_MIX;
       else if (vt != TY_TAB && vt != TY_STR && vt != TY_BOOL) ty = 0;  /* (variants) */
     }
@@ -598,7 +587,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
   TRFact *f = VFACT;
   int is, failed = VFAILED;
   VPlace P;
-  VR r, sn;
+  VR sn;
   if (failed & (FAILED_TYPE | FAILED_AGAIN)) {  /* 'types': those that were seen */
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
@@ -611,9 +600,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
   }
   if (ISNUMTY(ty) && (failed & (FAILED_TYPE | FAILED_PLACE)) == FAILED_OTHER) {
     sn = vsnapnow(V);
-    r = append(V, VO_GETA, ty, t, b, 0, (int)k, V->st.block);
-    VI(r)->exit = sn;
-    return r;
+    return appendx(V, VO_GETA, ty, t, b, 0, (int)k, V->st.block, sn);
   }
   if (ty == 0 || ty == TY_NIL || (failed & FAILED_TYPE) ||
       (!ttisnil(o) && vtable(V, t)->asize == 0))  /* (in the hash part) */
@@ -840,7 +827,7 @@ static int vfixed (VC *V, VR t, const TString *key, const TRFact *f, int any) {
   /* what fails here will for its other keys */
   if (f && (f->failed & (FAILED_PLACE | FAILED_EARLY)) &&
       (VI(t)->moved == 0 || ((f->failed & FAILED_PLACE) && VI(t)->moved < 3)))
-    VI(t)->moved++;
+    VOLD(t)->moved++;
   if ((f && (f->failed & any)) || VI(t)->moved > 2 ||
       (V->frame == 0 && luaJ_t1moved(VF->scan->p, V->pc))) return 0;
   if (!VI(t)->moved) return 1;

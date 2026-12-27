@@ -524,9 +524,7 @@ static VR vfaststr (VC *V, int k, VR *a, int n) {
   }
   if (V->R->why) return 1;
   last = vargs(V, a, n);
-  r = append(V, VO_FAST, TY_STR, last[0], last[1], last[2], k, V->st.block);
-  VI(r)->exit = V->st.snap;
-  return r;
+  return appendx(V, VO_FAST, TY_STR, last[0], last[1], last[2], k, V->st.block, V->st.snap);
 }
 static VR vnewstr (VC *V, VLibCall *c) { return vfaststr(V, c->k, c->arg, c->n); }
 
@@ -728,9 +726,8 @@ static VR vresults (VC *V, VLibCall *c) {
   memcpy(a + !own, c->arg, (size_t)c->n * sizeof(VR));
   vargsof(V, a, n, JIT_CALLROOM);
   last = vargs(V, a, n);
-  r = append(V, VO_FAST, test ? TY_BOOL : 0, last[0], last[1], last[2],
-             (own ? c->k : vcallrow(V, c)) | n << 8, V->st.block);
-  VI(r)->exit = V->st.snap;
+  r = appendx(V, VO_FAST, test ? TY_BOOL : 0, last[0], last[1], last[2],
+              (own ? c->k : vcallrow(V, c)) | n << 8, V->st.block, V->st.snap);
   if (test) {
     int yes, no;
     VState st;
@@ -856,7 +853,7 @@ static VR vsize (VC *V, VR t) { return vemit(V, VO_LEN, TY_INT, t, 0, 0, 0, VK_T
    left to do ('voblist').  It looks like 't' */
 static VR vcopylist (VC *V, VLibCall *c) {
   Instruction i = VF->code[c->pc + 1];
-  VR t = c->arg[0], o, x, r;
+  VR t = c->arg[0], o, r, k;
   const JitTpl *d;
   Table *e;
   int s;
@@ -871,10 +868,9 @@ static VR vcopylist (VC *V, VLibCall *c) {
     e->asize = vtable(V, t)->asize;
   }
   if (V->nargs < 2) V->nargs = 2;
-  x = vsnapnow(V);
-  r = append(V, VO_FAST, TY_TAB, t, vconstint(V, (lua_Integer)ADDR(d)), 0, c->k | 2 << 8,
-             V->st.block);
-  VI(r)->exit = x;
+  (void)vsnapnow(V);
+  k = vconstptr(V, d);
+  r = appendx(V, VO_FAST, TY_TAB, t, k, 0, c->k | 2 << 8, V->st.block, V->st.snap);
   V->example[r] = e;
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == o) V->st.s[s] = r;
@@ -993,16 +989,14 @@ static VR vremove (VC *V, VLibCall *c) {
    position (this gives one value), and table.move (this gives a table that it got) */
 static VR vchange (VC *V, VLibCall *c) {
   char how = vlib[c->k].name[0];
-  VR *a = c->arg, sn;
+  VR *a = c->arg;
   const VR *last;
   TValue o;
   int n = c->n;
   if ((how == 'i' && c->want != 0) || c->want < 0) return (VR)fail(V->R, "v:arguments");
   vargsof(V, a, n, n + 2);
   last = vargs(V, a, n);
-  sn = V->st.snap;  /* (after the store it is another one) */
   vwrite(V, VO_CHANGE, 0, last[0], last[1], last[2], 0, c->k | n << 8, VK_ARR);
-  VI(V->st.v[VK_ARR])->exit = sn;
   vitemsset(V, 0);
   if (how == 'm') return a[n == 5 ? 4 : 0];
   if (how == 'i' || c->want == 0) return a[0];

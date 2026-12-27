@@ -44,7 +44,7 @@ static void vfall (VC *V, int b, int to) {
 
 static void vwant (VC *V, VR r, int ty) {
   if (VGUESSED(r) && VI(r)->guess == 0) {
-    VI(r)->ty = (unsigned char)ty; V->example[r] = NULL;
+    VOLD(r)->ty = (unsigned char)ty; V->example[r] = NULL;
   }
 }
 
@@ -76,15 +76,33 @@ static VR append (VC *V, int op, int ty, int a, int b, int c, int k, int block) 
   if (op == VO_PHI) { i->next = V->blocks[block].phi; V->blocks[block].phi = (VR)V->nir; }
   else if (op != VO_K && op != VO_OBJ) {
     VBlock *B = &V->blocks[block];
-    VR *at = B->last ? &VI(B->last)->next : &B->first;
+    VR *at = B->last ? &VOLD(B->last)->next : &B->first;
     if (B->last && VI(B->last)->op == VO_CMP) {  /* (a slot: before the end) */
-      for (at = &B->first; *at != B->last; at = &VI(*at)->next) ;
+      for (at = &B->first; *at != B->last; at = &VOLD(*at)->next) ;
       i->next = B->last;
     }
     else B->last = (VR)V->nir;
     *at = (VR)V->nir;
   }
   return (VR)V->nir++;
+}
+
+/* to write into 'r', the last one that was made.  (1: there was no room) */
+VIns *vnew (VC *V, VR r) {
+#if defined(TR_CHECK)
+  if (r != V->nir - 1 && !V->R->why) {
+    fprintf(stderr, "value compiler check: value %d is not new, pc %d\n", r, V->pc + 1);
+    abort();
+  }
+#endif
+  return &V->ir[r];
+}
+
+/* the same for one with an exit */
+static VR appendx (VC *V, int op, int ty, int a, int b, int c, int k, int block, VR exit) {
+  VR r = append(V, op, ty, a, b, c, k, block);
+  VNEW(r)->exit = exit;
+  return r;
 }
 
 VR vconstbits (VC *V, int ty, uint64_t b) {
@@ -325,21 +343,21 @@ static VR vslot (VC *V, int e, int s) {
     if (f == NULL) V->R->why = "v:slot type";
     if (f == NULL || (k = vnewspare(V, 1)) == 0) return 1;
     r = append(V, VO_SLOTA, TY_WAYS, 0, 0, 0, s, b);
-    VI(r)->d = (VR)k;
+    VNEW(r)->d = (VR)k;
     V->itemty[r] = (unsigned char)vtypeof(o);  /* (a guess) */
     V->example[r] = (o && (iscollectable(o) || ttislcf(o))) ? val_(o).p : NULL;
     return r;
   }
   if (ty == TY_OPT) {
-    is = append(V, VO_SLOTIS, TY_INT, 0, 0, opt, s, b);
-    VI(is)->exit = V->eras[e].snap;
+    is = appendx(V, VO_SLOTIS, TY_INT, 0, 0, opt, s, b, V->eras[e].snap);
     r = append(V, VO_SLOTV, opt, 0, 0, 0, s, b);
     V->example[r] = ex;
     return append(V, VO_OPT, TY_OPT, r, is, 0, 0, b);
   }
-  r = append(V, ty == TY_MIX ? VO_SLOTN : VO_SLOT, ty == TY_MIX ? TY_FLT : ty, 0, 0, 0, s, b);
-  VI(r)->exit = V->eras[e].snap; V->example[r] = ex;
-  if (f != NULL) VI(r)->guess = VG_LEARNED;
+  r = appendx(V, ty == TY_MIX ? VO_SLOTN : VO_SLOT, ty == TY_MIX ? TY_FLT : ty, 0, 0, 0, s, b,
+              V->eras[e].snap);
+  V->example[r] = ex;
+  if (f != NULL) VNEW(r)->guess = VG_LEARNED;
   if (ty != TY_MIX) return r;
   is = append(V, VO_SLOTI, TY_INT, 0, 0, 0, s, b);
   return append(V, VO_NUM, TY_MIX, r, is, 0, 0, b);
@@ -523,16 +541,17 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
                    (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap))) {
     /* a check goes before the first store: then all share one exit.  (Not what that
        store or a later one made of the world: 'm'; nor what needs a check behind it) */
-    VR last = B->last, *at = B->before ? &VI(B->before)->next : &B->first;
-    r = append(V, op, ty, a, b, c, k, blk);
-    VI(last)->next = 0; B->last = last;
-    VI(r)->next = *at; *at = r; B->before = r;
-    VI(r)->mem = m; VI(r)->exit = B->osnap;
+    VR last = B->last, *at = B->before ? &VOLD(B->before)->next : &B->first;
+    r = appendx(V, op, ty, a, b, c, k, blk, B->osnap);
+    VOLD(last)->next = 0; B->last = last;
+    VNEW(r)->next = *at; *at = r; B->before = r;
+    VNEW(r)->mem = m;
     return r;
   }
   if (isc) snap = (blk == V->st.block) ? vsnapnow(V) : V->blocks[blk].snap;
-  r = append(V, op, ty, a, b, c, k, blk);
-  VI(r)->mem = m; VI(r)->exit = snap;
+  r = appendx(V, op, ty, a, b, c, k, blk, snap);
+  VNEW(r)->mem = m;
+  if (op == VO_LOAD) VNEW(r)->d = guard;  /* ('vcarry') */
   return VERIFY(r, blk == V->st.block ? VCLOADED : VCMOVED);
 }
 
@@ -608,7 +627,7 @@ static VR vtoflt (VC *V, VR r) {
 static VR vtoexact (VC *V, VR r) {
   int mix = VI(r)->ty == TY_MIX;
   r = vtoflt(V, r);
-  if (mix && !ISK(r)) VI(r)->exact = 1;
+  if (mix && !ISK(r)) VOLD(r)->exact = 1;
   return r;
 }
 
@@ -679,11 +698,11 @@ static int vnumbers (VC *V, VR a, VR b) {
    takes for one) */
 #define VMAXITEM	0x1p50
 static double vlargest (VC *V, VR r, int depth) {
-  VIns *i = VI(r);
+  const VIns *i = VI(r);
   double a, b;
   if (ISK(r)) return l_mathop(fabs)(knum(V, r));
   if (i->op == VO_ITEMN) {
-    if (!luaJ_mutated("t2.val.largestexact")) i->exact = 1;
+    if (!luaJ_mutated("t2.val.largestexact")) VOLD(r)->exact = 1;
     return VMAXITEM;
   }
   if (depth == 0 || i->op < VO_ADD || i->op > VO_MUL) return HUGE_VAL;

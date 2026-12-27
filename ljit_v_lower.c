@@ -120,7 +120,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
         V->blocks[VI(r)->block].era == q->era) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
-      VI(r)->d = (VR)VI(q->s[s])->k;
+      VNEW(r)->d = (VR)VI(q->s[s])->k;
       goto stored;
     }
     r = vread(V, q, s);
@@ -550,8 +550,8 @@ static int vcompare (VC *V, int pc) {
       x = vfloatof(V, x, &V->st, pc, &tag); y = vfloatof(V, y, &V->st, pc, &tag);
       if (R->why) return 0;
       if (!luaJ_mutated("t2.val.exactcmp")) {  /* (as in 'vexacts') */
-        if (!ISK(x)) VI(x)->exact = 1;
-        if (!ISK(y)) VI(y)->exact = 1;
+        if (!ISK(x)) VOLD(x)->exact = 1;
+        if (!ISK(y)) VOLD(y)->exact = 1;
       }
     }
     if (VTURNED(op)) VSWAP(x, y);
@@ -1068,10 +1068,10 @@ static void vslotsfirst (VC *V) {
       next = VI(r)->next;
       if (VISEFF(op) || (op >= VO_PUT && op <= VO_T1)) effects = 1;
       else if (effects && op >= VO_SLOT && op <= VO_SLOTI) {
-        VI(prev)->next = next;
+        VOLD(prev)->next = next;
         if (next == 0) B->last = prev;
-        if (at) { VI(r)->next = VI(at)->next; VI(at)->next = r; }
-        else { VI(r)->next = B->first; B->first = r; }
+        if (at) { VOLD(r)->next = VI(at)->next; VOLD(at)->next = r; }
+        else { VOLD(r)->next = B->first; B->first = r; }
         at = r;
         continue;
       }
@@ -1094,7 +1094,7 @@ int vbuild (VC *V) {
   (void)newblock(V, 0);
   (void)vsnap(V, pc, &V->st);  /* (number 1: at the entry) */
   V->st.snap = V->blocks[0].snap = 1;
-  VI(append(V, VO_LITTER, 0, 0, 0, 0, -1, 0))->exit = 1;
+  (void)appendx(V, VO_LITTER, 0, 0, 0, 0, -1, 0, 1);
   if (!vbegin(V, &isnew)) return 0;
   for (;;) {
     at = VAT(VF->scan, pc);
