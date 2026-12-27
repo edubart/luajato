@@ -30,6 +30,7 @@ L=$OLD/usr/$X/lib
 
 # (not position-independent, as GCC makes it unless a distribution changes that: faster)
 CC="$X-gcc-16 --sysroot=$OLD -isystem $OLD/usr/$X/include -B$L -L$L -fno-pie -no-pie"
+$X-gcc-16 --version
 make clean
 make -j"$(nproc)" CC="$CC" HOSTCC=gcc-16 AR="$X-ar rc" RANLIB=$X-ranlib lua
 $X-strip lua
