@@ -1,5 +1,6 @@
 -- tier 2: loops over 'ipairs' in regions (tm_ipnext,
 -- tr_noclose; points t2.ip.*, t2.close.*, t2.bi.ccalls, t2.fact.name)
+-- (the only test known to notice t2.bi.ccalls)
 local function show(...)
   local t = table.pack(...)
   for i = 1, t.n do t[i] = type(t[i]) == "table" and "table" or tostring(t[i]) end

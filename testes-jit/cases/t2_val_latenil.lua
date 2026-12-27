@@ -1,6 +1,7 @@
 -- A field that is nil on one way before new ones are added (t2.obj.latenil): a new key
 -- may take its node, so 'next' lists the fields in another order.  Where they are depends
 -- on the hash seed: several names.
+-- (the only test known to notice t2.obj.latenil)
 local src = [[
 local T = ...
 return function (n)

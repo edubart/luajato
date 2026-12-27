@@ -1,6 +1,7 @@
 -- a region is left inside of an inlined pcall, after a store there (before one,
 -- it is left at the pcall itself): the rest runs in C, then the loop goes on
 -- mutate: t2.pcall.tail t2.pcall.cm t2.pcall.count t2.pcall.mm t2.pcall.poll
+-- (the only test known to notice t2.pcall.poll)
 local function objects (n)
   local t = {}
   for i = 1, n do t[i] = {v = i} end

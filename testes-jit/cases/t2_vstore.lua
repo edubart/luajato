@@ -1,3 +1,4 @@
+-- (the only test known to notice t2.val.watch)
 local case = dofile((arg[0]:match(".*/") or "") .. "_harness.lua")
 -- stores of any value in regions of the value compiler (ljit_v_table.c: 'vassign')
 local function show (v) return type(v) == "table" and "{" .. show(v.x) .. "}" or

@@ -1,5 +1,6 @@
 -- table.unpack with ends that regions refuse or that are far away; s:sub(i, j):byte(k) at
 -- the ends of a string and of the integers
+-- (the only test known to notice t2.val.unwanted)
 local unpack = table.unpack
 local max, min = math.maxinteger, math.mininteger
 local function show(...) local t = {...}; for i = 1, select("#", ...) do t[i] = tostring(t[i]) end

@@ -2,6 +2,7 @@
 -- first item on and from a later one, with short and long rows, and what must
 -- fail it: an integer in the last 8, before them, far before them, a row that is
 -- too short, a start before the first item.
+-- (the only test known to notice t2.val.last)
 local function row(n)
   local t = {}
   for i = 1, n do t[i] = i + 0.5 end

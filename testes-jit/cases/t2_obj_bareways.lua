@@ -1,5 +1,6 @@
 -- objects whose constructor stored nil meet others, on two ways and in turns of a loop: the
 -- key that comes back is listed last
+-- (the only test known to notice t2.obj.bareways)
 collectgarbage("stop")
 local function dump (t)
   local s = ""

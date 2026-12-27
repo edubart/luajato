@@ -1,3 +1,4 @@
+-- (the only test known to notice t2.obj.open)
 local case = dofile((arg[0]:match(".*/") or "") .. "_harness.lua")
 -- objects that a loop makes and that are tables only where they leave it
 -- (ljit_v_obj.c; points t2.obj.*)

@@ -1,6 +1,7 @@
 -- The value compiler (ljit_v.c): the index of a counted loop is one register,
 -- which the loop's end moves on; what had its value must keep it.
 -- And operations without a use, #t behind a condition, the longest step.
+-- (the only test known to notice t2.val.len)
 local function prev (n)  -- the last index but one
   local last, prev = 0, 0
   for i = 1, n do prev = last; last = i end

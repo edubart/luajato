@@ -1,5 +1,6 @@
 -- Two values that a loop carries, of which one is only known to an exit that is not taken any
 -- more, have a register each: a sum must not become the index
+-- (the only test known to notice t2.val.deadphi)
 local function f (a, b)
   local s, c = 0, nil
   for i = 1, 40 do

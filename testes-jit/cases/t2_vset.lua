@@ -1,6 +1,7 @@
 -- stores of any item, by one operation that goes on in the loop: into the array, over
 -- an item of the hash part, as a new one; metamethods, the collector.  Each part has a
 -- function of its own, which learns first that stores there may be new keys
+-- (the only test known to notice t2.val.setblack)
 local function maker ()
   local put = load([[local t, n, step, v = ...
     local s = 0

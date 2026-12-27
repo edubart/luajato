@@ -12,6 +12,8 @@
 -- Part 2: SIGALRM (lua.c's SIGINT handler) must stop every kind of
 -- endless loop: tier-1 back-edges (JMP, FORLOOP, TFORLOOP) and tier-2
 -- regions (while and numeric for).
+-- (the only test known to notice t2.count.back, count.late, count.poll, count.slow,
+--  jmp.poll, t2.calls.hook)
 
 local HOT = 80
 local ARM = 37 * 9 + 4

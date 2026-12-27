@@ -1,5 +1,6 @@
 -- A field that is set to nil and stored again after a collection: the tables of a hot function
 -- list their fields in the same order as those that it made before ('revive', 'hasdead')
+-- (the only test known to notice t2.new.dead)
 collectgarbage("stop")
 local function order (t)
   local r = {}

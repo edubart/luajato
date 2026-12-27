@@ -1,5 +1,6 @@
 -- Functions that call themselves in the place of a return: one loop of the region
 -- ('vselfturn').
+-- (the only test known to notice t2.val.selfargs)
 
 local function rep (n, f, ...)
   local r
@@ -97,6 +98,21 @@ local function turn (n, p, q, r)
 end
 for i = 1, 300 do turn(30, i * 0.5, {v = i, i}, i % 9) end
 print(sum)
+
+-- an argument that is another parameter's old value: both are in memory when an exit, in the
+-- place of a call that has not run yet, stores one over the other (t2.val.selfargs)
+local function size (x) return x and #tostring(x) or 0 end
+local function mix (n, a, b, c, ...)
+  if n <= 0 then return "end" end
+  if n % 5 == 2 then return mix(n - 2, n, a, b - 1, ...) end
+  local t = {b}
+  if t[1] == 3 then return t end
+  return mix(n - 1, size() * 0.5, n, 3 + size() + size(b), ...)
+end
+for i = 1, 90 do
+  local r = mix(23)
+  if i % 30 == 0 then print(type(r) == "table" and r[1] or r) end
+end
 
 -- another closure of the same function
 local function make (step, other)

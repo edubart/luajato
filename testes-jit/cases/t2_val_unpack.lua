@@ -1,5 +1,6 @@
 -- table.unpack of a list with as many items as are wanted, or as the one that was seen;
 -- next(t) (ljit_v_lib.c, 'vunpack', luaJ_f_next)
+-- (the only test known to notice t2.val.unpackmax)
 local unpack = table.unpack
 local function show (...) return table.concat({ select("#", ...), tostring((...)) }, ":") end
 local function three (t, n) local s = 0 for i = 1, n do local a, b, c = unpack(t); s = s + a * b + (c or 100) end return s end

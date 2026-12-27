@@ -6,6 +6,7 @@
 -- that the region (entered at the first back-edge) makes the first one.
 -- Run by run.sh; not with the harness: memory counts
 -- no hooks
+-- (the only test known to notice t2.bi.ci)
 
 -- 1. a fresh coroutine: the loop's first builtin call allocates the
 -- coroutine's first CallInfo above the function's

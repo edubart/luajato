@@ -1,4 +1,5 @@
 -- 'rawget' and metamethods take no inherited value after the field became nil
+-- (the only test known to notice t2.val.rawnil)
 local function f (a, n)
   local s = 0
   for j = 1, n do

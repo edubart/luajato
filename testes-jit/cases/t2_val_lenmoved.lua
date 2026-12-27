@@ -1,5 +1,6 @@
 -- '#' leaves a hint in the table, which decides the next '#' of one with holes: it is
 -- not computed before something that may leave
+-- (the only test known to notice t2.val.lenearly)
 do
 local H = {x = {}}
 local function f(lo, hi)

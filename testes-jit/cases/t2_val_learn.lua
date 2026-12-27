@@ -1,6 +1,7 @@
 -- What failed checks teach the value compiler (ljit_v_learn.c, 'vexpect'): arrays with
 -- integers and floats, items that were nil, arrays that grow or begin at 0
 -- by way of C, so that no caller compiles them into its own loop
+-- (the only test known to notice t2.val.growt)
 local function c (f, ...) return coroutine.wrap(f)(...) end
 local function show (x) return math.type(x) == "float" and ("%.17g"):format(x) .. "f" or tostring(x) end
 local function p (...) local t = table.pack(...); for i = 1, t.n do t[i] = show(t[i]) end print(table.concat(t, " ")) end

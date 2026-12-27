@@ -1,6 +1,7 @@
 -- type(v) and getmetatable(v) are GC points, as 'lua_pushstring'
 -- in stock Lua: a loop whose only GC point is that call runs pending
 -- finalizers inside the loop, not after it
+-- (the only test known to notice t2.val.due)
 collectgarbage("incremental")
 local t = {}
 local function loop (name, f)
