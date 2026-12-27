@@ -932,6 +932,7 @@ static int vnilop (VC *V, int pc) {
   else if (op == OP_GETTABLE || op == OP_GETI || op == OP_GETFIELD || op == OP_SELF ||
            op == OP_UNM || op == OP_LEN) x = y = RDANY(GETARG_B(i));
   else return 0;
+  if (V->R->why) return 0;
   if (VI(x)->ty == TY_TAB || VI(y)->ty == TY_TAB) return 0;  /* (it may have a metamethod) */
   return (VI(x)->ty == TY_NIL && !(VGUESSED(x) && VI(x)->guess == 0)) ||
          (VI(y)->ty == TY_NIL && !(VGUESSED(y) && VI(y)->guess == 0));
@@ -947,7 +948,10 @@ static int vinstr (VC *V, int pc, int *isnew) {
   int p, end = F->scan->lend[pc - F->scan->head];
   if (end && !*isnew && (end > F->scan->end ? V->frame == 0  /* ('vselfturn') */
                                             : GET_OPCODE(F->code[end]) != OP_FORLOOP) &&
-      F->seen[pc - F->scan->head].at.peel != PEEL_NOW && !vloophead(V, pc)) return -1;
+      F->seen[pc - F->scan->head].at.peel != PEEL_NOW) {
+    vremember(V, &V->loops[VTHISINSTR]);  /* (it may find no room for its values) */
+    if (!vloophead(V, pc)) return -1;
+  }
   *isnew = V->refused = 0;
   V->alt = V->st.alt; V->st.alt = 0;
   if (V->alt && V->alt != VREAL) vnextfn(V, pc);

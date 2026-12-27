@@ -1068,6 +1068,7 @@ static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->peel = V->refused 
 /* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
 static int valone (const VC *V, int pc) {
   int l, g;
+  if (VF->scan->lend[pc - VF->scan->head]) return 0;  /* (a loop that was not begun) */
   for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) return 0;
   for (g = V->frame; g > 0; g = V->frames[g].parent)
@@ -1082,12 +1083,12 @@ static int vrefused (VC *V, int pc, int *isnew) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
+  vcut(V, VTHISINSTR);  /* (first: it may have ended a loop, or begun one) */
   if (V->refused && vunseen(V, pc)) out = EX_GUARD;
   else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
   if (out >= 0) {
     vforgive(V);
-    vcut(V, VTHISINSTR);
     vexit(V, pc, out);
     return pc + 1;
   }
