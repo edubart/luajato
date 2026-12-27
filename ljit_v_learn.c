@@ -92,9 +92,6 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   if (bit == FAILED_STUCK) { f->failed |= FAILED_STUCK | FAILED_AGAIN; return 1; }
   if (f->failed & bit) bit = (f->failed & FAILED_AGAIN) ? FAILED_STUCK : FAILED_AGAIN;
   if (f->failed & bit) return 0;
-  if (bit == FAILED_STUCK && (f - v->fact >= g->v->nfact ||
-                              !(g->v->fact[f - v->fact].failed & FAILED_AGAIN)))
-    return 1;  /* (another check of it in the same version) */
   f->failed |= bit;
   return 1;
 }

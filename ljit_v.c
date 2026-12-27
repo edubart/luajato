@@ -77,7 +77,7 @@ static int valiases (const Proto *p) {
 
 /* Would an instruction of a loop run as in tier 1 in the region, though the loop has a
    region of its own where none does?  Then that is better.  (A call of a known function is as
-   good, and so is a way out) */
+   good: if the loop is short, the code around it is worth more.  So is a way out) */
 static int vworse (VC *V) {
   TR *R = V->R;
   VR i;
