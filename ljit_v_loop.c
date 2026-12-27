@@ -942,33 +942,28 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   VSeen *seen = &F->seen[head - F->scan->head];
   VR t = RD(a + 1), q, v = VDEAD, guard;
   TValue o[2];
-  V->refused = 1;
-  if (R->why || !ISTAB(t) || !ventries(V, t, ty, o)) return -1;
+  if (R->why || !ISTAB(t) || !ventries(V, t, ty, o)) return vrefuse(V, NULL);
   hash = VHASHED(t);
   whole = (F->scan->kill[head - F->scan->head] == ~(uint64_t)0 ||
            ((vfailed(V, &F->code[call]) | vfailed(V, &F->code[V->pc])) & FAILED_PLACE) ||
            (V->example[t] && !hash && !isdummy(vtable(V, t))));
   if (first) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)) ||
-        !visnil(V, RD(a + 2)) || !visnil(V, RD(a + 3)) || n > 2) {
-      R->why = "v:iterator"; return -1;
-    }
+        !visnil(V, RD(a + 2)) || !visnil(V, RD(a + 3)) || n > 2)
+      return vrefuse(V, "v:iterator");
     ra[a] = vconstfn(V, RD(a));
     vccall(V, a + 6);
     if (!whole) vnodesat(V, seen, hash ? VNODES(t) : 0);
   }
   else if (whole) {
-    if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next))) {
-      R->why = "v:iterator"; return -1;
-    }
+    if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)))
+      return vrefuse(V, "v:iterator");
   }
   else if (hash && seen->at.world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
     WORLD(VO_IS, TY_INT, VNODES(t), seen->at.nodes, 0);
   q = whole ? vways(V, RDANY(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
-  if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT)) {
-    R->why = "v:pairs"; return -1;
-  }
-  V->refused = 0;
+  if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT))
+    return vrefuse(V, "v:pairs");
   if (whole) q = vnextkey(V, t, q, &k);
   else q = vemit(V, VO_NEXT, hash ? TY_POS : TY_INT, t, q, 0, 0,
                  hash && !first ? VK_KEYS : VK_TAGS, 0);
@@ -1002,13 +997,10 @@ static int vlistturn (VC *V, int pc, int a, int first) {
   int head = call + 2 - GETARG_Bx(F->code[call + 1]);
   VR t = RD(a + 1), q = RD(a + (first ? 2 : 3)), v;
   TValue o;
-  V->refused = 1;
-  if (!ISTAB(t)) return -1;
+  if (!ISTAB(t)) return vrefuse(V, NULL);
   if (VI(q)->ty != TY_INT || (first && !visnil(V, RD(a + 3))) ||
-      vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) {
-    V->R->why = "v:iterator"; return -1;
-  }
-  V->refused = 0;
+      vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux)))
+    return vrefuse(V, "v:iterator");
   q = vintarith(V, VO_ADD, q, vconstint(V, 1));
   setnilvalue(&o);
   vseen(V, t, 1, &o);

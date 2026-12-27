@@ -771,7 +771,7 @@ static VR vanyfield (VC *V, VR t, VR key) {
 
 /* the same for the field of this instruction, once its layout did not tell */
 static VR vanynamed (VC *V, VR t, const TString *key) {
-  V->R->why = NULL;
+  vretry(V);
   return vanyfield(V, t, vkname(V, key));
 }
 

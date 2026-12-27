@@ -839,7 +839,7 @@ static VR vfieldof (VC *V, VLibCall *c) {
     if (V->R->why == NULL && !ttisnil(o))
       return vrawnamed(V, t, s);
   }
-  V->R->why = NULL;
+  vretry(V);
   return vrawany(V, t, key);
 }
 

@@ -495,7 +495,7 @@ static int vcmptab (VC *V, int pc, VR x, VR y) {
     }
   }
   if (fn == 0 || R->why) {  /* (tables of several classes) */
-    R->why = NULL;
+    vretry(V);
     x = WORLD(VO_LIB, TY_INT, x, y, VL_TABEQ);
     PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
     return vtest(V, pc, x, vconstint(V, 1), VC_EQ);
@@ -749,13 +749,6 @@ int vsimple (Instruction i) {
     default: return !VISCMP(op) && !VISLAST(op) && !VISMMBIN(op) &&
                     !(op >= OP_FORLOOP && op <= OP_TFORLOOP);
   }
-}
-
-/* the instruction in work is refused, for the reason 'why' or one that is known */
-static int vrefuse (VC *V, const char *why) {
-  if (why) V->R->why = why;
-  V->refused = 1;
-  return -1;
 }
 
 /* a loop without a counter begins at 'pc' */
@@ -1111,13 +1104,16 @@ int vbuild (VC *V) {
       s = vback(V, at, at, pc, -1, 0);
       isnew = (s == at); pc = at;
     }
+    vmust(V, !V->full || R->why, 0, "is maybe missing in a table");
     if (V->full) return 0;  /* (the log may lack what 'vreopen' needs) */
     if (V->redo) {
       R->why = NULL;
       s = vreopen(V, V->redo, V->peel == V->redo ? PEEL_NOW : -1); isnew = 1; f = V->frame;
       if (s < 0 && (V->refused = f > 0)) { pc = VF->callpc; f = VF->parent; }
     }
-    if (s < 0 || R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }
+    /* whatever fails says why; what it returns then may be a value that is none */
+    vmust(V, (s < 0) == (R->why != NULL), 0, "is maybe such a one, or nobody said why");
+    if (R->why) { V->frame = f; s = vrefused(V, pc, &isnew); }
     if ((pc = s) < 0) return 0;
     if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
       if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */

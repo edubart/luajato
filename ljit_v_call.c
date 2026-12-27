@@ -128,7 +128,7 @@ static VR vmethod (VC *V, VR t, const TString *key) {
     if (V->R->why == NULL) return r;
   }
   if (level == LEVEL_SEEN && (failed == FAILED_OTHER || (failed == 0 && vfarfn(V, t, key)))) {
-    V->R->why = NULL;
+    vretry(V);
     r = vnamed(V, t, key, 0, 0);  /* (the class may have been made again) */
     if (V->R->why == NULL && VI(r)->ty == TY_FN) return r;
   }

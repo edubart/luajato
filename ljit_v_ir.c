@@ -28,6 +28,16 @@ static int vfull (VC *V, const char *why) {
   return fail(V->R, why);
 }
 
+/* the instruction in work is refused, for the reason 'why' or one that is known */
+static int vrefuse (VC *V, const char *why) {
+  if (why) V->R->why = why;
+  V->refused = 1;
+  return -1;
+}
+
+/* another try at the instruction in work, unless a table is full */
+static void vretry (VC *V) { if (!V->full) V->R->why = NULL; }
+
 /* the 'n' bytes at 'p' are about to change: 'vcut' puts them back */
 static inline __attribute__((always_inline)) void vkeep (VC *V, void *p, size_t n) {
   const size_t what[2] = {(size_t)p, n};
