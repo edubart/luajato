@@ -10,6 +10,8 @@ QLua is Lua 5.5 with a just-in-time compiler. It runs the same programs as stock
 
 The compiler is young, and the checks before this version still found programs that it ran wrongly; those are cured. It stays a beta until several rounds of checks in a row find nothing. Until then, do not use it where a wrong result would do harm, or run it there with the JIT off.
 
+This holds for Linux on x86-64, the only platform on which we run all tests. **Linux on arm64 and riscv64, and Windows, are experimental** ([below](#other-platforms)).
+
 - **Turn the JIT off:** `LUA_JIT=0 ./lua program.lua`. This is the interpreter of stock Lua. `make JIT=0` builds it without the compiler.
 - **Report a fault** as an [issue](https://github.com/edubart/qlua/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. Please add the program (as short as you can make it), the output that you expected, `git log -1 --format=%h`, `gcc --version`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
 
@@ -34,7 +36,7 @@ make -j            # ./lua and liblua.a
 ./lua program.lua
 ```
 
-Needed: Linux on x86-64, GNU make, and **GCC 16.2 or newer** as `gcc` (or `make CC=...`). The result runs on every x86-64 CPU (SSE2).
+Needed: Linux on x86-64 ([other platforms](#other-platforms) are experimental), GNU make, and **GCC 16.2 or newer** as `gcc` (or `make CC=...`). The result runs on every x86-64 CPU (SSE2).
 
 If the compiler cannot build the JIT, `make` builds the plain interpreter **without an error**. This shows which one you have:
 
@@ -57,14 +59,14 @@ Run `make clean` before you change an option.
 
 ### Other platforms
 
-Tested means: the whole test suite, on x86-64 Linux with GCC 16.2. The rest is as far as it says here.
+We run the whole test suite only on x86-64 Linux with GCC 16.2. All others are **experimental** in this beta: they were tried as far as it says here, and the compiler has changed since. If you use one, run the tests there first ([testes-jit/README.md](testes-jit/README.md)).
 
 | platform | state |
 |:--|:--|
-| Linux x86-64, clang 23 (`make CC=clang`) | JIT; passed the tests in December 2026, not tested since |
-| Linux arm64 and riscv64 (rv64gc), GCC | JIT; ran under emulation only (qemu), never on real hardware |
-| Linux arm64, clang | JIT; as above |
-| Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | JIT; ran under wine only |
+| Linux x86-64, clang 23 (`make CC=clang`) | experimental JIT; passed the tests in December 2026, not tested since |
+| Linux arm64 and riscv64 (rv64gc), GCC | experimental JIT; ran under emulation only (qemu), never on real hardware |
+| Linux arm64, clang | experimental JIT; as above |
+| Windows x86-64, MinGW GCC (`make CC=x86_64-w64-mingw32-gcc HOSTCC=gcc`) | experimental JIT; ran under wine only |
 | macOS, 32-bit machines, other compilers | interpreter only |
 
 A cross build needs `HOSTCC=gcc`, and `AR` and `RANLIB` of the target.

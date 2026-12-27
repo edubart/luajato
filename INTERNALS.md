@@ -44,7 +44,7 @@ One rule holds all this together: at every place where one part hands over to an
 | `ljit_limits.h` | all thresholds and limits, with reasons |
 | `ljit_emit.h` | the interface between the parts of the JIT |
 | `ljit_os.h` | what it needs from the system: memory, protection |
-| `ljit_x86_64.h`, `ljit_arm64.h`, `ljit_riscv64.h` | one per machine; the first describes what such a file must have |
+| `ljit_x86_64.h`, `ljit_arm64.h`, `ljit_riscv64.h` | one per machine; the first describes what such a file must have (the other two are experimental) |
 | `ljitgen.lua`, `ljitgen_<machine>.lua` | the generator of `ljit_stencils.h`, at build time |
 | `ljitgen_calls.lua`, `ljitgen_pe.lua` | which stencils call functions; object files of Windows |
 

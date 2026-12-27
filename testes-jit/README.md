@@ -23,7 +23,7 @@ What to run when, so that nobody waits for a test that will not tell them anythi
 - **All the time**: `soak.sh` on the newest version.
 - **At a milestone** (end of a round of work, or when asked): `check.sh --full`, all ports, clang, timing of everything.
 
-Why: of 370 removed guards the cases notice 286, `asynchook` and `decide` 45, the generators 40 (`mutate.last`; some are noticed by two). What the tests did not notice was found by somebody else reading the code, or by a new generator made for the change.
+Why: of 555 removed guards the cases notice 452, `asynchook` and `decide` 38, the generators 65 (`mutate.last` on 27 December 2026, which names one check for each). What the tests did not notice was found by somebody else reading the code, or by a new generator made for the change.
 
 check.sh prints one PASS/FAIL line per step and exits non-zero if any step failed.
 Logs are in `.build/check/<step>.log`; every failing step names its log and the

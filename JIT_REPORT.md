@@ -2,7 +2,7 @@
 
 This is the report on how the JIT was made: measurements, decisions, and what was tried. To use it, read [README.md](README.md); for the sources, [INTERNALS.md](INTERNALS.md).
 
-A copy-and-patch method JIT for Lua 5.5 on 64-bit little-endian machines: Linux on amd64, arm64 and riscv64, and Windows on amd64, built with GCC or, on amd64 and arm64 Linux, clang. No tracing, no assembler at run time, no library dependencies.
+A copy-and-patch method JIT for Lua 5.5 on 64-bit little-endian machines: Linux on amd64, arm64 and riscv64, and Windows on amd64, built with GCC or, on amd64 and arm64 Linux, clang. All tests run on amd64 Linux with GCC 16.2 only; Linux on arm64 and riscv64, and Windows, are experimental in this beta. No tracing, no assembler at run time, no library dependencies.
 
 ## Where it stands (2026-12-26, branch `jit-next3`)
 

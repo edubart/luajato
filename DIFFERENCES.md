@@ -54,7 +54,7 @@ Strings have another hash than in stock Lua (`ljit_hash.h`). Nobody sees it whil
 
 ## On arm64 and riscv64
 
-These run only under emulation so far (see [README.md](README.md)).
+These are experimental in this beta: they ran only under emulation so far, and we don't run all tests there (see [README.md](README.md#other-platforms)). The same is true of Windows, which ran only under wine. This list was checked on x86-64 Linux.
 
 - Functions with more than about 1 MB of machine code, and on riscv64 those with more than 127 registers, stay in the interpreter.
 - arm64: where `malloc` returns tagged pointers (Android, HWASan, MTE), nothing is compiled.
