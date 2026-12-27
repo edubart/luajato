@@ -225,7 +225,7 @@ ifeq ($(CLANG),)
 # ljit_inline.h says: 5% fewer instructions in everyday programs for 500 KB.
 INLINE_O= lapi.o lauxlib.o lbaselib.o lcorolib.o ldo.o lfunc.o lgc.o lmem.o \
 	lobject.o lstring.o lstrlib.o ltable.o ltablib.o ltm.o lvm.o \
-	$(addprefix ljit_r_, arith.o call.o intr.o lib.o load.o loop.o mm.o table.o)
+	$(addprefix ljit_r_, arith.o call.o lib.o load.o mm.o table.o)
 $(INLINE_O): override CFLAGS+= --param=max-inline-insns-auto=100 \
 	--param=max-inline-insns-single=600 --param=inline-min-speedup=5 \
 	--param=large-function-growth=400 --param=large-stack-frame-growth=5000 \
