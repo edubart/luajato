@@ -1177,9 +1177,6 @@ static void newfns (lua_State *L, void *ud) {
   Table *own = luaJ_own(L), *mt, *t = luaH_new(L);
   TValue k, v;
   sethvalue2s(L, L->top.p, t); L->top.p++;
-  setpvalue(&k, js);
-  luaH_set(L, own, &k, s2v(L->top.p - 1));
-  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
   luaH_resize(L, t, NFNS, 0);
   t->metatable = mt = luaH_new(L);
   luaC_objbarrier(L, t, mt);
@@ -1187,6 +1184,9 @@ static void newfns (lua_State *L, void *ud) {
   setsvalue(L, &v, G(L)->tmname[TM_DIV]);  /* (a mode with a 'v', never collected) */
   luaH_set(L, mt, &k, &v);
   invalidateTMcache(mt);
+  setpvalue(&k, js);  /* (last: without its mode it would keep them for ever) */
+  luaH_set(L, own, &k, s2v(L->top.p - 1));
+  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
 }
 
 #define FNAT(p)		((lua_Integer)((uintptr_t)(p) / 64 % NFNS) + 1)
