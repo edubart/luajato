@@ -19,6 +19,7 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 ## Debug library
 
 - `debug.getlocal` may show other values in `(temporary)` slots, those that belong to no variable. Compiled code does not store what nobody reads again: an older value, or nil, may be there. Variables, arguments and the values of a pending expression are right. So are the `(for state)` slots of a running loop.
+- A function called inside a table constructor, or while a function fills its new table, can reach that unfinished table with `debug.getlocal`. The order of `pairs` may then be another than in stock Lua, there and in the finished table if the function adds a key. If it puts another table in its place with `debug.setlocal`, a loop that runs over that table may raise "invalid key to 'next'".
 - In the frame of `table.sort`, seen from the order function, the `(C temporary)` slots have other values. **(build)**
 - The registry has one more key, a light userdata: the JIT keeps its own objects there.
 - After "not enough memory" in a table constructor of several lines, a traceback names the line of the field; stock Lua names an earlier line.
