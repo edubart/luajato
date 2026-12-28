@@ -677,12 +677,14 @@ static VR vfound (VC *V, VR t, VR key, int ty) {
     P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
   }
   r = vreadat(V, &P, ty);
-  if (!opt && ty == TY_TAB && (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block))) {
-    /* loaded before this check, maybe as nil: what is read from it stays behind it */
-    VR q = append(V, VO_SOME, TY_TAB, r, 0, 0, 0, V->st.block);
-    vprove(V, q, P.guard);
-    if (VI(r)->ty == ty) vexis(V, q, V->example[r]);
-    r = q;
+  if (!opt && ty == TY_TAB) {
+    if (r < P.guard || !vdom(V, VI(P.guard)->block, VI(r)->block)) {
+      /* loaded before this check, maybe as nil: what is read from it stays behind it */
+      VR q = append(V, VO_SOME, TY_TAB, r, 0, 0, 0, V->st.block);
+      if (VI(r)->ty == ty) vexis(V, q, V->example[r]);
+      r = q;
+    }
+    vprove(V, r, P.guard);  /* (it may have been loaded as maybe nil, but behind this check) */
   }
   return opt ? append(V, VO_OPT, TY_OPT, r, is, 0, 0, V->st.block) : r;
 }

@@ -484,7 +484,7 @@ void vprove (VC *V, VR r, VR guard) {
   VProof *Q = &V->proof[r];
   if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
   if (r < V->mark.nir) vkeep(V, Q, sizeof(*Q));
-  Q->guard = guard ? guard : VF->guard; Q->a = i->a;
+  Q->guard = guard ? guard : VF->guard; Q->a = i->a; Q->early = 0;
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
     VR fn;
