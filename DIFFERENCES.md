@@ -44,6 +44,8 @@ Hooks set **from a signal handler** differ. The `lua` program does this for Ctrl
 - A chain by `__index` of exactly 1,999 or 2,000 tables that ends in a string gives what that string gives, where stock raises "'__index' chain too long". Longer chains and loops raise it as in stock.
 - If a process gives up the right to make memory executable (`PR_SET_MDWE`, a seccomp filter), what is compiled stays in use and nothing more is compiled.
 - A loop over `ipairs` looks at the whole list when it begins. If it mostly ends early (`break` or `return` after a few items) and runs often, on lists of more than about 10,000 items, it can be slower than in stock Lua: 20,000 such searches in a list of 100,000 items took 16 ms, against 3 in the interpreter. `for i = 1, #t do local v = t[i]` has no such cost (0.4 ms).
+- If a function makes a table, sets one of its fields to nil and then gives it a value again, `pairs` can list that field at another place than in stock Lua: in compiled code the garbage collector may run between the two stores (about one in 10,000 such tables). In stock Lua, too, it may if anything is allocated between them.
+- `{table.unpack(t)}` in compiled code copies the list at once. At the very end of a deep recursion, where the stack of 1,000,000 slots has no room left for the items, it gives the copy, and stock Lua raises "too many results to unpack".
 - C++ exceptions cannot pass through compiled code. A host that needs them compiles Lua as C++, with `JIT=0`.
 
 ## Numbers
