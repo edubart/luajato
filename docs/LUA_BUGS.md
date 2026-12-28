@@ -1,6 +1,16 @@
 # Bugs found in Lua
 
-Reproduced with unmodified sources, on x86-64 Linux with GCC. **Order:** 1 and 2 are memory errors in the collector (reached through `upvaluejoin`; 1 also in another way through the C API), 3 contradicts the manual, 4 to 6 need the debug library, 7 concerns only the test library, 8 is about speed, not results. The fixes shown for 1 to 6 were tested together on master: the programs run without a crash and `testes/all.lua` passes (portable mode, -O2).
+Reproduced with unmodified sources, on x86-64 Linux with GCC.
+
+| bugs | what |
+|:--|:--|
+| 1, 2 | memory errors in the collector, reached through `debug.upvaluejoin`; 1 also in another way through the C API |
+| 3 | contradicts the manual |
+| 4 to 6 | need the debug library |
+| 7 | only in the test library |
+| 8 | speed, not results |
+
+The fixes shown for 1 to 6 were tested together on master: the programs run without a crash and `testes/all.lua` passes (portable mode, -O2).
 
 Lua "master" is commit febad3d2 (2026-12-16) of https://github.com/lua/lua.
 

@@ -91,9 +91,7 @@ macos-arm64)
 esac
 
 for f in lua.h luaconf.h lauxlib.h lualib.h; do cp $f "$D/include"; done
-cp README.md DIFFERENCES.md "$D"
-sed -n '/^\* Copyright (C)/,/^\*\*\*/p' lua.h | sed -e '$d' -e 's/^\* //' -e 's/^\*$//' > "$D/LICENSE"
-grep -q 'WITHOUT WARRANTY' "$D/LICENSE"
+cp README.md LICENSE "$D"; mkdir "$D/docs"; cp docs/{BUILD,DIFFERENCES,LUA_BUGS,SLOW}.md "$D/docs"
 
 # ------------------------------------------------------------------ tests
 run() { ${RUN[@]+"${RUN[@]}"} "$@" | tr -d '\r'; }

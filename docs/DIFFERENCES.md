@@ -1,0 +1,61 @@
+# Differences from stock Lua
+
+**Programs give the same results, errors and messages.** What differs is mainly when the collector runs, how much memory is used, how soon Ctrl-C is noticed, and what the debug library shows in temporary slots.
+
+This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by the same compiler. Any other difference is a bug. The [bugs of stock Lua](LUA_BUGS.md) are the same. What is slower than in stock Lua is in [SLOW.md](SLOW.md).
+
+`LUA_JIT=0` removes all differences but those marked **(build)**, which `make JIT=0` removes, and **(always)**.
+
+## You may notice
+
+- **Collections come at other moments**, usually later, and with them finalizers and weak tables. Compiled code does not make tables, closures, strings and buffers that nothing needs, so `collectgarbage("count")` grows less.
+- **The JIT needs memory** that `collectgarbage("count")` does not show: up to 64 MB of machine code per state (`LUA_JIT_MAXCODE`), and its tables. When that room is full, a full collection runs.
+- **Small programs can take 512 KB more.** In generational mode, a minor collection waits for that much, unless there are finalizers or changed parameters. After a change to major collections in a heap over 1 MB, the first cycle waits for 2.5 MB. **(always)**
+- **Ctrl-C can come late**: in a short counted loop after up to 65,536 turns. This holds for all hooks set from a signal handler.
+- **A program with a hook is slow**, since it runs in the interpreter. Hooks set with `debug.sethook` behave as in stock Lua.
+- **`debug.getlocal` may show other values in `(temporary)` slots.** Variables and arguments are right.
+- **With a fixed hash seed**, `next`, `pairs`, and `#t` of a table with holes give another order or border than stock Lua with that seed. The `lua` program has a random seed. **(build)**
+- **C++ exceptions cannot pass through compiled code.** A host that needs them compiles Lua as C++, with `JIT=0`.
+- **The `lua` program's allocator is for one thread.** A C module must not call what `lua_getallocf` gives from another thread. A new state made with it may run in any thread; a function put around that state's allocator has to call the one that `lua_getallocf` gives for that state. `make RPMALLOC=0` and `liblua.a` have the C library's. **(build)**
+
+## Rare cases
+
+Hooks set from a signal handler:
+
+- The return event of the running function can be missing, if a loop or library function in it ends before the hook is noticed.
+- In a function without loops and library calls, that event can show older values in variables that are not used any more.
+
+Debug library:
+
+- Code that reaches an unfinished table with `debug.getlocal` can see another order of `pairs`, also later if it adds a key. If it replaces that table with `debug.setlocal`, a loop over it may raise "invalid key to 'next'".
+- The `(C temporary)` slots of `table.sort` have other values. **(build)**
+- The registry has one more key, a light userdata.
+- After "not enough memory" in a table constructor of several lines, the traceback names the line of the field, not an earlier one.
+
+Tables:
+
+- If a function makes a table, sets a field to nil and then sets it again, `pairs` can list that field at another place (about one in 10,000 such tables).
+- `{table.unpack(t)}` can succeed at the very end of a deep recursion, where stock Lua raises "too many results to unpack".
+- A chain by `__index` of exactly 1,999 or 2,000 tables that ends in a string works, where stock Lua raises "'__index' chain too long".
+
+Memory and stack:
+
+- `collectgarbage("count")` is 16 bytes higher for each function in the source. **(build)**
+- Each state with compiled code reserves up to 96 MB of addresses, not memory. About 220 such states fit in a process (110 if the program is not position-independent); further ones run in the interpreter.
+- A call from Lua through C to Lua, such as `pcall`, takes up to 900 bytes more of the C stack: at most 180 KB in all. **(build)**
+- A "stack overflow" can come one instruction later, or one level earlier in a message handler that overflows again.
+- Under `ulimit -v`, a program that goes on after "not enough memory" can meet that error again at once. `make RPMALLOC=0` helps. **(build)**
+- In the `lua` program, a full userdata whose size is no multiple of 16 may be aligned to 8 bytes only. **(build)**
+- If a process gives up the right to make memory executable, nothing more is compiled.
+
+Numbers:
+
+- After `fesetround` with another mode than to nearest, last digits, signs of zero, and `math.floor(x / y)` above 2^52 can differ. Some of this shows with `LUA_JIT=0`, too.
+- The same holds for numbers below 2^-1022, and for a division by 2^1023, if a library built with `-ffast-math` makes the CPU take such numbers for zero.
+- On arm64, the sign that `print` shows for a NaN made from two NaNs can differ.
+
+arm64 and riscv64 only:
+
+- Functions with over 1 MB of machine code, and on riscv64 those with over 127 registers, stay in the interpreter.
+- Where `malloc` returns tagged pointers (Android, HWASan, MTE), arm64 compiles nothing.
+- On arm64, a state that moves to another CPU without a system call could in theory run old code there. `testes-jit/icstress.c` looks for it.
