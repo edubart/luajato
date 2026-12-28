@@ -275,6 +275,14 @@ static int voblate (VC *V, const VOb *o, int j) {
   return 1;
 }
 
+/* from now on 'vlatetpl' gives all keys of 'o' their places anew, in exits that are there
+   already, too.  0: a key without a value has to keep its own */
+static int vobbare (VOb *o) {
+  if (o->emptied) return 0;
+  o->bare = 1;
+  return 1;
+}
+
 /* object 'r' [key] = v.  0: it needs a table */
 static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
   VOb *o = vob(V, r);
@@ -303,15 +311,16 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
       if (isnew || !place || o->bare)
         VDECIDED(v);  /* (nil or not: the order of the keys depends on it) */
       if (isnew && VI(v)->ty == TY_NIL) {  /* no new key */
-        o->bare |= place;
-        return 1;
+        return !place || vobbare(o) || fail(V->R, "v:late key");
       }
       if (o->bare || !place) {
         if (VI(v)->ty == TY_NIL) return isnew;
         if (isnew && !voblate(V, o, j)) return 0;
-        if (item || o->tpl->t.asize > 0)  /* no template ('luaJ_tplkey') */
-          o->bare = 1;
+        if ((item || o->tpl->t.asize > 0) && !vobbare(o))  /* no template ('luaJ_tplkey') */
+          return 0;
       }
+      else if (!isnew && (VMAYNIL(v) || (VGUESSED(v) && VI(v)->guess != VG_DECIDED)))
+        o->emptied = 1;
     }
   }
   for (l = VLOOP; l; l = V->loops[l].outer)  /* an older one? */
@@ -505,6 +514,7 @@ static int vobmeet (VC *V, VState *x, VState *y, int pc) {
       if (hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) {
         p = vcopyob(V, x, u);
         if (V->R->why) return 0;
+        vob(V, p)->emptied |= OB(v)->emptied;
         for (j = 0; j < OB(p)->n; j++) {
           const VObField *f = &OB(p)->f[j];
           x->s[f->name] = vread(V, x, vobname(OB(u), f));
@@ -623,6 +633,7 @@ static int vobclose (VC *V, VLoop *L) {
         q[n++].v = VISOBJ(V->st.s[m]) || V->st.s[m] == VDEAD ? V->st.s[m] : vread(V, &V->st, m);
       }
     }
+    vob(V, h)->emptied |= OB(v)->emptied;
     then.s[q[i].s] = h; vob(V, h)->real = 0;  /* (that of the next turn, a new one) */
   }
   V->st = then;

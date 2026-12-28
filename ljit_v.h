@@ -509,7 +509,9 @@ typedef struct VObField {  /* its key (NULL: the integer 'i'; VMT: its metatable
 
 typedef struct VOb {   /* an object */
   const JitTpl *tpl;   /* of its constructor */
-  int bare;            /* a key of that got nil: others may be at other places */
+  int bare;            /* a key of that had nil from the start, or an item came late: the others
+                          may be at other places.  For all ways; so never together with: */
+  int emptied;         /* on some way a key of that may have got nil, and keeps its place */
   int n, loop;         /* n: of keys; loop: it stands for those of all turns */
   VR from;             /* of which it is a copy */
   VR real;             /* the table that was made of it last, see 'vstillob' */
@@ -529,7 +531,7 @@ typedef struct VFn {   /* a closure that is not made (ljit_v_fn.c) */
   } up[VMAXUPS];
 } VFn;
 
-typedef struct VHeld { unsigned char on[VNAMES], n[LUAJ_MAXOBJECTS]; } VHeld;
+typedef struct VHeld { unsigned char on[VNAMES]; unsigned short n[LUAJ_MAXOBJECTS]; } VHeld;
 
 /* the first turn of a loop, compiled apart from the others */
 enum {
