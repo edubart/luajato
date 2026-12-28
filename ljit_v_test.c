@@ -938,7 +938,6 @@ int vunlucky (const VC *V, int frame, int pc, int head) {
   OpCode op = GET_OPCODE(i);
   if (!head &&
       (op == OP_LFALSESKIP || op == OP_EXTRAARG || VISMMBIN(op) ||
-       (op == OP_SETLIST && VISCOPY(V->st.s[F->off + GETARG_A(i)])) ||  /* ('vcopylist') */
        (frame == 0 && (op == OP_FORLOOP || op == OP_JMP || (op >= OP_RETURN && op <= OP_RETURN1) ||
                        V->tier1[pc - F->scan->head]))))
     return 0;

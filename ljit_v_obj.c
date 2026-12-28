@@ -368,7 +368,6 @@ static VR vobread (VC *V, Instruction i, VR r) {
    one with just the room for these (and other ways here may bring other numbers of them) */
 static int voblist (VC *V, Instruction i, VR o) {
   int n = (int)GETARG_vB(i), a = GETARG_A(i), j;
-  if (VISCOPY(o)) return 1;  /* (its items are in it) */
   if (TESTARG_k(i) || !VISOBJ(o)) return fail(V->R, "v:list");
   if (n == 0) {
     const JitTpl *d = OB(o)->tpl;

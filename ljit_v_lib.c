@@ -849,8 +849,8 @@ static VR vfieldof (VC *V, VLibCall *c) {
 /* #t, without a metamethod.  (Also where nobody needs it: the next one begins there) */
 static VR vsize (VC *V, VR t) { return vemit(V, VO_LEN, TY_INT, t, 0, 0, 0, VK_TAGS, 0); }
 
-/* {table.unpack(t)}: a copy of the list, made at once; the SETLIST that follows has nothing
-   left to do ('voblist').  It looks like 't' */
+/* {table.unpack(t)}: a copy of the list, made at once, and on behind the SETLIST: nothing may
+   leave for that one, which has no items in the slots.  It looks like 't' */
 static VR vcopylist (VC *V, VLibCall *c) {
   Instruction i = VF->code[c->pc + 1];
   VR t = c->arg[0], o, r, k;
@@ -859,7 +859,6 @@ static VR vcopylist (VC *V, VLibCall *c) {
   int s;
   if (c->want >= 0 || GET_OPCODE(i) != OP_SETLIST || GETARG_vC(i) != 0 || TESTARG_k(i) || VFACT ||
       GETARG_A(i) != GETARG_A(VF->code[c->pc]) - 1 ||  /* (there are items before the call) */
-      (V->frame == 0 && V->tier1[c->pc + 1 - VF->scan->head]) ||
       (o = V->st.s[c->to - 1], !VISOBJ(o)) || OB(o)->n > 0 ||
       (d = OB(o)->tpl, d->t.asize > 0 || !isdummy(&d->t))) return (VR)fail(V->R, "v:list");
   if ((e = (VModel *)tmem(V->R, sizeof(*e))) == NULL) return 0;
@@ -875,6 +874,7 @@ static VR vcopylist (VC *V, VLibCall *c) {
   vismodel(V, r, e);
   for (s = 0; s < V->nobnames; s++)
     if (V->st.s[s] == o) V->st.s[s] = r;
+  vgoto(V, c->pc + 2, 0);
   return 0;
 }
 
