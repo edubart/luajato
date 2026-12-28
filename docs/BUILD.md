@@ -34,7 +34,7 @@ With the JIT this prints lines that begin with `[jit]`.
 | `make JIT=0` | the plain interpreter |
 | `make LTO=0` | no link-time optimization: slower, but needed by a program that replaces one of Lua's files |
 | `make RPMALLOC=0` | `lua` uses the C library's allocator |
-| `make JITDEFS='-DLUAJ_MAXCODE=128'` | other limits, listed in [`ljit_limits.h`](../ljit_limits.h) |
+| `make JITDEFS='-DLUAJ_MAXCODE=128'` | other limits, listed in [`ljit_limits.h`](https://github.com/edubart/luajato/blob/jit/ljit_limits.h) |
 
 Run `make clean` before you change an option.
 

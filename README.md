@@ -29,14 +29,14 @@ The goal is an efficient JIT for Lua 5.5, over a broad set of programs, that beh
 
 ## Speed
 
-How many times as fast LuaJato is, as the geometric mean over [756 benchmarks](bench/README.md), with 95% intervals:
+How many times as fast LuaJato is, as the geometric mean over [756 benchmarks](https://github.com/edubart/luajato/blob/jit/bench/README.md), with 95% intervals:
 
 | | against LuaJIT 2.1 | against stock Lua 5.5 |
 |:--|--:|--:|
 | 118 cases kept unread by the work on the JIT | 1.28 (1.16 to 1.42) | 4.4 (3.8 to 5.1) |
 | all cases | 1.48 (1.41 to 1.56) | 5.5 (5.1 to 5.9) |
 
-The first line is the fairer one. LuaJIT is still faster in about a quarter of the cases that it can run, at worst 8 times. See [what is slow](docs/SLOW.md) and [how this was measured](bench/README.md#the-numbers-in-the-readme).
+The first line is the fairer one. LuaJIT is still faster in about a quarter of the cases that it can run, at worst 8 times. See [what is slow](docs/SLOW.md) and [how this was measured](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme).
 
 ## How it works
 
@@ -80,8 +80,8 @@ LuaJato is an experiment. The compiler was developed in about a week, and mostly
 - [BUILD.md](docs/BUILD.md): building, platforms, settings, use in a C program
 - [DIFFERENCES.md](docs/DIFFERENCES.md): what differs from stock Lua
 - [SLOW.md](docs/SLOW.md): what is slow, and what to write instead
-- [AGENTS.md](AGENTS.md): how to change the code, with a map of the sources
-- [bench/README.md](bench/README.md): the benchmarks
+- [AGENTS.md](https://github.com/edubart/luajato/blob/jit/AGENTS.md): how to change the code, with a map of the sources
+- [bench/README.md](https://github.com/edubart/luajato/blob/jit/bench/README.md): the benchmarks
 - [LUA_BUGS.md](docs/LUA_BUGS.md): bugs of stock Lua, which LuaJato shares
 
 Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Please don't bother them with problems of LuaJato. The [license](LICENSE) is Lua's (MIT).
@@ -93,7 +93,7 @@ Lua is made by the Lua team at PUC-Rio, see [lua.org](https://www.lua.org/). Ple
 - **Random programs** from over 90 generators are compared in the same way, new ones in every run.
 - **Mutation testing** removes the JIT's checks one at a time, and a test has to notice.
 
-The [test guide](testes-jit/README.md) has the details.
+The [test guide](https://github.com/edubart/luajato/blob/jit/testes-jit/README.md) has the details.
 
 ## Report a fault
 

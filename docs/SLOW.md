@@ -27,7 +27,7 @@ Rarely, a loop is refused because the slot of a closure's variable holds somethi
 
 ## Slower than LuaJIT
 
-The largest losses among the [benchmarks](../bench/README.md#the-numbers-in-the-readme) that we know. One of the unread cases is 5.6 times slower.
+The largest losses among the [benchmarks](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme) that we know. One of the unread cases is 5.6 times slower.
 
 | case | times slower | what it does |
 |:--|--:|:--|
