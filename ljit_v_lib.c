@@ -677,14 +677,17 @@ static int vcallrow (const VC *V, VLibCall *c) {
 }
 
 /* the OP_TEST of the result in slot 'to' of the call at 'pc', if that comes next, maybe after
-   moves to variables; or 0 */
+   moves to variables; or 0, also where a loop begins on the way there: its first instruction
+   opens it */
 static int vtestof (const VC *V, int pc, int to) {
   int at = to, test = pc + 1;
   Instruction i;
-  for (; GET_OPCODE(i = VF->code[test]) == OP_MOVE; test++)
+  for (; ; test++) {
+    if (VF->scan->lend[test - VF->scan->head] != 0) return 0;
+    if (GET_OPCODE(i = VF->code[test]) != OP_MOVE) break;
     if (VF->off + GETARG_B(i) == to) at = VF->off + GETARG_A(i);
-  return GET_OPCODE(i) == OP_TEST && VF->off + GETARG_A(i) == at &&
-         VF->scan->lend[pc + 1 - VF->scan->head] == 0 ? test : 0;
+  }
+  return GET_OPCODE(i) == OP_TEST && VF->off + GETARG_A(i) == at ? test : 0;
 }
 
 /* result 'j' of 'r', a call by 'vresults', which is a 't' of 'gives'; or ('any') often such
