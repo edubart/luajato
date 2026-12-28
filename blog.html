@@ -222,7 +222,6 @@ exit: slot 2 = v9</code></pre>
 <h2>Where it is slow</h2>
 <p>Compiling pays off least where code runs once and is thrown away, or where thousands of small functions are all equally busy. Such programs can run several times slower than without the JIT. Compared with LuaJIT, the worst of our benchmarks takes almost 8 times as long. The <a href="benchmarks.html">benchmarks page</a> has all cases, and the <a data-repo="/blob/BRANCH/docs/SLOW.md" href="https://github.com/edubart/luajato/blob/jit/docs/SLOW.md">list of slow cases</a> says what to write instead.</p>
 <p>To read the sources, start with the map in the <a data-repo="/blob/BRANCH/AGENTS.md" href="https://github.com/edubart/luajato/blob/jit/AGENTS.md">guide to the code</a>.</p>
-<!-- EDUARDO 4: what you plan next, and whether you will maintain it. -->
 
 <h2>Try to break it</h2>
 <p>The most helpful thing now is a program that misbehaves. Run something of yours with LuaJato and again with <code>LUA_JIT=0</code>. If the two differ, or the first is slower, <a data-repo="/issues" href="https://github.com/edubart/luajato/issues">tell us</a>. The <a href="./">home page</a> has the downloads.</p>
