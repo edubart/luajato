@@ -130,6 +130,8 @@ footer p{max-width:75ch}
 @media print{.sky>svg{display:none}}
 .stars{display:none;fill:#fff}
 @media (prefers-color-scheme:dark){.stars{display:inline}}
+/* wide screens: the picture stops growing, so the moon stays below the links */
+@media(min-width:1600px){.sky>svg{width:1600px;left:calc(50% - 800px);overflow:visible}}
 @media(max-width:1279px){.sky>svg{top:auto;height:max(300px,34vw)}.sky .lead{padding-bottom:calc(max(300px,34vw) + 10px)}}
 @media(min-width:960px) and (max-width:1279px){.sky .lead{padding-bottom:calc(34vw - 120px)}}
 @media(max-width:600px){nav .name{flex-basis:100%}}
