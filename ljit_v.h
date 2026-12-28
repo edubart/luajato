@@ -162,6 +162,7 @@ typedef struct TRSite { const Instruction *pc; int part; } TRSite;
 #define FAILED_NUM	8	/* a number of either type, or one of several types */
 #define FAILED_TYPE	(FAILED_OTHER | FAILED_NUM)
 #define FAILED_PLACE	32	/* a field where it was seen; an item that exists */
+#define FAILED_TURNS	64	/* in many turns of a loop in a row; then as FAILED_ALL */
 #define FAILED_EARLY	128	/* all items of a loop, before it; a layout */
 /* how often such a check taught nothing new.  From LEVEL_ANY on nothing is taken for granted;
    what can't do without that is as LEVEL_T1: as in tier 1 ('vnolearn') */
@@ -228,6 +229,7 @@ typedef struct TRGuard {
   int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
+  uint32_t nturn; lua_Unsigned turn;  /* of FAILED_TURNS: how many in a row, the last turn */
 #if defined(LUAJ_T2CHECK)
   uint64_t frame; uint32_t same;  /* 'vprogress' */
 #endif
@@ -294,6 +296,7 @@ typedef struct TR {
   int nofns;           /* no closure is a value */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
+  int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
   Exit *exits; int nexits, maxexits;
@@ -865,6 +868,7 @@ V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFAILED	vfailed(V, VF->code + V->pc)
 #define VLEVEL	(VFACT ? VFACT->level : LEVEL_SEEN)
 V_FUNC TRCheck vcheckof (const VC *V, const VIns *i);
+V_FUNC int vturnsat (const JitT2Ref *r);
 
 
 /* ljit_v_scan.c */

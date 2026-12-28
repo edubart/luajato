@@ -81,7 +81,7 @@ static int learn (lua_State *L, TRVer *v, const TRGuard *g, const TRCheck *c,
   if (f == v->fact + v->nfact) { v->nfact++; f->at = c->at; }
   if (c->ty) f->types |= 1 << c->ty;
   if (tag >= 0) f->tag = 0x100u | (uint32_t)tag;
-  if (bit == FAILED_ALL) { f->level = LEVEL_T1; return 1; }
+  if (bit == FAILED_ALL || bit == FAILED_TURNS) { f->level = LEVEL_T1; return 1; }
   isnew = (tag >= 0 && vnewtype(f, tag) && c->at.part == AT_VALUE) | !(f->failed & bit);
   f->failed |= bit;
   return isnew || (f->level < LEVEL_T1 && ++f->level);
@@ -383,13 +383,34 @@ static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
   return bycode > n / 8 ? bycode : n / 8;
 }
 
+/* the register that counts the turns of region 'r', a 'for' loop; or -1 */
+int vturnsat (const JitT2Ref *r) {
+  Instruction i = r->owner->p->code[r->end];
+  return r->fun ? -1 : GET_OPCODE(i) == OP_FORLOOP ? GETARG_A(i) :
+         GET_OPCODE(i) == OP_TFORLOOP ? GETARG_A(i) + 3 : -1;
+}
+
+/* does the loop of guard 'g' leave its region there again and again, a few turns after the
+   last time?  Each entry looks at all items that are left, so that this has to end; but a
+   table that grows makes it do so after 1, 1, 2, 4, 8.. turns, and is worth it, as are loops of
+   few turns */
+static int everyturn (CallInfo *ci, TRGuard *g) {
+  lua_Unsigned now = l_castS2U(s2v(ci->func.p + 1 + vturnsat(g->r))->value_.i);
+  lua_Unsigned d = now - g->turn;
+  if (GET_OPCODE(g->r->owner->p->code[g->r->end]) == OP_FORLOOP) d = 0u - d;  /* (it falls) */
+  g->turn = now;
+  g->nturn = (d - 1u < 16u) ? g->nturn + 1 : 0;
+  return g->nturn >= 1000;
+}
+
 /* a check failed (all registers are in their slots); it goes on in tier 1.  When it keeps
    failing, the region gets a version for what was seen, which is entered from now on */
 void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   JitT2Ref *r = g->r;
   r->ndeopt++;
   VPROGRESS(ci, g);
-  if (g->tried) return;
+  if (g->tried || (g->v->checks[r->failed].expected == FAILED_TURNS && !everyturn(ci, g)))
+    return;
   notefailed(ci, g);
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
       r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;

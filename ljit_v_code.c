@@ -635,6 +635,7 @@ static int vanycode (VC *V, const VIns *i) {
     {"", "tm_vgetfr_5_%a7", "tm_vgetwr_%a7", "tm_vgetsr_5_%a7", ""}};
   int how = !i->c ? 0 : k ? 1 : ty == TY_WAYS ? 2 : ty == TY_STR ? 3 : 4;
   int raw = i->c && i->k == VRAW;
+  TRCheck c = vcheckof(V, i);
   Item *t = vtemplate(V, i, 0, raw && !get ? "tm_vsetwr_%a7" : names[get + raw][how],
                       how >= 3 ? H_C5 : 0);
   if (t == NULL) return 0;
@@ -642,12 +643,10 @@ static int vanycode (VC *V, const VIns *i) {
   else if (ty == TY_WAYS) t->rb = SLOTS(vmemof(V, i->c));
   else if (k) t->pc0 = l_castS2U(KINT(i->c));
   t->ra = SLOTS(V->top + (int)i->d);
-  if (get && i->c) {  /* (a function gives the field: in the next version tier 1 does it) */
-    TRCheck c = vcheckof(V, i);
-    c.expected = FAILED_ALL;
-    t->x0 = vfailref(V, i->exit, c);
-  }
-  else *(get ? &t->x0 : &t->x1) = vexitref(V, i->exit, EX_T1);
+  c.expected = get && i->c ? FAILED_ALL : FAILED_TURNS;  /* (a metamethod or a new key) */
+  *(get ? &t->x0 : &t->x1) = c.expected == FAILED_ALL ||
+                             (V->R->looksahead && vturnsat(V->R->ref) >= 0) ?
+                             vfailref(V, i->exit, c) : vexitref(V, i->exit, EX_T1);
   return 1;
 }
 
@@ -1108,9 +1107,11 @@ static int vblockcode (VC *V, int b, int *next) {
   if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
                         !vbare(V, B->era))) return 0;
   for (r = B->first; r && r != tested; r = VI(r)->next) {
+    int op = VI(r)->op;
     VCODEOF(V, r);
-    if (V->need[r] >= 2 && VI(r)->op < VO_CMP && VI(r)->op != VO_NOP &&
-        !(vopinfo[VI(r)->op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
+    if (V->need[r] < 2 || op >= VO_CMP || op == VO_NOP) continue;
+    if (op == VO_ALL || op == VO_RUN || op == VO_RUNM) R->looksahead = 1;
+    if (!(vopinfo[op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
   }
   VCODEOF(V, 0);
   switch (B->term) {
