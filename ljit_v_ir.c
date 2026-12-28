@@ -246,16 +246,17 @@ int vtypeof (const TValue *o) {
   return 0;
 }
 
-/* the same of a value with this tag; TY_POS: nil, but inherited */
+/* the same of a value with this tag, which may be that of an absent key */
 static int vtagtype (int tag) {
   TValue u;
   settt_(&u, cast_byte(tag));
-  return isabstkey(&u) ? TY_POS : vtypeof(&u);
+  return isabstkey(&u) ? TY_NIL : vtypeof(&u);
 }
 
-/* a field that is read had a value with this tag: a type that was not seen there? */
+/* a field that is read had a value with this tag: a type that was not seen there?
+   (TY_POS in 'types': nil, but inherited) */
 int vnewtype (TRFact *f, int tag) {
-  int is = 1 << vtagtype(tag);
+  int is = 1 << (cast_byte(tag) == LUA_VABSTKEY ? TY_POS : vtagtype(tag));
   if (f->types & is) return 0;
   f->types |= is;
   return 1;

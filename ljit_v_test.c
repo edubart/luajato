@@ -528,6 +528,8 @@ static void vlintproof (VC *V, VR r) {
   int needs = vopinfo[i->op].memory, j, n;
   VR o[4];
   vmust(V, vbefore(V, Q->obj, r) && vbefore(V, Q->by, r), r, "comes before what makes it safe");
+  vmust(V, i->ty != TY_POS || i->op == VO_NODE || i->op == VO_NEXT || i->op == VO_PHI ||
+           i->op == VO_SLOT, r, "is no node of a table");
   if (Q->by && !VISEFF(i->op) && !(needs & N_VALUE))  /* (these stay where they are made) */
     vmust(V, vnames(V, r, Q->by), r, "has not the guard that it needs");
   if ((needs & N_PLACE) && Q->by == 0)
