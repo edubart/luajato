@@ -26,7 +26,7 @@ How many times as fast as the others LuaJato is: the geometric mean over the cas
 
 The second line is the fairer one. There are 756 cases, of which LuaJIT can run 656 (104 of the 118); the others use what came with Lua 5.3 to 5.5. The time is that of short runs, with some of the compiling in it.
 
-- **Against LuaJIT**, 497 of the 656 are faster and 159 slower, 111 of these by more than 10%. The largest losses: a field that the tables of an inheritance chain get and lose while a loop reads it (`negative_lookup`, 8 times slower), numbers that become tables with an `__add` in the middle of a loop (`late_metamethod`, 5 times), writes through `__newindex` to a field that comes and goes (`write_through`) and parsing with the library LuLPeg (`peg_log_records`, both 4 times).
+- **Against LuaJIT**, 497 of the 656 are faster and 159 slower, 111 of these by more than 10%. The largest losses among the cases that we know: a field that the tables of an inheritance chain get and lose while a loop reads it (`negative_lookup`, 8 times slower), numbers that become tables with an `__add` in the middle of a loop (`late_metamethod`, 5 times), writes through `__newindex` to a field that comes and goes (`write_through`) and parsing with the library LuLPeg (`peg_log_records`, both 4 times). One of the unread cases is 5.6 times slower.
 - **Against stock Lua**, 9 of the 756 are slower, 2 of them by more than 10%. In runs 20 times as long none is.
 
 Measured on 28 December 2026 with commit e6f5490e on a shared virtual machine (Intel Xeon at 2.1 GHz, 4 CPUs), CPU time, all three built by GCC 16.2: a plain `make` here, stock Lua's own makefile with `-O2`, and LuaJIT of 28 November 2026 (b82d612f). Other processors will give other ratios.
@@ -99,7 +99,7 @@ Link `liblua.a` and include `lua.h` as with stock Lua: `gcc host.c liblua.a -lm 
 
 ## Settings
 
-Environment variables, read when a state is created:
+Environment variables, read when a state is created (also with `lua -E`):
 
 | variable | default | meaning |
 |:--|--:|:--|
