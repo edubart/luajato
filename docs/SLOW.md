@@ -10,7 +10,8 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 | Thousands of small functions, all called about equally often | 1,000: up to 2 times; 4,000: 4 to 6 times | `LUA_JIT=0` |
 | A `while` with thousands of short `if`s | 1.5 to 2 times | |
 | A `for` with over a thousand `if`s with `else` on floats | about 7 times | |
-| `ipairs` over more than 10,000 items, begun often and left after a few | about 5 times for 100,000 items | `for i = 1, #t do` |
+| `ipairs` over more than 2,000 items, begun often and left after a few | up to 1.6 times, at any length | `for i = 1, #t do` |
+| `pairs` with float keys, where most turns catch an error with `pcall`: each time the loop looks for its place again | 140 times for 40,000 keys | |
 | With the collector stopped, making unused tables until `collectgarbage("count")` has grown | 100 times | count turns |
 
 ## Slower than need be
@@ -21,7 +22,6 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 | `while` at the end of another `while`: the inner loop is refused (`v:loops`) | 1.2 to 2 times, sometimes 5 to 8 | |
 | A loop that calls a method, once it has met objects of another class for a while | 10 times, for good; still faster than the interpreter | |
 | 40 objects made before a loop in which each may escape | 12 ms to compile; 20 take 2.3 ms | |
-| Compiled loops over long lists, entered again and again: `ipairs` counts the items first, `pairs` with float keys looks for its place | 75 us for a million items, each time | |
 
 Rarely, a loop is refused because the slot of a closure's variable holds something else for the moment, or because ways meet inside the scope of a local that some of them don't have (`v:dead`, `v:float loop`).
 
