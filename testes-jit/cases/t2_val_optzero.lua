@@ -24,3 +24,26 @@ for _, f in ipairs{int, float} do
   end
   print(n, sum)
 end
+
+-- one variable has two fields that may be nil, one after the other: where the ways meet, one
+-- way knows that the first is nil, the other that the second is a table
+local function other (list, m)
+  local s = 0
+  for i = 1, m do
+    local o = list[i]
+    local c = o.a
+    if c then
+      c = o.b
+      if not c then goto next end
+    end
+    s = s * 2 % 1000
+    if c then s = s + c.x else s = s + 1 end
+    ::next::
+  end
+  return s
+end
+local e, f = {x = 10}, {x = 100}
+local L = {}
+for i = 1, 40 do L[i] = {k = i, a = i % 2 == 0 and e or nil, b = i % 3 ~= 0 and f or nil} end
+for i = 1, 60 do other(L, 40) end
+print(other(L, 40), other(L, 7))
