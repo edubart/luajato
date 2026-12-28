@@ -282,7 +282,8 @@ static VR vsaysnot0 (const VC *V, VR v, int less) {
 /* the place that 'r' reads, writes or says something of */
 static VAt vplacein (const VC *V, VR r) {
   const VIns *i = VI(r), *x = VI(i->a);
-  int item = i->k < VFIELD / 2, k = item ? i->k : i->k - VFIELD;
+  int item = !(i->op == VO_ITEMN || i->op == VO_ITEMT || i->op == VO_PUTNUM) || i->k < VFIELD;
+  int k = item ? i->k : i->k - VFIELD;
   VAt P = {IN_ARRAY, vfirstname(V, i->a), i->b, 0, 0, i->ty};
   switch (i->op) {
     case VO_BOUND: case VO_GROW: P.ty = 0; break;
