@@ -858,6 +858,7 @@ static VR vcopylist (VC *V, VLibCall *c) {
   VModel *e;
   int s;
   if (c->want >= 0 || GET_OPCODE(i) != OP_SETLIST || GETARG_vC(i) != 0 || TESTARG_k(i) || VFACT ||
+      GETARG_A(i) != GETARG_A(VF->code[c->pc]) - 1 ||  /* (there are items before the call) */
       (V->frame == 0 && V->tier1[c->pc + 1 - VF->scan->head]) ||
       (o = V->st.s[c->to - 1], !VISOBJ(o)) || OB(o)->n > 0 ||
       (d = OB(o)->tpl, d->t.asize > 0 || !isdummy(&d->t))) return (VR)fail(V->R, "v:list");
