@@ -13,7 +13,7 @@ The compiler is young, and the checks before this version still found programs t
 This holds for Linux on x86-64, the only platform on which we run all tests. **Linux on arm64 and riscv64, and Windows, are experimental** ([below](#other-platforms)).
 
 - **Turn the JIT off:** `LUA_JIT=0 ./lua program.lua`. This is the interpreter of stock Lua. `make JIT=0` builds it without the compiler.
-- **Report a fault** as an [issue](https://github.com/edubart/qlua/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. `testes-jit/blame.sh ./lua program.lua` tells whether the JIT causes a wrong result, crash or hang, and in which loop or function. Please add what it prints, the program (as short as you can make it), the output that you expected, and `gcc --version`. Without the script (it needs bash and the source tree): `git log -1 --format=%h`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
+- **Report a fault** as an [issue](https://github.com/edubart/luajato/issues): a program that gives another result than stock Lua, crashes, hangs, or takes longer than with `LUA_JIT=0`. `testes-jit/blame.sh ./lua program.lua` tells whether the JIT causes a wrong result, crash or hang, and in which loop or function. Please add what it prints, the program (as short as you can make it), the output that you expected, and `gcc --version`. Without the script (it needs bash and the source tree): `git log -1 --format=%h`, and whether the fault goes away with `LUA_JIT=0` and with `LUA_JIT_TIER=1` (only the simple first compiler).
 
 ## Speed
 
@@ -35,7 +35,7 @@ Measured on 28 December 2026 with commit e6f5490e on a shared virtual machine (I
 
 ## Download
 
-Each version has [ready-made archives](https://github.com/edubart/qlua/releases): the program `luajato`, `liblua` as a static and a shared library in `lib/`, and the C headers in `include/`.
+Each version has [ready-made archives](https://github.com/edubart/luajato/releases): the program `luajato`, `liblua` as a static and a shared library in `lib/`, and the C headers in `include/`.
 
 | archive | needs | JIT |
 |:--|:--|:--|
