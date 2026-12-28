@@ -7,6 +7,13 @@ local src = [[return function (c, v)
   if c then t.%s = nil else t[5] = v; return t[5] + t.%s end
   return t
 end]]
+-- the same where the late one is a name, in a table that has items
+local src2 = [[return function (c, v)
+  local t = {1, 2, %s = 1, %s = 2}
+  if c then t.%s = nil end
+  t.%s = v
+  return t
+end]]
 local function order (t)
   local s = {}
   for k in pairs(t) do s[#s + 1] = k end
@@ -19,6 +26,10 @@ for i = 1, n do
     local code = src:format(a, b, d, a, b)
     local f, want = load(code)(), order(load(code)()(true, 1))
     for k = 1, 150 do f(k % 3 == 0, k) end
+    if order(f(true, 1)) ~= want then bad = bad + 1 end
+    code = src2:format(a, b, a, d)
+    f, want = load(code)(), order(load(code)()(true, 1))
+    for k = 1, 60 do f(k % 3 == 0, k) end
     if order(f(true, 1)) ~= want then bad = bad + 1 end
   end
 end
