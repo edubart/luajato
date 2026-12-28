@@ -2383,8 +2383,8 @@
          return VERIFY(r, VCSAME);
 @@ -633,3 +637,3 @@
      if (mem < 0 || m == 0 || VI(m)->op != VO_STORE) break;
--    if ((op == VO_LOAD || op == VO_PTR) &&
-+    if ((op == VO_LOAD || op == VO_PTR || luaJ_mutated("t2.val.storeop")) &&
+-    if (((op == VO_LOAD && ty != TY_BOOL) || op == VO_PTR) &&  /* (a boolean is loaded by its tag) */
++    if (((op == VO_LOAD && (ty != TY_BOOL || luaJ_mutated("t2.val.boolstore"))) || op == VO_PTR || luaJ_mutated("t2.val.storeop")) &&  /* (a boolean is loaded by its tag) */
          VI(m)->a == a && VI(m)->b == b && VI(m)->k == sk)
 @@ -643,3 +647,3 @@
       store or a later one made of the world: 'm'; nor what needs a check behind it) */
@@ -2613,21 +2613,21 @@
 +  while ((o = V->loops[l].outer) != 0 && V->bad < V->loops[o].was.nir &&
 +         !luaJ_mutated("t2.obj.outermost")) l = o;
    return l;
-@@ -806,3 +813,3 @@
+@@ -808,3 +815,3 @@
      V->st.snap = 0;
 -    if (run)  /* (the new item is no value yet) */
 +    if (run && !luaJ_mutated("t2.val.runsnap"))  /* (the new item is no value yet) */
        vblock(V, no)->snap = vsnap(V, pc, &V->st);
-@@ -978,2 +985,3 @@
+@@ -980,2 +987,3 @@
      guard = PUREG(VO_NZ, 0, RD(a + 2), 0, 0, guard);
 +    if (!luaJ_mutated("t2.val.nextmoved"))
      PURE(VO_IS, ty[0], vnodekey(V, RD(a + 2), ty[0], &o[0], guard), RD(a + 3), 0);
-@@ -988,3 +996,3 @@
+@@ -990,3 +998,3 @@
    no = vmore(V, q, vconstint(V, 0), a, call, first, whole && !first);
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
-@@ -1102,2 +1110,3 @@
+@@ -1104,2 +1112,3 @@
    if ((f == 0 && !V->refused) || V->full) return -1;
 +  if (!luaJ_mutated("t2.val.refusednew"))
    *isnew = 0;  /* (also if that was it: what follows may begin a loop of its own) */
@@ -2907,22 +2907,22 @@
      P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
 +    if (luaJ_mutated("t2.val.findguard")) P.guard = 0;
    }
-@@ -838,3 +840,3 @@
+@@ -840,3 +842,3 @@
    if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
 -      vtypeof(o) != TY_TAB) return;
 +      vtypeof(o) != TY_TAB || luaJ_mutated("t2.val.again")) return;
    if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
-@@ -900,3 +902,3 @@
+@@ -902,3 +904,3 @@
  static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
 -  if (ty == TY_NIL || ty == 0)
 +  if (ty == TY_NIL || (ty == 0 && !luaJ_mutated("t2.val.anymeta")))
      vnometa(V, t, TM_NEWINDEX);
-@@ -978,3 +980,3 @@
+@@ -980,3 +982,3 @@
      int a = V->loops[l].a;
 -    if (a >= 0 && (s == a || s == a + 1)) return -1;
 +    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
    }
-@@ -1011,3 +1013,3 @@
+@@ -1013,3 +1015,3 @@
      fn = f->up[n].v; at = f->up[n].at;
 -    guard = f->up[n].guard;
 +    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;

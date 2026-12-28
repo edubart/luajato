@@ -631,7 +631,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
         return VERIFY(r, VCSAME);
     }
     if (mem < 0 || m == 0 || VI(m)->op != VO_STORE) break;
-    if ((op == VO_LOAD || op == VO_PTR) &&
+    if (((op == VO_LOAD && ty != TY_BOOL) || op == VO_PTR) &&  /* (a boolean is loaded by its tag) */
         VI(m)->a == a && VI(m)->b == b && VI(m)->k == sk)
       return VERIFY(VI(m)->c, VCSTORED);  /* what was stored there */
     if (!vapart(V, VI(m), op, a, b, sk)) break;
