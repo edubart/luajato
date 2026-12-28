@@ -134,7 +134,9 @@ static int vfirstframe (VC *V) {
     Instruction i = F->code[pc];
     if (GET_OPCODE(i) == OP_CLOSURE) V->alias = 2;
     if (GET_OPCODE(i) == OP_CLOSURE ? vfnist1(V, pc) : VNEEDST1(GET_OPCODE(i))) vsettier1(V, pc, 1);
-    V->written |= GET_OPCODE(i) == OP_CALL ? VSFROM(GETARG_A(i)) : vsets(i);
+    V->written |= GET_OPCODE(i) == OP_CALL ? VSFROM(GETARG_A(i)) :
+                  GET_OPCODE(i) == OP_TFORPREP ? VSFROM(GETARG_A(i) + 2) :  /* (its first turn) */
+                  vsets(i);
   }
   return 1;
 }
