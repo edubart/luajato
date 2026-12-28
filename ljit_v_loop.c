@@ -219,9 +219,19 @@ static VR vrun (VC *V, VR t, VR i, int ty) {
 }
 
 /* such a loop, of the TFORCALL at 'pc', has ended with item 'i': the other slots stay
-   as they are.  Where tags changed in it, that was not seen before it */
+   as they are.  Where tags changed in it, that was not seen before it.  After a multiple of
+   LUAJ_RUN there may be more: tier 1 takes the next one, and the loop is entered again */
 static void vlistend (VC *V, int pc, int a, VR i, const VSeen *seen) {
   VR *s = &V->st.s[VF->off + a];
+  if (i) {
+    VWays w;
+    vbranch(V, VC_EQ, vintarith(V, VO_BAND, i, vconstint(V, LUAJ_RUN - 1)), vconstint(V, 0), &w);
+    if (vtakeway(V, &w, 1)) {
+      s[3] = i; s[4] = VDEAD;
+      vexit(V, pc, EX_T1);
+    }
+    if (!vtakeway(V, &w, 0)) return;
+  }
   if (i && V->st.v[VK_TAGS] != seen->at.ver) {
     s[3] = i; s[4] = VDEAD;
     V->st.snap = vsnap(V, pc, &V->st);

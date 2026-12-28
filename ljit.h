@@ -209,6 +209,9 @@ typedef struct JitHint {
 enum { NM_INTEGER = 9, NM_FLOAT, NM_META, NM_TOSTRING, NM_TRUE, NM_FALSE,
        NM_PAIRS, NM_ALL };
 #define luaJ_name(L,nm)	(((const JitHint *)(const void *)G(L)->jit)->name[nm])
+/* A region counts the items of a list ahead only up to a multiple of this ('vlistend'), so
+   that a search that ends early does not look at a long list's rest.  A power of 2 */
+#define LUAJ_RUN	4096
 #define JIT_HINTSIZE	8	/* log2 of the smallest size */
 
 LUAI_FUNC void luaJ_initstate (lua_State *L);

@@ -103,14 +103,15 @@ T2_IR(VALLS)
 /* I5 := how many items of the table in register t, from index I5 + 1 on, have the
    tag B ('e': or its variant without bit 4).  After them 'ipairs' must end:
    with no item in the array part, nor in the hash part, nor by '__index' ('m': which it
-   may have, a table) */
+   may have, a table).  Not further than to a multiple of LUAJ_RUN ('vlistend') */
 #define VRUN_(nm,t,M,INHERITS)  \
 JIT_STENCIL(nm##_5_##t) {  \
   Table *h = PH(t);  \
   lua_Unsigned u = l_castS2U(I(5)), n = h->asize;  \
   lua_Integer c = 0;  \
   if (jit_likely(u < n)) {  \
-    const lu_byte *b = getArrTag(h, u), *p = b, *e = b + (n - u);  \
+    lua_Unsigned m = (u | (LUAJ_RUN - 1)) + 1;  \
+    const lu_byte *b = getArrTag(h, u), *p = b, *e = b + ((m < n ? m : n) - u);  \
     uint64_t w, x = JIT_U32(B) * (uint64_t)0x0101010101010101u;  \
     __asm__("" : "+r"(x));  \
     for (; e - p >= 8; p += 8) {  \
