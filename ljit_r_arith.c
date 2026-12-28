@@ -1,0 +1,62 @@
+/*
+** $Id: ljit_r_arith.c $
+** Copy-and-patch JIT: ARITH family helpers (normal ABI)
+** See Copyright Notice in lua.h
+*/
+
+#define ljit_r_arith_c
+#define LUA_CORE
+
+#include "lprefix.h"
+
+#include "lua.h"
+
+#include "ljit.h"
+
+#if defined(LUA_USE_JIT)
+
+#include "ljit_emit.h"
+
+#include <math.h>
+
+#include "llimits.h"
+#include "lvm.h"
+
+
+/* float exponentiation, as the interpreter does it */
+lua_Number luaJ_h_numpow (lua_State *L, lua_Number a, lua_Number b) {
+  return luai_numpow(L, a, b);
+}
+
+
+/* float floor division, as the interpreter does it */
+lua_Number luaJ_h_numidiv (lua_State *L, lua_Number a, lua_Number b) {
+  return luai_numidiv(L, a, b);
+}
+
+
+/*
+** 'luaV_modf', without the slow 'fmod' (20 to 100 cycles) when no step here
+** rounds.  Let t = |a| < 2^52 and q = trunc(t / b).  Then q*b is exact if
+** q < 3, or if b is an integer (both are below 2^53).  So is r = t - q*b: it is
+** 0 or a multiple of the last bit of t, and no larger than t.  But t / b may
+** have been rounded up to q; r is negative then.
+** (A 'luai_nummod' of another meaning, in luaconf.h, is not seen here when b is
+** positive.)
+*/
+lua_Number luaJ_h_nummod (lua_Number a, lua_Number b) {
+  lua_Number t = l_mathop(fabs)(a);
+  if (l_likely(b > 0) && l_likely(t < 4503599627370496.0)) {
+    lua_Number d = t / b;
+    if (l_likely(d < 3 || cast_num((lua_Integer)b) == b)) {
+      lua_Number r = t - cast_num((lua_Integer)d) * b;
+      if (l_likely(r >= 0)) {
+        r = l_mathop(copysign)(r, a);
+        return l_unlikely(r < 0) ? r + b : r;
+      }
+    }
+  }
+  return luaV_modf(NULL, a, b);
+}
+
+#endif

@@ -1,0 +1,109 @@
+/*
+** $Id: ljit_limits.h $
+** Copy-and-patch JIT: thresholds and limits
+** See Copyright Notice in lua.h
+**
+** Each can be given when Lua is built: make JITDEFS='-DLUAJ_MAXCODE=128'.  Those with
+** the name of an environment variable can also be changed by it, for each state when
+** it is created (ljit.h).  Nothing fails at a limit: what is too large for tier 2 runs
+** in tier 1, and what finds no room for its code in the interpreter.
+*/
+
+#ifndef ljit_limits_h
+#define ljit_limits_h
+
+/*
+** When something is compiled (LUA_JIT_THRESHOLD)
+*/
+/* calls and back-edges of a function until tier 1 compiles it */
+#if !defined(LUAJ_HOT1)
+#define LUAJ_HOT1	64
+#endif
+
+/* those in tier-1 code until tier 2 compiles a loop or function.  This costs far more,
+   which runs of a few milliseconds do not get back */
+#if !defined(LUAJ_HOT2)
+#define LUAJ_HOT2	1024
+#endif
+
+/* failures of a check until its region gets another version, times the size of the
+   region ('worthwhile', ljit_v_learn.c) */
+#if !defined(LUAJ_HOTFAIL)
+#define LUAJ_HOTFAIL	256
+#endif
+
+
+/* bytecodes of a loop or function: a longer one stays in the interpreter if each turn or call
+   has to run more than a third of so many.  Their code (200 to 400 bytes each) would be read
+   from memory again each time, which takes 2 to 9 times as long */
+#if !defined(LUAJ_MAXBODY)
+#define LUAJ_MAXBODY	8000
+#endif
+
+
+/*
+** The code of a state
+*/
+/* MB of addresses for it, taken in one piece (LUA_JIT_MAXCODE) */
+#if !defined(LUAJ_MAXCODE)
+#define LUAJ_MAXCODE	64
+#endif
+
+/* KB: a region whose versions have so much code gets no more of them */
+#if !defined(LUAJ_MAXVERSIONS)
+#define LUAJ_MAXVERSIONS	768
+#endif
+
+/* instructions: compiling a region takes time in proportion to its whole function.  When
+   those looked at add up to this (0.1 s), a function with thousands of loops gets no
+   more regions */
+#if !defined(LUAJ_MAXWORK)
+#define LUAJ_MAXWORK	(1u << 25)
+#endif
+
+
+/*
+** One region.  A loop that is too large leaves its inner loops to regions of their own
+*/
+/* bytecodes from its start to its end (LUA_JIT_MAXREGION) */
+#if !defined(LUAJ_MAXREGION)
+#define LUAJ_MAXREGION	2500
+#endif
+
+/* bytecodes of all functions inlined into it (LUA_JIT_MAXINLINE) */
+#if !defined(LUAJ_MAXINLINE)
+#define LUAJ_MAXINLINE	900
+#endif
+
+/* how many of them are in each other, up to 4: there are templates for no more */
+#if !defined(LUAJ_MAXDEPTH)
+#define LUAJ_MAXDEPTH	4
+#endif
+
+/* values, 400 to 32000 (they are numbers of 15 bits; LUA_JIT_MAXVALUES).  The compiler's
+   other tables have room in proportion */
+#if !defined(LUAJ_MAXVALUES)
+#define LUAJ_MAXVALUES	8000
+#endif
+
+/* loops, up to 200 */
+#if !defined(LUAJ_MAXLOOPS)
+#define LUAJ_MAXLOOPS	32
+#endif
+
+/* tables that are not made while nothing needs them, up to 64 (see 'vobhas') */
+#if !defined(LUAJ_MAXOBJECTS)
+#define LUAJ_MAXOBJECTS	60
+#endif
+
+
+#if LUAJ_MAXDEPTH > 4 || LUAJ_MAXLOOPS > 200 || LUAJ_MAXOBJECTS > 64
+#error "a limit of the JIT is too large"
+#endif
+
+/* the ones that can be changed at run time */
+typedef struct JitLimits {
+  int region, inl, values;
+} JitLimits;
+
+#endif
