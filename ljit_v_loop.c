@@ -619,8 +619,9 @@ static int vclose (VC *V, int pc) {
     vblock(V, b)->term = VT_FALL;
     V->st.dead = 1;
   }
-  if (L->run) vlistend(V, pc, L->a - VF->off, PURE(VO_LAST, TY_INT, L->index, vconstint(V, -1), 0),
-                      &VF->seen[L->head - VF->scan->head]);
+  if (L->run)  /* (its last index, by what was so before it: the loop may need none) */
+    vlistend(V, pc, L->a - VF->off, vintarith(V, VO_ADD, L->init, L->count),
+             &VF->seen[L->head - VF->scan->head]);
   return R->why == NULL;
 }
 
