@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LuaJato benchmarks</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="LuaJato against stock Lua 5.5 and LuaJIT over 756 cases, with averages, every single case, and how it was measured.">
+<meta property="og:title" content="LuaJato benchmarks">
+<meta property="og:description" content="LuaJato against stock Lua 5.5 and LuaJIT over 756 cases.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://edubart.github.io/luajato/benchmarks.html">
+<meta property="og:image" content="https://edubart.github.io/luajato/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap"><nav aria-label="Site"><a class="name" href="./">LuaJato</a><a href="./#how">How it works</a><a href="benchmarks.html" aria-current="page">Benchmarks</a><a href="blog.html">Blog</a><a data-repo="" href="https://github.com/edubart/luajato">Source</a></nav></div>
+
+<main>
+<section class="band" style="padding-bottom:0"><div class="wrap">
+<h1>On average <span data-n="all.stock" data-d="1">5.5</span> times as fast as stock Lua</h1>
+<p style="max-width:44em;margin-top:24px">Each bar is one benchmark, from the one where LuaJato does worst to the one where it does best. Where a bar goes up, LuaJato is faster, and where it goes down, it is slower.</p>
+<p style="max-width:44em">Some of the benchmarks are <b>unseen</b>, which means that whoever tuned the JIT did not look at them. They were only measured. So they show best what to expect from other programs.</p>
+<div class="tools">
+<label>Cases<select id="split"><option value="">All</option><option value="e">Unseen</option></select></label>
+<label>Compared with<select id="engine"><option value="1">Stock Lua 5.5</option><option value="0">LuaJIT 2.1</option></select></label>
+<p id="count" style="margin:0;padding-block:8px" aria-live="polite"></p>
+</div>
+<div class="chart" id="bars" tabindex="0" role="img" aria-label="Sorted bars, one for each case. The table at the end of the page has the same numbers."></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>On average</h2>
+<p class="read">The average of the unseen cases is the fairer one, since the JIT was tuned with most of the others.</p>
+<div class="scroll"><table class="means">
+<thead><tr><th>Cases</th><th class="n">Speed vs stock Lua</th><th class="n">Speed vs LuaJIT</th><th class="n">LuaJIT faster in</th></tr></thead>
+<tbody id="splits"></tbody></table></div>
+<p class="read dim">Each speed is a geometric mean over the cases.</p>
+<p class="read">These are short runs, in which the time for compiling counts. In runs twenty times as long, LuaJato is <span data-n="long.evaluation.stock">4.72</span> times as fast as stock Lua over the unseen cases, and <span data-n="long.evaluation.luajit">1.29</span> times as fast as LuaJIT.</p>
+<p class="read" id="losses">Stock Lua is faster in <span data-n="all.stock.slower">9</span> of the <span data-n="all.stock.cases">756</span> cases, by up to 13%. LuaJIT, our reference for a fast Lua, is faster in <span data-n="all.luajit.slower">159</span> of the <span data-n="all.luajit.cases">656</span> that it can run, and at least twice as fast in 24 of them. The worst is almost 8 times, for a field that comes and goes in a chain of metatables. Often the loss is the time for compiling. Of the 125 such cases that have a name here, LuaJato is ahead in 48 in the long runs. The <a href="#cases">table of all cases</a> can be sorted by either comparison.</p>
+</div></section>
+
+<section class="band tint"><div class="wrap">
+<h2>By kind of program</h2>
+<p class="read">How many times as fast LuaJato is, as the geometric mean over the cases of each kind. At the vertical line both are equal. The libraries are published Lua modules at work.</p>
+<div class="tools"><label>Compared with<select id="versus"><option value="stock">Stock Lua 5.5</option><option value="luajit">LuaJIT 2.1</option></select></label></div>
+<div class="forest" id="forest"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Where the JIT costs more than it gives</h2>
+<p class="read">Compiling takes time and memory, and some shapes of code run slower than in the interpreter.</p>
+<div class="cols costs">
+<div><h3>Pauses</h3><p>Compiling stops the program. The longest stop in the benchmarks is 4 ms, and 99 of 100 stay below 2.1 ms at worst.</p></div>
+<div><h3>Warming up</h3><p>When stock Lua has run for 10 ms, 1 program in 20 is still over 10% behind it. At 100 ms, fewer than 1 in 100 are.</p></div>
+<div><h3>Memory</h3><p>A program takes about 3 MB more than with stock Lua, at the median. The most in the benchmarks is 16 MB.</p></div>
+</div>
+<p class="read">The <a data-repo="/blob/BRANCH/docs/SLOW.md" href="https://github.com/edubart/luajato/blob/jit/docs/SLOW.md">list of slow cases</a> has the shapes of code that are slow, and what to write instead.</p>
+</div></section>
+
+<section class="band tint"><div class="wrap cols">
+<div>
+<h2>What the comparison with LuaJIT means</h2>
+<p>LuaJIT runs Lua 5.1 with some later additions, LuaJato runs Lua 5.5. The same source is not quite the same work. In LuaJIT a number is a double. Lua 5.5 also has 64-bit integers that wrap around, and has to keep the two apart.</p>
+<p>100 of the 756 cases use what LuaJIT doesn't have, such as 64-bit integers, integer division or variables that are closed at the end of a block. They count only in the comparison with stock Lua.</p>
+<p>LuaJato was tuned with most of these cases, LuaJIT was not. LuaJIT's FFI is not tested, and LuaJato has nothing like it. The suite has no large heaps, no runs of minutes and no very large programs.</p>
+</div>
+<div>
+<h2>How it was measured</h2>
+<ul style="padding-left:1.2em;margin-top:0">
+<li>The machine is a cloud VM with 4 CPUs of an Intel Xeon at 2.1 GHz (family 6, model 207), on Linux. Other machines run beside it, so single cases scatter.</li>
+<li>LuaJato <span id="commit">e6f5490e</span> of 28 December 2026, built by plain <code>make</code> with GCC 16.2.0.</li>
+<li>Stock Lua 5.5.1, commit febad3d2, built by its own makefile with GCC 16.2.0.</li>
+<li>LuaJIT 2.1.1795877850, commit b82d612f, built by its own makefile with GCC 16.2.0.</li>
+<li>Each time is CPU time after a short warm-up, averaged over 21 runs. The averages repeat within 3%.</li>
+<li>All three have to give the same answers, and did.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band" id="cases"><div class="wrap">
+<h2>All cases</h2>
+<p class="read">Each number says how many times as fast LuaJato is in that case. At 2 it needs half the time, and below 1 it is slower. The number is the geometric mean of 21 short runs. Click a heading to sort. The unseen cases stay without names, and are left out.</p>
+<div class="tools">
+<label>Search by name<input id="find" type="search" placeholder="for example strings/"></label>
+<p style="margin:0;padding-block:8px"><a href="results.tsv" download>Download as TSV</a></p>
+</div>
+<div class="scroll"><table class="cases">
+<thead id="sort"><tr><th data-col="0"><button>Case</button></th><th class="n" data-col="5" aria-sort="ascending"><button>vs stock Lua</button></th><th class="n" data-col="2"><button>vs LuaJIT</button></th></tr></thead>
+<tbody id="all"></tbody></table></div>
+<button class="btn" id="more" style="cursor:pointer">Show all</button>
+</div></section>
+</main>
+
+<footer><div class="wrap"><p>The suite adapts programs from many sources, among them Are We Fast Yet, the Computer Language Benchmarks Game, SciMark and PolyBench. Its <a data-repo="/blob/BRANCH/bench/CATALOG.md" href="https://github.com/edubart/luajato/blob/jit/bench/CATALOG.md">catalog</a> names them all.</p></div></footer>
+<script src="site.js"></script>
+<script src="data.js"></script>
+<script src="benchmarks.js"></script>
+</body>
+</html>
