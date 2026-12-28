@@ -87,6 +87,10 @@ rpalloc() {    # NAME SEEDS CFLAGS...: build testes-jit/rpalloctest.c (lrpalloc.
   return $rc
 }
 
+nojit() {  # 'make JIT=0' without lrpalloc.c: only the JIT's 'lua_newstate' keeps it to one thread
+  local n; n=$(make -C "$SRC" -Bn JIT=0 lua) && [[ $n == *lauxlib.o* && $n != *lrpalloc* ]]
+}
+
 asynchook() {  # hooks set asynchronously (asynchook.c): every mode prints what LUA_JIT=0 prints
   local o=$HERE/.build/asynchook m e rc=0
   rm -rf "$o"; mkdir -p "$o"
@@ -173,7 +177,7 @@ BASE=${FUZZ_BASE:-$((RANDOM * 32768 + RANDOM + 100000))}
 export FUZZ_NOTEMPS=1
 from() { echo "$BASE..$((BASE + $1 - 1))"; }  # N: that many seeds
 
-export -f corohost rpalloc asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
+export -f corohost rpalloc nojit asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
 export SRC HERE REL STOCK CPUS NCPU
 
 # the builds; if one fails, the gate step reports it
@@ -199,6 +203,7 @@ else
     for g in general t2 reg items ipairs; do step "fuzz-$g" fuzz "$g" $(from 100) thr0,r1; done
   else
   step rpalloc rpalloc plain "1 2" -O2
+  step nojit nojit
   step asynchook pooljob asynchook
   step dumpcheck dumpcheck
   step blame pooljob blame
