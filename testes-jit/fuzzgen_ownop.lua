@@ -2,7 +2,8 @@
 -- into themselves, with a loop that swaps variables and an instruction in it that stays in
 -- tier 1, which sends the loops of both copies by way of the slots.  The inner copy knows
 -- that it does not get there (else it would not be inlined).  Few statements: a longer
--- metamethod is not inlined
+-- metamethod is not inlined.  And small functions that call themselves: what they do in a
+-- first loop lies, for the inlined copy, in the second loop of the outer one
 local _, R, pick, w, finish, chance = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 local ops = {["+"] = "add", ["-"] = "sub", ["*"] = "mul", [".."] = "concat", ["//"] = "idiv", ["|"] = "bor"}
 local names = {"+", "-", "*", "..", "//", "|"}
@@ -40,5 +41,21 @@ for _ = 1, 3 do
   if chance(3) then e = ("(%s) %s %s"):format(e, pick(used), pick{"true", "false"}) end
   w(("print(pcall(function () for j = 1, %d do i = j; sum = (sum * 3 + id(%s)) %% 100003 end end), sum, n)")
     :format(pick{100, 500, 3000}, e))
+end
+for _ = 1, 2 do
+  local t = {pick{"x = y ", "x = y ", "x = i "}, "f() ", pick{"s = s + x ", "s = s + x - y "},
+    pick{"x = 100 ", "x, y = y, x ", "y = x + 1 ", "x = i + y "}, "f() "}
+  for _ = 1, R(3) - 1 do              -- (not in this order, or one less)
+    local x = table.remove(t, R(#t))
+    if chance(2) then table.insert(t, R(#t + 1), x) end
+  end
+  w "do local text = [[local f, s = nil, 0 f = function (b, x)"
+  w(pick{"while b do b = function () end b = false end", "while b do b = io.stdout.read b = nil end",
+    "if b then for i = 1, 2 do b = function () end end end", "repeat if b then b = function () end end until true"})
+  w("local y = x if x then " .. pick{"for i = 1, 3 do %send", "for i = 1, 2 do %send",
+    "local i = 0 while i < 3 do i = i + 1 %send"}:format(table.concat(t)) .. " end end")
+  w(("for _ = 1, ... do f(true, nil) end for k = 1, %d do f(%s, k) end return s]]"):format(
+    pick{20, 300}, pick{"true", "true", "k % 2 == 0"}))
+  w "for calls = 0, 9 do print(calls, load(text)(calls)) end end"  -- (it is compiled in another one)
 end
 finish()
