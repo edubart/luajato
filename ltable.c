@@ -38,6 +38,7 @@
 #include "lstring.h"
 #include "ltable.h"
 #include "lvm.h"
+#include "ljit.h"
 
 
 /*
@@ -129,7 +130,7 @@ typedef union {
 */
 static const Node dummynode_ = {
   {{NULL}, LUA_VEMPTY,  /* value's value and type */
-   LUA_TDEADKEY, 0, {NULL}}  /* key type, next, and key value */
+   LUA_TDEADKEY, 0, 0, {NULL}}  /* key type, next, and key value */
 };
 
 
@@ -394,6 +395,7 @@ static void freehash (lua_State *L, Table *t) {
   if (!isdummy(t)) {
     /* get pointer to the beginning of Node array */
     char *arr = cast_charp(t->node) - extraLastfree(t);
+    luaJ_ifwatched(G(L), t);
     luaM_freearray(L, arr, sizehash(t));
   }
 }
@@ -629,6 +631,7 @@ static int allochash (lua_State *L, Table *t, int lsize) {
   t->lsizenode = cast_byte(lsize);
   setnodummy(t);  /* signal that it is not using dummy node */
   inithashempty(t, size);  /* mark all entries as empty */
+  gnode(t, 0)->u.lid = 0;  /* no layout yet */
   return 1;  /* no errors */
 }
 
@@ -879,6 +882,7 @@ static int insertkey (Table *t, const TValue *key, TValue *value) {
     }
   }
   setnodekey(mp, key);
+  gnode(t, 0)->u.lid = 0;  /* another layout */
   lua_assert(isempty(gval(mp)));
   setobj2t(cast(lua_State *, 0), gval(mp), value);
   return 1;
@@ -1184,7 +1188,7 @@ void luaH_finishset (lua_State *L, Table *t, const TValue *key,
 ** barrier and invalidate the TM cache.
 */
 void luaH_set (lua_State *L, Table *t, const TValue *key, TValue *value) {
-  int hres = luaH_pset(t, key, value);
+  int hres = (luaJ_storingk(L, t, key, value), luaH_pset(t, key, value));
   if (hres != HOK)
     luaH_finishset(L, t, key, value, hres);
 }

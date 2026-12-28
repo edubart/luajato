@@ -24,6 +24,7 @@
 #include "lstring.h"
 #include "ltable.h"
 #include "ltm.h"
+#include "ljit.h"
 
 
 /*
@@ -791,6 +792,7 @@ static void clearbykeys (global_State *g, GCObject *l) {
     Table *h = gco2t(l);
     Node *limit = gnodelast(h);
     Node *n;
+    luaJ_ifwatched(g, h);
     for (n = gnode(h, 0); n < limit; n++) {
       if (iscleared(g, gckeyN(n)))  /* unmarked key? */
         setempty(gval(n));  /* remove entry */
@@ -811,6 +813,7 @@ static void clearbyvalues (global_State *g, GCObject *l, GCObject *f) {
     Node *n, *limit = gnodelast(h);
     unsigned int i;
     unsigned int asize = h->asize;
+    luaJ_ifwatched(g, h);
     for (i = 0; i < asize; i++) {
       GCObject *o = gcvalarr(h, i);
       if (iscleared(g, o))  /* value was collected? */
@@ -1086,6 +1089,11 @@ void luaC_checkfinalizer (lua_State *L, GCObject *o, Table *mt) {
     o->next = g->finobj;  /* link it in 'finobj' list */
     g->finobj = o;
     l_setbit(o->marked, FINALIZEDBIT);  /* mark it as such */
+    if (g->gckind == KGC_GENMINOR) {  /* no LUAI_GENMINSIZE for this one? */
+      l_mem debt = applygcparam(g, MINORMUL, g->GCmajorminor);
+      if (g->GCdebt > debt)  /* (it may hold a file or such) */
+        luaE_setdebt(g, debt);
+    }
   }
 }
 
@@ -1117,11 +1125,18 @@ void luaC_checkfinalizer (lua_State *L, GCObject *o, Table *mt) {
 /*
 ** Set the "time" to wait before starting a new incremental cycle;
 ** cycle will start when number of bytes in use hits the threshold of
-** approximately (marked * pause / 100).
+** approximately (marked * pause / 100). The first major cycle after minor
+** ones ('GCmarked' is 0) comes at once in a small heap; else it waits for
+** some new bytes, so that programs that change mode often mark less. (With
+** this number, a heap that grows has its later cycles where they were.)
 */
 static void setpause (global_State *g) {
   l_mem threshold = applygcparam(g, PAUSE, g->GCmarked);
   l_mem debt = threshold - gettotalbytes(g);
+  if (g->GCmarked == 0 && g->gckind == KGC_GENMAJOR &&
+      gettotalbytes(g) >= 2 * LUAI_GENMINSIZE &&
+      g->gcparams[LUA_GCPPAUSE] == luaO_codeparam(LUAI_GCPAUSE))
+    debt = 5 * LUAI_GENMINSIZE;
   if (debt < 0) debt = 0;
   luaE_setdebt(g, debt);
 }
@@ -1412,10 +1427,15 @@ static void atomic2gen (lua_State *L, global_State *g) {
 ** Set debt for the next minor collection, which will happen when
 ** total number of bytes grows 'genminormul'% in relation to
 ** the base, GCmajorminor, which is the number of bytes being used
-** after the last major collection.
+** after the last major collection. With the default parameter, it is at
+** least LUAI_GENMINSIZE.
 */
 static void setminordebt (global_State *g) {
-  luaE_setdebt(g, applygcparam(g, MINORMUL, g->GCmajorminor));
+  l_mem debt = applygcparam(g, MINORMUL, g->GCmajorminor);
+  if (debt < LUAI_GENMINSIZE && g->gckind == KGC_GENMINOR &&
+      g->gcparams[LUA_GCPMINORMUL] == luaO_codeparam(LUAI_GENMINORMUL))
+    debt = LUAI_GENMINSIZE;
+  luaE_setdebt(g, debt);
 }
 
 

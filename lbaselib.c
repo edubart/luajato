@@ -454,6 +454,18 @@ static int luaB_select (lua_State *L) {
 }
 
 
+#if defined(LUA_USE_JIT)  /* the JIT knows these functions */
+LUAI_FUNC int luaJ_ipairsaux (lua_State *L) __attribute__((alias("ipairsaux")));
+LUAI_FUNC int luaJ_ipairs (lua_State *L) __attribute__((alias("luaB_ipairs")));
+LUAI_FUNC int luaJ_pairs (lua_State *L) __attribute__((alias("luaB_pairs")));
+LUAI_FUNC int luaJ_next (lua_State *L) __attribute__((alias("luaB_next")));
+LUAI_FUNC int luaJ_pcall (lua_State *L) __attribute__((alias("luaB_pcall")));
+LUAI_FUNC int luaJ_error (lua_State *L) __attribute__((alias("luaB_error")));
+LUAI_FUNC int luaJ_finishpcall (lua_State *L, int status, lua_KContext extra)
+  __attribute__((alias("finishpcall")));
+#endif
+
+
 /*
 ** Continuation function for 'pcall' and 'xpcall'. Both functions
 ** already pushed a 'true' before doing the call, so in case of success
@@ -536,6 +548,10 @@ static const luaL_Reg base_funcs[] = {
   {NULL, NULL}
 };
 
+#if defined(LUA_USE_JIT)
+LUAI_DDEC(const luaL_Reg *const luaJ_baselib;)
+LUAI_DDEF const luaL_Reg *const luaJ_baselib = base_funcs;
+#endif
 
 LUAMOD_API int luaopen_base (lua_State *L) {
   /* open lib into global table */
