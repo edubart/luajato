@@ -2618,12 +2618,16 @@
 -    if (run)  /* (the new item is no value yet) */
 +    if (run && !luaJ_mutated("t2.val.runsnap"))  /* (the new item is no value yet) */
        vblock(V, no)->snap = vsnap(V, pc, &V->st);
-@@ -979,3 +986,3 @@
+@@ -978,2 +985,3 @@
+     guard = PUREG(VO_NZ, 0, RD(a + 2), 0, 0, guard);
++    if (!luaJ_mutated("t2.val.nextmoved"))
+     PURE(VO_IS, ty[0], vnodekey(V, RD(a + 2), ty[0], &o[0], guard), RD(a + 3), 0);
+@@ -988,3 +996,3 @@
    no = vmore(V, q, vconstint(V, 0), a, call, first, whole && !first);
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
-@@ -1093,2 +1100,3 @@
+@@ -1102,2 +1110,3 @@
    if ((f == 0 && !V->refused) || V->full) return -1;
 +  if (!luaJ_mutated("t2.val.refusednew"))
    *isnew = 0;  /* (also if that was it: what follows may begin a loop of its own) */

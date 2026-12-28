@@ -946,14 +946,16 @@ static int vnextturn (VC *V, int pc, int a, int first) {
   VR *ra = &V->st.s[F->off];
   int call = first ? pc + 1 + GETARG_Bx(F->code[pc]) : pc;
   int head = call + 2 - GETARG_Bx(F->code[call + 1]), n = GETARG_C(F->code[call]);
-  int no, ty[2], hash, whole, k = 0;
+  int no, ty[2], hash, same, whole, k = 0;
   VSeen *seen = &F->seen[head - F->scan->head];
   VR t = RD(a + 1), q, v = VDEAD, guard;
   TValue o[2];
   if (R->why || !ISTAB(t) || !ventries(V, t, ty, o)) return vrefuse(V, NULL);
   hash = VHASHED(t);
+  same = (ty[0] != TY_WAYS && ty[0] != TY_FLT && ty[0] != TY_BOOL);  /* VO_IS compares keys? */
   whole = (F->scan->kill[head - F->scan->head] == ~(uint64_t)0 ||
            ((vfailed(V, &F->code[call]) | vfailed(V, &F->code[V->pc])) & FAILED_PLACE) ||
+           (hash && !same && (F->scan->kill[head - F->scan->head] >> VK_KEYS & 1)) ||
            (V->example[t] && !hash && !isdummy(vtable(V, t))));
   if (first) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)) ||
@@ -967,8 +969,15 @@ static int vnextturn (VC *V, int pc, int a, int first) {
     if (vconstfn(V, RD(a)) != vconstbits(V, TY_CFN, ADDR(luaJ_next)))
       return vrefuse(V, "v:iterator");
   }
-  else if (hash && seen->at.world != V->st.v[VK_KEYS])  /* are its nodes where they were? */
-    WORLD(VO_IS, TY_INT, VNODES(t), seen->at.nodes, 0);
+  else if (hash && seen->at.world != V->st.v[VK_KEYS]) {
+    /* are its nodes where they were?  And is the key in its node?  (A new key moves another
+       one that is in its place) */
+    guard = WORLD(VO_IS, TY_INT, VNODES(t), seen->at.nodes, 0);
+    if (!same || VI(RD(a + 2))->ty != TY_POS || VI(RD(a + 3))->ty != ty[0])
+      return vrefuse(V, "v:pairs");
+    guard = PUREG(VO_NZ, 0, RD(a + 2), 0, 0, guard);
+    PURE(VO_IS, ty[0], vnodekey(V, RD(a + 2), ty[0], &o[0], guard), RD(a + 3), 0);
+  }
   q = whole ? vways(V, RDANY(a + 3)) : first ? vconstint(V, 0) : RD(a + (hash ? 2 : 3));
   if (!first && !whole && VI(q)->ty != (hash ? TY_POS : TY_INT))
     return vrefuse(V, "v:pairs");
