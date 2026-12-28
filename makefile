@@ -102,7 +102,8 @@ JITDEFS=
 # written for Lua after rpmalloc); liblua.a keeps the C
 # library's allocator.
 # 'make RPMALLOC=0' builds without it.  Builds with TESTS (test library,
-# sanitizers) never use it.
+# sanitizers) and those without the JIT never use it: only with the JIT does
+# 'lua_newstate' give a state for another thread the C library's.
 RPMALLOC= 1
 
 # When the JIT is built: -O3 (an -O in MYCFLAGS wins), and link-time
@@ -311,7 +312,7 @@ AUX_O=	lauxlib.o
 LIB_O=	lbaselib.o ldblib.o liolib.o lmathlib.o loslib.o ltablib.o lstrlib.o \
 	lutf8lib.o loadlib.o lcorolib.o linit.o
 
-ifeq ($(RPMALLOC)/$(TESTS),1/)
+ifeq ($(RPMALLOC)/$(TESTS)/$(JIT_OK),1//1)
 RPMALLOC_O= lrpalloc.o
 endif
 LUA_O=	lua.o $(if $(LTO_T),,$(RPMALLOC_O))
