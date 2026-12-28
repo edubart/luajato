@@ -267,6 +267,8 @@ else
     step fuzz-giveup fuzz giveup $(from 1000) def,thr0,force
     step fuzz-ownop fuzz ownop $(from 1000) def,thr0,r1
     step fuzz-beside fuzz beside $(from 1000) def,thr0,force
+    step fuzz-begin fuzz begin $(from 500) def,thr0,force
+    step fuzz-joins fuzz joins $(from 500) def,thr0,force
     step fuzz-live fuzz live $(from 1000) def,thr0,exit,r1
     step fuzz-open fuzz open $(from 1000)
     step fuzz-dead fuzz dead $(from 1000)
