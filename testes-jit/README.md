@@ -194,9 +194,9 @@ line prints its rerun command.
 
   Others, each named by what it is about; the head of the file says more:
   - calls: `call` (all shapes, `debug.getinfo` of the callee), `callmm` (`__call`), `sel` (`select` of `...`), `frame` (inlined functions with locals of the caller as upvalues), `known` (conditions made of small functions), `constarg` (inlined functions that get constants);
-  - metamethods: `cmp` (`__lt`, `__le`, `__eq`), `lencat` (`#`, `..`), `idx` (`__index` and `__newindex` with keys in variables), `newindex` (tail calls and yields in them), `method` (methods found through chains of classes that change);
+  - metamethods: `cmp` (`__lt`, `__le`, `__eq`), `lencat` (`#`, `..`), `idx` (`__index` and `__newindex` with keys in variables), `newindex` (tail calls and yields in them), `method` (methods found through chains of classes that change), `ownop` (small ones that use their own operator and swap variables in a loop);
   - objects: `late` (fields set after `setmetatable`), `subobj` (tables in fields and items), `turn` and `vec` (objects of one turn, sums of vectors), `objkeys` (keys of every type), `grow` (constructors whose tables get or lose names later);
-  - loops: `press` (more values than registers), `sums` (keys as `(y - 1) * w + x`), `swap` (what a loop looks up in every turn is stored there, too), `tabends` (`insert`, `remove`, `#t`), `str` (the string library).
+  - loops: `giveup` (loops of small functions that the compiler refuses, as their argument changes its type, right before and behind other loops), `press` (more values than registers), `sums` (keys as `(y - 1) * w + x`), `swap` (what a loop looks up in every turn is stored there, too), `tabends` (`insert`, `remove`, `#t`), `str` (the string library).
 
   The mix generator (`fuzzgen_mix.lua`) takes the programs of gc, coro and hook by turns and makes their classes `__index` functions, so that these meet collections, yields, errors and hooks.
 
