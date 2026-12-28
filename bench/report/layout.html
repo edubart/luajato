@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>LuaJato · Runtime performance report</title>
+<style>@@CSS@@</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><span class="mark" aria-hidden="true">L</span> LuaJato <span class="slash">/</span> bench</div>
+<nav><a href="#results">Overview</a><a href="#categories">Categories</a><a href="#jit">JIT behavior</a>@@HWNAV@@<a href="#cases">Workloads</a><a href="#method">Method</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero" id="results">
+<div class="eyebrow"><span class="dot"></span> Verified run &nbsp; / &nbsp; @@PROCESSES@@ processes &nbsp; / &nbsp; @@BATCHES@@ measured batches</div>
+<h1>Runtime performance</h1>
+<p class="subtitle">@@TOTAL@@ workloads across @@CATEGORIES@@ categories and @@AREAS@@ areas. &nbsp; @@TITLE@@</p>
+<div class="scores">@@SCORES@@</div>
+<p class="note">Late-batch throughput. Higher is better. The bars show the share of wins, including narrow leads. <a href="#selection-effect">Compare first calls and late batches ↓</a></p>
+</section>
+<section id="categories">
+<div class="section-head"><div><p class="eyebrow">01 &nbsp; / &nbsp; Performance profile</p><h2>How the engines compare</h2></div>
+<div class="seg enhanced" id="group-toggle"><button aria-pressed="true">Categories</button><button aria-pressed="false">Areas</button></div></div>
+<p>Ratios above 1× favor LuaJato. Each cell shows the geometric mean and wins over eligible cases. Select a group to inspect its workloads.</p>
+<div class="panel scroll groups" id="categories-table"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@CATS@@</tbody></table></div>
+<div class="panel scroll groups" id="areas-table"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@AREAROWS@@</tbody></table></div>
+<p class="note scale">Bars extend left for a slowdown and right for a speedup. The midpoint is 1×. Each doubling takes the same space, up to 16× in either direction.</p>
+<div class="summary" id="selection-effect">
+<h3>Effect of workload selection</h3><div class="panel scroll mini"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@SUMMARY@@</tbody></table></div>
+<p class="note">The common subset contains @@ELIGIBLE@@ eligible workloads. @@MODERN@@ are marked Lua 5.5. A dash indicates no matched cases. The last row gives each eligible category equal weight, even when only one case in a category runs on both engines.</p>
+<div id="libs"><h3>Selected library workloads</h3><div class="panel scroll mini"><table><thead><tr>@@GROUPHEAD@@</tr></thead><tbody>@@LIBS@@</tbody></table></div></div>
+@@RANKING@@
+</div>
+</section>
+<section id="jit">
+<p class="eyebrow">02 &nbsp; / &nbsp; JIT behavior</p>
+<h2>From first call to sustained execution</h2>
+<div class="insights">@@HIGHLIGHTS@@</div>
+<div class="enhanced trend-panel">
+<h3>How LuaJato changed during the run</h3>
+<div class="trends">@@TRENDS@@</div>
+<p class="note">Select a group to filter the explorer. Warming and degrading require a change of more than 10% in CPU time between the early batch and the final three in a majority of processes. Among the others, a variable tail means the final three batches span more than 15% in a majority of processes. A small shift alone cannot establish steady state.</p>
+</div>
+@@STABILITY@@
+@@SLOWDOWNS@@
+<div class="panel study" id="study" hidden>
+<div class="section-head"><div><h3>Fixed-call study</h3><p class="note">@@STUDY@@</p></div><button id="export-study" class="outline">Study TSV ↓</button></div>
+<div class="controls"><label class="query">Workload<select id="study-select"></select></label><label id="comparison-label" hidden>Compare<select id="comparison"><option value="engines">Engines</option><option value="thresholds">JIT thresholds</option></select></label><label>Scale<select id="scale"><option value="linear">Linear</option><option value="log">Logarithmic</option></select></label></div>
+<p id="sweep-info" class="note" hidden>Each override sets the call, region and guard thresholds together. A shift in the timing curve can narrow the search for a cause. It cannot identify which compilation decision changed. The last column gives the call range of the first of two consecutive blocks taking at least twice as long per call as block 1. Call counts exclude the first invocation. A dash means no qualifying pair appeared within this window. <span id="sweep-files"></span></p>
+<div id="study-chart"></div>
+<div class="scroll mini" id="study-data"></div>
+<p class="note">Each point gives the median CPU time per invocation in that block across fresh processes. Lower is faster. The first call precedes the blocks. All engines perform equal numbers of calls without calibration. An abrupt change suggests a place to inspect generated code. These separate runs do not affect any primary score.</p>
+</div>
+<div class="panel next">
+<details><summary>Investigate a slowdown after compilation</summary><p>Compare <a class="jump" href="#cases" data-filter="algorithms/sorting/">sorting</a> with <a class="jump" href="#cases" data-filter="runtime/hotpaths/">hot inner loops</a>. Check whether a previously fast loop slows when the outer function compiles. Vary <code>--threshold</code> and compare Tier 1 and both tiers with the same fixed number of calls. A threshold change also affects guard and loop decisions.</p></details>
+<details><summary>Test generic iterator specialization</summary><p>Compare <a class="jump" href="#cases" data-filter="runtime/iteration/state">stateful and stateless loops</a> with <a class="jump" href="#cases" data-filter="runtime/iteration/ipairs">ipairs</a> on the same array. Check whether the compiler inlines a stable iterator and keeps its index in a register. Use <a class="jump" href="#cases" data-filter="libraries/functional/">Lua Fun pipelines</a> to test whether a change transfers to library code.</p></details>
+<details><summary>Separate startup cost from sustained speed</summary><p>Filter for first-call losses that become late wins. Compare compilation cost and code size for these cases. Try delaying expensive compilation for functions that run only once. Check the consequence for longer sessions.</p></details>
+<details><summary>Keep results transferable</summary><p>Keep the split fixed. Validate improvements on unseen application families, different input distributions and a second architecture. Recheck small wins across independent sessions. Use related workload families and application scores to interpret the overall mean.</p></details>
+</div>
+</section>
+@@HARDWARE@@
+<section id="cases">
+<div class="section-head"><div><p class="eyebrow">03 &nbsp; / &nbsp; Individual measurements</p><h2>Workload explorer</h2></div>
+<button id="export" class="enhanced outline">Timing TSV ↓</button></div>
+<p>Median CPU microseconds per invocation. Open any workload for the batch timeline, fresh-process measurements and diagnostic details.</p>
+<div class="panel">
+<div class="controls enhanced">
+<label class="query">Search<input type="search" id="search" placeholder="Case name or area"></label>
+<label>Category<select id="category"><option value="">All categories</option>@@OPTIONS@@</select></label>
+<label>Split<select id="split"><option value="">All splits</option><option value="train">Training</option><option value="holdout">Holdout</option><option value="evaluation">Evaluation</option><option value="reserved">All outside training</option></select></label>
+<label>Show<select id="view"><option value="">All cases</option><option value="shared">Portable</option><option value="modern">Lua 5.5 only</option><option value="gap">Behind LuaJIT</option><option value="stock">Behind stock</option><option value="tier1">Behind Tier 1</option><option value="off">Behind interpreter</option><option value="recover">First loss → late win vs LJ</option><option value="reverse">Early win → late loss vs LJ</option><option value="degrading">Degrading</option><option value="warming">Warming up</option><option value="variable">Variable tail</option><option value="level">No large shift</option><option value="noise">MAD over 5%</option></select></label>
+<label>Timing<select id="metric"><option value="warm">Late</option><option value="early">Early</option><option value="first">First call</option></select></label>
+<button id="reset" class="outline">Reset</button>
+</div>
+<div id="selection" role="status" class="enhanced"></div>
+<div id="distribution" class="enhanced"></div>
+<div class="mode" id="mode" hidden><div class="seg"><button aria-pressed="true">Times</button><button aria-pressed="false">Compiler</button></div><button class="outline" id="export-trace">Diagnostics TSV ↓</button></div>
+<div class="scroll" id="explorer"><table id="workloads"><thead><tr>@@COLUMNS@@</tr></thead><tbody>@@ROWS@@</tbody></table></div>
+</div>
+<p class="note">MAD shows the median absolute deviation as a percentage of LuaJato’s median. The distribution counts ratios below 0.98×, from 0.98× through 1.02× and above 1.02×. These thresholds are descriptive. Small differences can reflect noise.</p>
+<p class="note" id="trace-help" hidden>Compiler columns show a separate LuaJato replay. Entries per call divides total Tier 2 entries by scheduled workload calls. Deoptimization rates are per 1,000 entries. Code size is cumulative output, including recompilations. RSS is peak process memory. Open a row for counters, definitions and a rerun command.</p>
+</section>
+<section id="method">
+<p class="eyebrow">04 &nbsp; / &nbsp; Reproducibility</p><h2>How to read this run</h2>
+<div class="method">
+<div><h3>Isolation and timing</h3><p>Each eligible engine runs in @@ROUNDS@@ fresh processes per case. Engine order rotates. First-call CPU time starts after loading the case file and top-level fixtures. Modules required inside the call count. Adaptive runs calibrate each engine with a doubling sequence. Fixed-call runs skip calibration.</p></div>
+<div><h3>What the score measures</h3><p>Each process measures @@WINDOW@@ consecutive batches. Early uses the first one. Late uses the median of the final three, then the median across processes. For legacy single-batch data both use the sole batch. Divide the comparison engine’s median by LuaJato’s. Group scores are geometric means over positive matched ratios.</p></div>
+<div><h3>Correctness and coverage</h3><p>Each call checks a frozen scalar answer or the workload’s assertions. Selected cases also verify full results after timing. Errors, timeouts and unexpected output fail the run. A win counts any strict median advantage. Cases share techniques and libraries. Some require Lua 5.5 or a particular LuaJIT extension.</p></div>
+<div><h3>Splits</h3><p>This run covers @@TRAIN@@ training, @@HOLDOUT@@ development holdout and @@EVALUATION@@ evaluation cases. Both reserved groups are public. They show whether a gain carries over but cannot provide blind validation.</p></div>
+<div><h3>Compiler diagnostics</h3><p>When included, the diagnostic pass replays LuaJato’s first-round call counts. Its tier logs and peak RSS come from a separate process. @@COSTCLOCK@@ Counters include setup, calibration and harness work. Their totals depend on the number of invocations. High deoptimization counts can reflect normal control flow.</p></div>
+<div><h3>Scope</h3><p>CPU time uses <code>os.clock()</code> on a single host, including scalar checks and garbage collection during execution. It excludes process launch and initial source loading. First-call results are sensitive to timer resolution. Differences in compiler flags, hardware and input mix can change the ranking.</p></div>
+</div>
+<h3>Run metadata and binary fingerprints</h3><pre>@@META@@</pre>
+</section>
+<footer>LuaJato &nbsp; / &nbsp; bench <a href="#results">Back to top ↑</a></footer>
+</main>
+<dialog id="inspect"><div class="section-head"><h3 id="detail-title">Rounds</h3><button class="outline" id="close">Close ×</button></div><div id="detail"></div></dialog>
+<script id="raw" type="text/plain">@@RAW@@</script>
+@@HWDATA@@
+<script id="trace" type="text/plain">@@TRACE@@</script>
+<script id="thresholds" type="text/plain">@@THRESHOLDS@@</script>
+@@SWEEP@@
+<script>@@JS@@</script>
+</body></html>

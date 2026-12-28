@@ -1,0 +1,63 @@
+.js .hw-panel.enhanced {
+  display: block;
+  overflow: hidden;
+  margin-top: 20px;
+}
+#hw-count {
+  padding: 0 18px 14px;
+  font-size: 13px;
+  color: var(--faint);
+}
+#hw-grid {
+  max-height: 440px;
+}
+#hw-grid th[aria-sort] {
+  color: var(--blue);
+}
+#hardware td,
+#hardware th,
+.hw-detail td,
+.hw-detail th {
+  white-space: nowrap;
+}
+#hardware tbody th {
+  position: static;
+}
+#hw-grid button {
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+#hw-grid button.inspect {
+  color: var(--blue);
+  font-weight: 600;
+}
+#hw-grid td:first-child,
+.hw-detail td:first-child {
+  position: sticky;
+  left: 0;
+  background: white;
+  border-right: 1px solid var(--rule);
+}
+#hw-grid th:first-child,
+.hw-detail th:first-child {
+  left: 0;
+  z-index: 3;
+}
+@media (max-width: 800px) {
+  #hw-grid td:first-child,
+  #hw-grid th:first-child {
+    position: static;
+  }
+  #hw-grid th:first-child {
+    position: sticky;
+    left: auto;
+  }
+}
+@media print {
+  .js .hw-panel.enhanced {
+    display: none;
+  }
+}
