@@ -149,12 +149,15 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
       append(V, VO_PUT, 0, VI(r)->b, 0, 0, VPAIR(r) | s, q->block);
     }
     else vstored(V, append(V, VO_PUT, 0, r, 0, 0, s, q->block), q->snap);
+    vmust(V, s >= VSETBITS || (V->written >> s & 1) || ISK(r), r,
+          "goes to a slot that nobody writes");  /* (a constant, as an iterator: it is there) */
     if (s < VSETBITS) set |= VSBIT(s);
   }
 }
 
-/* an era begins in block 'b', at 'pc'; slots of 'set' have new values.  (Also in an inlined
-   function that is the region's own one: a loop that goes by the slots does so in both) */
+/* an era begins in block 'b', at 'pc'; slots of 'set' have new values.  (Never in an inlined
+   metamethod: 'V->written' does not have the slots of its frame.  And in no loop that has
+   values in registers: a turn of it began with those of another era) */
 int vnewera (VC *V, int b, int pc, int call, VSet set) {
   VEra *E;
   VState *q = &V->st;
@@ -162,6 +165,8 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   int s;
   VR mk;
   if (b == 0 || V->neras >= VMAXER - 1) return vfull(V, "v:eras");
+  for (s = V->blocks[b].loop; s; s = V->loops[s].outer)
+    vmust(V, V->loops[s].mem, 0, "is before an era that ends in a loop with registers");
   E = &V->eras[++V->neras];
   E->up = VERA(q); E->from = (VR)V->nir; E->call = call; E->depth = VF->depth;
   for (s = 0; s < V->top; s++) {

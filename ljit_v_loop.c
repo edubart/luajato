@@ -276,7 +276,9 @@ static int vopen (VC *V, int head, int a, int run) {
   VHeld h;
   unsigned char w[VNAMES];
   VR mk;
-  int mem = (S->kill[head - S->head] == ~(uint64_t)0);
+  /* (in a copy of the region's function that is inlined there is no VO_T1 in a loop, though
+     they share 'S'; and no era may end in a loop around it that has values in registers) */
+  int mem = (V->frame == 0 && S->kill[head - S->head] == ~(uint64_t)0);
   if (V->nloops >= LUAJ_MAXLOOPS - 1) return vfull(V, "v:loops");
   if (mem && run) vlistvars(V, head, a, vlistindex(V, a));
   if (mem) { a = -1; run = 0; }

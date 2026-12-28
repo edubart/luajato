@@ -324,7 +324,6 @@ static int vframe (VC *V, const LClosure *cl, int off) {
   if ((F->scan = vscan(V, p, 0, p->sizecode - 1)) == NULL ||
       (F->seen = (VSeen *)tmem(V->R, (size_t)p->sizecode * sizeof(VSeen))) == NULL) return 0;
   F->code = p->code; F->off = off; F->cl = cl;
-  if (off < VSETBITS) V->written |= VSFROM(off - 1);  /* (by its loops that go by the slots) */
   for (k = old; k < V->top; k++) V->st.s[k] = VDEAD;
   V->nframes++;
   return 1;
