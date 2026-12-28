@@ -2680,21 +2680,32 @@
 -  return !VMAYNIL(v);
 +  return !VMAYNIL(v) || luaJ_mutated("t2.val.nilfield");
  }
-@@ -967,3 +970,3 @@
+@@ -816,3 +819,4 @@
+   if (V->R->why) return vrefuse(V, NULL);
+-  if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end) {  /* ('break' always ends its turn) */
++  if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end &&
++      !luaJ_mutated("t2.val.openway")) {  /* ('break' always ends its turn) */
+     vgoto(V, call, 0);
+@@ -971,3 +975,3 @@
    if ((fact = vfact(V, F->code + pc)) != NULL && vnolearn(fact) &&
 -      !(V->frame == 0 && VISEND(op) && (VLOOP == 0 || V->loops[VLOOP].mem))) {
 +      !(V->frame == 0 && VISEND(op) && ((VLOOP == 0 && !luaJ_mutated("t2.val.jmpfailed")) || V->loops[VLOOP].mem))) {
      p = vrefuse(V, "v:failed");
-@@ -1098,3 +1101,3 @@
+@@ -1102,3 +1106,3 @@
      }
 -    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl))
 +    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl) && !luaJ_mutated("t2.steps"))
        return fail(R, "v:steps");
-@@ -1126,3 +1129,3 @@
+@@ -1130,3 +1134,3 @@
      if ((pc = s) < 0) return 0;
 -    if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
 +    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {
        if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
+@@ -1135,3 +1139,3 @@
+   }
+-  if (V->npend > 0) return fail(R, "v:way");  /* (nothing was made where that one leads) */
++  if (V->npend > 0 && !luaJ_mutated("t2.val.openway")) return fail(R, "v:way");  /* (nothing was made where that one leads) */
+   V->mark.nir = V->mark.nblocks = 0;  /* (nothing is undone from here on) */
 --- a/ljit_v_obj.c
 +++ b/ljit_v_obj.c
 @@ -128,3 +128,3 @@

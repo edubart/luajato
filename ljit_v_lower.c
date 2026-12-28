@@ -804,7 +804,7 @@ static int vforcall (VC *V, int pc, int *isnew) {
    of a Lua function at the loop's end */
 static int vforin (VC *V, int pc) {
   Instruction i = VF->code[pc];
-  int a = GETARG_A(i);
+  int a = GETARG_A(i), call;
   VR c, *ra = &V->st.s[VF->off + a];
   if (VI(RD(a))->ty == TY_CFN) {
     if (RD(a) == vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) return vlistturn(V, pc, a, 1);
@@ -814,9 +814,13 @@ static int vforin (VC *V, int pc) {
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
   ra[3] = RD(a + 2); ra[2] = c;
   if (V->R->why) return vrefuse(V, NULL);
-  pc += 1 + GETARG_Bx(i);
-  vloopat(V, &VF->seen[pc + 2 - GETARG_Bx(VF->code[pc + 1]) - VF->scan->head])->peel = PEEL_CALL;
-  return pc;
+  if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end) {  /* ('break' always ends its turn) */
+    vgoto(V, call, 0);
+    return pc + 1;
+  }
+  a = call + 2 - GETARG_Bx(VF->code[call + 1]);  /* (where the loop begins) */
+  vloopat(V, &VF->seen[a - VF->scan->head])->peel = PEEL_CALL;
+  return call;
 }
 
 /* the FORLOOP at 'pc', or a TFORCALL of 'next' or 'ipairs' */
@@ -1129,6 +1133,7 @@ int vbuild (VC *V) {
       pc--;
     }
   }
+  if (V->npend > 0) return fail(R, "v:way");  /* (nothing was made where that one leads) */
   V->mark.nir = V->mark.nblocks = 0;  /* (nothing is undone from here on) */
   vslotsfirst(V);
   return 1;
