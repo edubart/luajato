@@ -1,7 +1,8 @@
 -- A loop over 'ipairs' counts its items ahead only up to a multiple of 4096: a search that
 -- ends early in a long list took a time that grew with the list.  Lists that end just
 -- there, or go on in the hash part, by '__index' or since the loop made them longer
--- decide: entries 262;
+-- The count reads tags 32, then 8 at a time: lists that end at each place
+-- decide: entries 5266;
 local function sum (t)
   local s = 0
   for _, v in ipairs(t) do s = s + v end
@@ -53,3 +54,15 @@ local long, s = list(100000), 0
 for i = 1, 3 do s = s + sum(long) + count(long) end
 for i = 1, 2000 do s = s + find(long, i % 7 + 1) end
 print(s)
+local function ends (t)
+  local n = 0
+  for i in ipairs(t) do n = n + i end
+  return n
+end
+local e = 0
+for i = 1, 200 do e = e + ends(long) end
+for n = 100, 1, -1 do
+  local t = list(100)
+  t[n] = nil; e = e * 3 % 1000003 + ends(t)
+end
+print(e)
