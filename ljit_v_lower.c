@@ -960,7 +960,7 @@ static int vinstr (VC *V, int pc, int *isnew) {
   }
   if (V->frame == 0 && vist1(V, pc)) return vast1(V, pc, isnew);
   if ((fact = vfact(V, F->code + pc)) != NULL && vnolearn(fact) &&
-      !(V->frame == 0 && VISEND(op) && V->loops[VLOOP].mem)) {
+      !(V->frame == 0 && VISEND(op) && (VLOOP == 0 || V->loops[VLOOP].mem))) {
     p = vrefuse(V, "v:failed");
     if (op == OP_FORLOOP) V->refused = 0;
     return p;
