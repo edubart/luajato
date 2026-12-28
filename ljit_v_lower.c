@@ -153,8 +153,8 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
   }
 }
 
-/* an era begins in block 'b', at 'pc'; slots of 'set' have new values.  (Never in an inlined
-   metamethod: 'V->written' does not have the slots of its frame) */
+/* an era begins in block 'b', at 'pc'; slots of 'set' have new values.  (Also in an inlined
+   function that is the region's own one: a loop that goes by the slots does so in both) */
 int vnewera (VC *V, int b, int pc, int call, VSet set) {
   VEra *E;
   VState *q = &V->st;
