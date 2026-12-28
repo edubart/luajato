@@ -149,7 +149,7 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
       append(V, VO_PUT, 0, VI(r)->b, 0, 0, VPAIR(r) | s, q->block);
     }
     else vstored(V, append(V, VO_PUT, 0, r, 0, 0, s, q->block), q->snap);
-    vmust(V, s >= VSETBITS || (V->written >> s & 1) || ISK(r), r,
+    vmust(V, s >= VSETBITS || (V->written >> s & 1) || ISK(r) || vofslot(V, r, s), r,
           "goes to a slot that nobody writes");  /* (a constant, as an iterator: it is there) */
     if (s < VSETBITS) set |= VSBIT(s);
   }

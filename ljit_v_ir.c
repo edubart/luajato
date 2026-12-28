@@ -326,6 +326,14 @@ static VR vanyof (const VC *V, VR r) {
   return VI(r)->ty == TY_WAYS ? r : 0;
 }
 
+#if defined(TR_CHECK)
+/* does what 'r' was made of come from slot 's', too?  (Then it is no other value) */
+int vofslot (const VC *V, VR r, int s) {
+  VR any = vanyof(V, r);
+  return VI(any ? any : r)->k == s && VI(any ? any : r)->op == VO_SLOTA;
+}
+#endif
+
 /* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0 */
 static VR vunsettle (const VC *V, VR u, VR v) {
   VR r;

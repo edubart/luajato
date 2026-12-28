@@ -1020,6 +1020,7 @@ V_FUNC void vchancetype (VC *V, int pc);
 V_FUNC int vchancereal (VC *V, int pc);
 V_FUNC void vmust (const VC *V, int ok, VR r, const char *what);
 V_FUNC uint64_t vlintsum (const VC *V);
+V_FUNC int vofslot (const VC *V, VR r, int s);
 V_FUNC void vlintnames (const VC *V);
 #define VCHECKSUM(x)	x
 #else
