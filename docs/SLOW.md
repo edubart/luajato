@@ -11,7 +11,6 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 | A `while` with thousands of short `if`s | 1.5 to 2 times | |
 | A `for` with over a thousand `if`s with `else` on floats | about 7 times | |
 | `ipairs` over more than 2,000 items, begun often and left after a few | up to 1.6 times, at any length | `for i = 1, #t do` |
-| `pairs` with float keys, where most turns catch an error with `pcall`: each time the loop looks for its place again | 140 times for 40,000 keys | |
 | With the collector stopped, making unused tables until `collectgarbage("count")` has grown | 100 times | count turns |
 
 ## Slower than need be

@@ -9,6 +9,8 @@
 
 #include "lprefix.h"
 
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -628,18 +630,29 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
   setnilvalue(v);
   return raw || t->metatable == NULL;
 }
-/* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
-   strings, integers and objects are looked for by their hash, others in all nodes */
+/* 'l_hashfloat' (ltable.c) of a key, which is no NaN */
+static unsigned hashfloat (lua_Number n) {
+  int e;
+  lua_Integer i;
+  unsigned u;
+  n = l_mathop(frexp)(n, &e) * -cast_num(INT_MIN);
+  if (!lua_numbertointeger(n, &i)) return 0;  /* infinite */
+  u = cast_uint(e) + cast_uint(i);
+  return u <= cast_uint(INT_MAX) ? u : ~u;
+}
+
+/* the node of the key 'k', or NULL.  A loop over a large table may be entered often: all
+   keys but booleans are looked for by their hash (as 'mainpositionTV', ltable.c) */
 const Node *luaJ_nodeof (const Table *t, const TValue *k) {
   const Node *n = gnode(t, 0), *e = n + sizenode(t);
   int chain = 1;
   if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
   else if (ttisinteger(k)) n = hashint(t, ivalue(k));
-  else if (iscollectable(k) && !ttisstring(k))  /* ('hashpointer', ltable.c) */
-    n += point2uint(gcvalue(k)) % ((sizenode(t) - 1u) | 1u);
-  else if (ttislngstring(k))
-    n = gnode(t, luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u));
-  else chain = 0;
+  else if (ttislngstring(k)) n += luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u);
+  else if (ttisboolean(k)) chain = 0;
+  else  /* (an object, a C function or a light userdata: its address) */
+    n += (ttisfloat(k) ? hashfloat(fltvalue(k)) : point2uint(val_(k).p)) %
+         ((sizenode(t) - 1u) | 1u);
   while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
     if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;
     n += chain ? gnext(n) : 1;
