@@ -334,20 +334,15 @@ int vofslot (const VC *V, VR r, int s) {
 }
 #endif
 
-/* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0; 'dom': the last
-   block that both come from.  That may be a VO_OPT 'r' if it was made before there: 'vphiof'
-   makes others of the same value, so a way can have the value and no 'r'.  Where both are, they
-   agree, as the value itself is only on ways where there is one (for a nil it is a 0) */
-static VR vunsettle (const VC *V, VR u, VR v, int dom) {
+/* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0.  Only of a
+   table: its VO_SOME says of which VO_OPT it is.  Another value itself says nothing: it may have
+   come from a constant, or from another VO_OPT of the same value */
+static VR vunsettle (const VC *V, VR u, VR v) {
   VR r;
   if (!VKNOWN(u) || !VKNOWN(v)) return 0;
   if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
   if (VI(u)->op == VO_NONE) VSWAP(u, v);
-  if (VI(v)->op != VO_NONE) return 0;
-  r = VI(v)->a;
-  return (u == VI(r)->a && !ISK(u) &&  /* (a constant may come from anywhere) */
-          vdom(V, VI(r)->block, dom)) ||
-         (VI(u)->op == VO_SOME && VI(u)->k == r) ? r : 0;
+  return VI(v)->op == VO_NONE && VI(u)->op == VO_SOME && VI(u)->k == VI(v)->a ? VI(v)->a : 0;
 }
 
 /* is 'r' in slot 's' of the memory, as in the whole era? */

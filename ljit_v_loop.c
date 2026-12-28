@@ -24,7 +24,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
     VR u = q.s[s], v = y->s[s];
     if (u == v) continue;
     if (!h.on[s]) { x->s[s] = VDEAD; continue; }
-    if (s < VFLD && (x->s[s] = vunsettle(V, u, v, a)) != 0) continue;
+    if (s < VFLD && (x->s[s] = vunsettle(V, u, v)) != 0) continue;
     u = vread(V, &q, s); v = vread(V, y, s);
     VDECIDED(u); VDECIDED(v);
     if (u != v) {
