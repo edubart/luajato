@@ -334,15 +334,19 @@ int vofslot (const VC *V, VR r, int s) {
 }
 #endif
 
-/* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0 */
-static VR vunsettle (const VC *V, VR u, VR v) {
+/* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0; 'dom': the last
+   block that both come from.  That may be a VO_OPT 'r' if it was made before there: 'vphiof'
+   makes others of the same value, so a way can have the value and no 'r'.  Where both are, they
+   agree, as the value itself is only on ways where there is one (for a nil it is a 0) */
+static VR vunsettle (const VC *V, VR u, VR v, int dom) {
   VR r;
   if (!VKNOWN(u) || !VKNOWN(v)) return 0;
   if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
   if (VI(u)->op == VO_NONE) VSWAP(u, v);
   if (VI(v)->op != VO_NONE) return 0;
   r = VI(v)->a;
-  return (u == VI(r)->a && !ISK(u)) ||  /* (a constant may come from anywhere) */
+  return (u == VI(r)->a && !ISK(u) &&  /* (a constant may come from anywhere) */
+          vdom(V, VI(r)->block, dom)) ||
          (VI(u)->op == VO_SOME && VI(u)->k == r) ? r : 0;
 }
 
