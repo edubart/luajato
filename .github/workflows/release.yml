@@ -1,0 +1,60 @@
+# For each tag: LuaJato for Linux, Windows and macOS, tested, as a release on GitHub.
+# A tag with a '-' (v1.0-beta, v1.0-rc1) makes a prerelease.
+name: release
+
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      matrix:
+        include:
+          - { target: linux-amd64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm, container: "debian:forky" }
+          # (cross-compiled, and tested with qemu and wine)
+          - { target: linux-riscv64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: windows-amd64, runner: ubuntu-24.04, container: "debian:forky" }
+          - { target: macos-arm64, runner: macos-26 }
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: .github/release.sh ${{ matrix.target }} "${GITHUB_REF_NAME//\//-}"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            luajato-*.tar.gz
+            luajato-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum luajato-* > SHA256SUMS
+          [[ $GITHUB_REF_NAME != *-* ]] || pre=--prerelease
+          # (it is there when the workflow runs again)
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "LuaJato $GITHUB_REF_NAME" ${pre:-} \
+              --notes 'Unpack one and run `./luajato program.lua`. Linux needs glibc 2.31 or newer. macOS needs version 26 on Apple silicon; a file downloaded with a browser needs `xattr -dr com.apple.quarantine FOLDER` first, as it is not notarized.'
+          gh release upload "$GITHUB_REF_NAME" luajato-* SHA256SUMS --clobber
