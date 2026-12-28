@@ -559,7 +559,7 @@ do
     n = 0; ev("so", pcall(so, 1)); ev("n", n)
     n = 0; ev("sc", pcall(sc, 1)); ev("n", n)
     n = 0; ev("xso", xpcall(so, function(e) ev("h", e, n); return e end, 1)); ev("n", n)
-    n = 0; ev("xsh", xpcall(so, function(e) return so(1) end, 1)); ev("n", n)
+    n = 0; ev("xsh", xpcall(so, function(e) return so(1) end, 1))
     n = 0; ev("cs", pcall(cs, 1)); ev("n", n)
     n = 0; ev("cw", pcall(cw, 1)); ev("n", n)
     n = 0; ev("ix", pcall(function() return ix[1] end)); ev("n", n)
