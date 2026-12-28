@@ -342,7 +342,8 @@ static VR vunsettle (const VC *V, VR u, VR v) {
   if (VI(u)->op == VO_NONE) VSWAP(u, v);
   if (VI(v)->op != VO_NONE) return 0;
   r = VI(v)->a;
-  return u == VI(r)->a || (VI(u)->op == VO_SOME && VI(u)->k == r) ? r : 0;
+  return (u == VI(r)->a && !ISK(u)) ||  /* (a constant may come from anywhere) */
+         (VI(u)->op == VO_SOME && VI(u)->k == r) ? r : 0;
 }
 
 /* is 'r' in slot 's' of the memory, as in the whole era? */
