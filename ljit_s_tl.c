@@ -104,6 +104,7 @@ T2_IR(VALLS)
    tag B ('e': or its variant without bit 4).  After them 'ipairs' must end:
    with no item in the array part, nor in the hash part, nor by '__index' ('m': which it
    may have, a table).  Not further than to a multiple of LUAJ_RUN ('vlistend') */
+#define BREAKIF(c)	if (c) break;
 #define VRUN_(nm,t,M,INHERITS)  \
 JIT_STENCIL(nm##_5_##t) {  \
   Table *h = PH(t);  \
@@ -114,6 +115,7 @@ JIT_STENCIL(nm##_5_##t) {  \
     const lu_byte *b = getArrTag(h, u), *p = b, *e = b + ((m < n ? m : n) - u);  \
     uint64_t w, x = JIT_U32(B) * (uint64_t)0x0101010101010101u;  \
     __asm__("" : "+r"(x));  \
+    T2_TAGS32(p, e, x, M, BREAKIF)  \
     for (; e - p >= 8; p += 8) {  \
       __builtin_memcpy(&w, p, 8);  \
       if ((w = (w | (M)) ^ x) != 0) { p += JIT_CTZ(w) >> 3; goto end; }  \
