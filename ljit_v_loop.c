@@ -786,7 +786,9 @@ static int vturn (VC *V, int pc) {
   const VLoop *L = &V->loops[VLOOP];
   int mem = VLOOP && L->mem && L->head == head && L->frame == V->frame;
   if (seen->at.peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
-    VR c = run ? seen->at.count : RD(a), iv = run ? vlistindex(V, a) : RD(a + 2);
+    VR iv = run ? vlistindex(V, a) : RD(a + 2);
+    VR c = !run ? RD(a) : F->scan->kill[head - F->scan->head] != ~(uint64_t)0 ? seen->at.count :
+           vrun(V, vlisttab(V, a), iv, seen->at.run);  /* (tier 1 may have changed the list) */
     VR step = run ? vconstint(V, 1) : mem ? RD(a + 1) : vconststep(V, head, a + 1);
     VWays w;
     if (R->why) return -1;
