@@ -26,6 +26,7 @@
 #include "lobject.h"
 #include "lopcodes.h"
 #include "lstate.h"
+#include "lstring.h"
 #include "ltable.h"
 #include "lvm.h"
 
@@ -628,7 +629,7 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
   return raw || t->metatable == NULL;
 }
 /* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
-   names, integers and objects are looked for by their hash, others in all nodes */
+   strings, integers and objects are looked for by their hash, others in all nodes */
 const Node *luaJ_nodeof (const Table *t, const TValue *k) {
   const Node *n = gnode(t, 0), *e = n + sizenode(t);
   int chain = 1;
@@ -636,6 +637,8 @@ const Node *luaJ_nodeof (const Table *t, const TValue *k) {
   else if (ttisinteger(k)) n = hashint(t, ivalue(k));
   else if (iscollectable(k) && !ttisstring(k))  /* ('hashpointer', ltable.c) */
     n += point2uint(gcvalue(k)) % ((sizenode(t) - 1u) | 1u);
+  else if (ttislngstring(k))
+    n = gnode(t, luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u));
   else chain = 0;
   while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
     if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;

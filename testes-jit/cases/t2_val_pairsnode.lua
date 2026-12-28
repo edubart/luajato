@@ -38,7 +38,7 @@ for _, name in ipairs(names) do
 end
 
 -- entries cleared on the way
-for _, name in ipairs{"string", "integer", "tables", "mixed"} do
+for _, name in ipairs{"string", "long", "integer", "tables", "mixed"} do
   local t, n = {}, 0
   for i = 1, 3000 do t[make[name](i)] = i end
   for k, v in pairs(t) do
@@ -47,4 +47,23 @@ for _, name in ipairs{"string", "integer", "tables", "mixed"} do
     if v % 97 == 0 then n = n + #tostring(v) * 0 end
   end
   print(name, n, (walk(t)))
+end
+
+-- long strings as keys, and a loop that is left and entered again at each of them, while
+-- keys go and are collected, and values are set by other strings of the same text
+do
+  local t, n, s = {}, 0, 0
+  for i = 1, 2000 do t[make.long(i)] = i end
+  local turn = coroutine.wrap(function ()
+    for k, v in pairs(t) do
+      if v % 3 == 0 then t[k] = nil end
+      coroutine.yield(k, v)
+    end
+  end)
+  for k, v in turn do
+    n = n + 1; s = s + v
+    if n % 500 == 0 then collectgarbage() end
+    if v % 5 == 0 and t[k] then t[make.long(v)] = v end
+  end
+  print(n, s, (walk(t)))
 end
