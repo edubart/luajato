@@ -155,7 +155,7 @@ static void vbycount (VC *V, VR r) {
   V->st.block = V->loops[l].pre;
   if (i->b) x = vintarith(V, VO_ADD, x, i->b);
   x = vbase(V, x, &k);
-  if (k > (1 << 27) || k < -(1 << 27)) { x = vaddk(V, x, k); k = 0; }
+  if (k >= (1 << 27) || k <= -(1 << 27)) { x = vaddk(V, x, k); k = 0; }
   if (x) {
     x = PURE(VO_NEG, TY_INT, x, 0, 0);
     a = PURE(VO_ADD, TY_INT, a, PURE(VO_SHL, TY_INT, x, 0, 3), 0);
