@@ -668,6 +668,7 @@ typedef struct VC {
 */
 #define VF	(&V->frames[V->frame])  /* the frame of the instruction that is compiled */
 #define VERA(q)	(V->blocks[(q)->block].era)  /* that of the state 'q' */
+#define VTHISERA(r)	(ISK(r) || V->blocks[VI(r)->block].era == VERA(&V->st))
 #define VLOOP	(V->blocks[V->st.block].loop)  /* the innermost loop there, or 0.  So what goes
                              before a loop 'L' has 'L->in' for the state, and nothing else */
 /* in 'loops': where that instruction begins, for when it is refused */
