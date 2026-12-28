@@ -27,3 +27,20 @@ try("another method", function (_, B, O) B.val = O.val end)
 try("no method", function (_, B) B.val = nil end)
 try("other class", function (C, _, O) C.__index = O end)
 try("more fields", function (C) for i = 1, 30 do C["x" .. i] = i end end)
+
+-- the class gets another metatable, the first parent another method meanwhile, and the
+-- class its metatable back
+do
+  local function one (o) return 1 end
+  local P, Q = {m = one}, {m = one}
+  local K, M = {__index = P}, {__index = Q}
+  local C = setmetatable({name = "C"}, K); C.__index = C
+  local o = setmetatable({}, C)
+  local function run (o) local s = 0; for i = 1, 100 do s = s + o:m() end return s end
+  for i = 1, 300 do run(o) end
+  print(run(o))
+  setmetatable(C, M); P.m = function (o) return 2 end
+  for i = 1, 5 do run(o) end
+  print(run(o))
+  setmetatable(C, K); print(run(o))
+end

@@ -617,7 +617,7 @@ TR_LEADSTO(tr_leadsto2,
   if (jit_likely((uintptr_t)c->node->u.lid == (uintptr_t)TR_K(6)) &&
       jit_likely(c->metatable == (Table *)TR_K(5))) {
     TR_CKSEEN2  T2_NEXT(); },
-  if (t != TR_K(4)) flags = 0;
+  if (t != TR_K(4) || t->metatable != TR_K(5)) flags = 0;  /* (not the way of SAME) */
   TR_FIND(n, t, key)
   T2_X0IF(n != NULL)
   t = t->metatable;
