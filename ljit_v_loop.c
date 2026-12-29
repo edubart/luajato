@@ -1111,11 +1111,10 @@ static int valone (const VC *V, int pc) {
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
    function, as when it is in a loop of that, or in a metamethod: what is called may
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
-static int vrefused (VC *V, int pc, int *isnew) {
+static int vrefused (VC *V, int pc) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */
   if ((f == 0 && !V->refused) || V->full) return -1;
-  *isnew = 0;  /* (also if that was it: what follows may begin a loop of its own) */
   vcut(V, VTHISINSTR);  /* (first: it may have ended a loop, or begun one) */
   if (V->refused && vunseen(V, pc)) out = EX_GUARD;
   else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
@@ -1141,6 +1140,5 @@ static int vrefused (VC *V, int pc, int *isnew) {
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }
-  *isnew = 1;
   return vreopen(V, p, PEEL_NONE);  /* loops around it: once more */
 }
