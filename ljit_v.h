@@ -463,6 +463,7 @@ typedef struct VSizes { VSIZES } VSizes;
 typedef struct VHeads { VHEADS } VHeads;
 
 typedef struct VLoop {
+  int row;             /* in 'VScan.rows' of its function */
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
@@ -492,14 +493,24 @@ typedef struct VPend { int frame, pc, cold; VState st; } VPend;
    0: that way is never taken.  'vtakeway' leads into one of them */
 typedef struct VWays { VState st; int to[2]; } VWays;
 
+/* a loop of the bytecode */
+typedef struct VRow {
+  VSet set, up; uint64_t kill;  /* see 'VLoop' */
+  int head, end;       /* its first instruction, or that of the turns of a 'for'; the last one:
+                          other jumps back go to that jump.  NOEND: a 'for' of which that is not
+                          in the region, as each turn leaves it */
+  int isfor;           /* it is one with a counter or an iterator */
+} VRow;
+
+#define NOEND	(-1)
+
 /* what 'vscan' finds out about the pcs head to end of a function: [pc - head] */
 typedef struct VScan {
   const Proto *p; int head, end;
   VSet *live;          /* registers that are read later */
-  VSet *set, *up; uint64_t *kill;  /* of the loop from here, see 'VLoop' */
   unsigned char *nlocal;  /* 'vnlocal' */
-  int *lend;           /* the last instruction of the loop from here: other jumps
-                          back go to that jump */
+  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first */
+  int *row;            /* the first one from here, or 'nrows' ('vrowof') */
   int self;            /* 1: calls of itself in the place of a return are one more loop, over all
                           of it; it ends at 'end' + 1, where no instruction is */
   unsigned char *again;  /* does a way lead from here to such a call? */
@@ -554,7 +565,7 @@ typedef struct VLoopAt {
   unsigned char peel;  /* PEEL_* */
 } VLoopAt;
 
-/* the loop from a pc */
+/* what 'vbuild' knows of a loop of a frame */
 typedef struct VSeen {
   VLoopAt at;
   unsigned char *want; /* what was learnt for the next try: [slot]: what else than its type at
@@ -583,7 +594,7 @@ typedef struct VFrame {
   unsigned char *way;  /* only its ways to a return without an effect are inlined: where
                           they go on ('vshortway'); or NULL */
   int nargs;           /* then: slots of the call: they stay as they are, see 'vnoway' */
-  struct VSeen *seen;  /* [pc - head] */
+  struct VSeen *seen;  /* [row] */
 } VFrame;
 
 /* What helps when an instruction has failed: only this tells it, and the later ones win */
@@ -891,6 +902,8 @@ V_FUNC int vturnsat (const JitT2Ref *r);
 V_FUNC VSet vsets (Instruction i);
 V_FUNC int vfieldkind (VC *V, const void *key);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
+V_FUNC int vrowof (const VScan *S, int head, int isfor);
+V_FUNC int vbegins (const VScan *S, int pc);
 
 
 /* ljit_v_ir.c */

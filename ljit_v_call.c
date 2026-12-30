@@ -47,7 +47,7 @@ static int vthread (VC *V, int pc) {
     return pc + visnil(V, r);
   }
   while (pc >= F->scan->head && pc < F->scan->end && GET_OPCODE(F->code[pc]) == OP_TEST &&
-         F->scan->lend[pc - F->scan->head] == 0) {
+         !vbegins(F->scan, pc)) {
     Instruction i = F->code[pc];
     VR r = V->st.s[F->off + GETARG_A(i)];
     int to = pc + 2;
@@ -322,7 +322,8 @@ static int vframe (VC *V, const LClosure *cl, int off) {
   if (luaJ_t2_depsof(V->R->L, cl->p) == NULL)  /* (compiles it) */
     return fail(V->R, "v:callee");
   if ((F->scan = vscan(V, p, 0, p->sizecode - 1)) == NULL ||
-      (F->seen = (VSeen *)tmem(V->R, (size_t)p->sizecode * sizeof(VSeen))) == NULL) return 0;
+      (F->seen = (VSeen *)tmem(V->R, (size_t)(F->scan->nrows + 1) * sizeof(VSeen))) == NULL)
+    return 0;
   F->code = p->code; F->off = off; F->cl = cl;
   for (k = old; k < V->top; k++) V->st.s[k] = VDEAD;
   V->nframes++;

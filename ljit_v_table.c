@@ -17,7 +17,6 @@
 */
 
 
-#define VAT_(f,pc)	((pc) - V->frames[f].scan->head)
 #define UPAT(op,ty,a,k)	vemit(V, op, ty, a, 0, 0, k, VK_UPAT, 0)
 #define VTMP	VSPARE	/* the first of these */
 
@@ -32,11 +31,10 @@ static void vchanges (VC *V, int which, VSet m) {
   int l;
   for (l = VLOOP; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
-    const VScan *S = V->frames[L->frame].scan;
-    int at = VAT_(L->frame, L->head);
+    VRow *w = &V->frames[L->frame].scan->rows[L->row];
     if (L->mem || (m & ~(which ? L->up : L->kill)) == 0) continue;
-    if (which) S->up[at] |= m;
-    else S->kill[at] |= (uint64_t)m;
+    if (which) w->up |= m;
+    else w->kill |= (uint64_t)m;
     (void)vagain(V, l);
   }
 }
@@ -317,7 +315,7 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
     int kf;
     const VFrame *F = &V->frames[L->frame];
     if (L->run == ty && L->tab == t && inv == 0 && k == 0 &&  /* counted, and as they were */
-        F->seen[L->head - F->scan->head].at.tver == L->in.v[VK_TAG(ty)]) {
+        F->seen[L->row].at.tver == L->in.v[VK_TAG(ty)]) {
       P->guard = vhere(V, L->first); return;
     }
     V->st = L->in;

@@ -685,7 +685,7 @@ static int vtestof (const VC *V, int pc, int to) {
   int at = to, test = pc + 1;
   Instruction i;
   for (; ; test++) {
-    if (VF->scan->lend[test - VF->scan->head] != 0) return 0;
+    if (vbegins(VF->scan, test)) return 0;
     if (GET_OPCODE(i = VF->code[test]) != OP_MOVE) break;
     if (VF->off + GETARG_B(i) == to) at = VF->off + GETARG_A(i);
   }
