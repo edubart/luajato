@@ -408,12 +408,14 @@ typedef struct VIns {
 } VIns;
 
 typedef struct VBlock {
-  VR idom, loop, depth, deep;  /* depth: of idom; deep: loops around it, one less
-                                  where not each turn comes */
+  VR idom, far, loop;  /* far: another block that dominates it, half the way up or so */
+  VR depth, deep;      /* depth: of idom; deep: loops around it, one less where not each
+                          turn comes */
   VR era;
   VR phi, last, first; /* its instructions */
   VR snap;             /* of what is put here later; VT_EXIT: its exit */
-  VR store, osnap;     /* its first store, and the exit that is good there, or 0 */
+  VR store, ahead;     /* its first store, and what is just before that, or 0 */
+  VR osnap;            /* the exit that is good there, or 0 */
   VR succ[2], pred[2];
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
