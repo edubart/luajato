@@ -15,8 +15,8 @@
      case JIT_HOLE_NCACHE:
 @@ -1079,3 +1081,3 @@
    }
--  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 3;
-+  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 3 && !luaJ_mutated("t1.maxbody");
+-  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8;
++  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8 && !luaJ_mutated("t1.maxbody");
  }
 @@ -1197,3 +1199,3 @@
      setpvalue(&at, t);

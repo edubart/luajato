@@ -1,7 +1,7 @@
 -- threshold: 64
 -- decide: candidates 7,
--- A loop or function of more than 8,000 instructions (LUAJ_MAXBODY) that runs more than a
--- third of so many each time stays in the interpreter, but not a small loop in it, nor one
+-- A loop or function of more than 8,000 instructions (LUAJ_MAXBODY) that runs more than an
+-- eighth of so many each time stays in the interpreter, but not a small loop in it, nor one
 -- that passes over most of its body or leaves early.
 local body = ("a = (a ~ i) + 1 "):rep(3500)
 
@@ -31,11 +31,16 @@ for i = 1, 1500 do
 end
 local dispatch = load("local n = ... local a = 0 for i = 1, n do local op = i % 7 + 1 " ..
                       table.concat(branches, " else") .. " end end return a")
-print(dispatch(200))
+print(dispatch(1000))
+
+-- 1,500 instructions of over 8,000 each turn
+local part = load("local n = ... local a = 0 for i = 1, n do " .. body:sub(1, #body // 7) ..
+                  " if i < 0 then " .. body .. " end end return a")
+print(part(1000))
 
 local early = load("local i = ... if i & 1 == 0 then return i end local a = 0 " .. body ..
                    " return a")
 local leaves = load("local n = ... local a = 0 while true do n = n - 1 " ..
                     "if n < 0 then break end " .. body:gsub("i", "n") .. " end return a")
-for i = 1, 80 do s = s + early(i) end
-print(s, leaves(80))
+for i = 1, 1000 do s = s + (i % 8 == 1 and early(i) or early(2 * i)) end
+print(s, leaves(700))

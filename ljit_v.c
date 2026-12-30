@@ -17,7 +17,7 @@
 #include "ljit_v.h"
 
 
-#define TR_CHUNK	((size_t)4 << 20)
+#define TR_CHUNK	((size_t)8 << 20)
 
 /* memory that lives as long as the compilation; 'tmem': zeroed.  In chunks, each twice as
    large as the one before, though one is enough for nearly all.  The largest stays for the

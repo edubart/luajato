@@ -56,7 +56,7 @@
 
 
 /* bytecodes of a loop or function: a longer one stays in the interpreter if each turn or call
-   has to run more than a third of so many.  Their code (200 to 400 bytes each) would be read
+   has to run more than an eighth of so many.  Their code (200 to 400 bytes each) would be read
    from memory again each time, which takes 2 to 9 times as long */
 #if !defined(LUAJ_MAXBODY)
 #define LUAJ_MAXBODY	8000
@@ -89,7 +89,7 @@
 */
 /* bytecodes from its start to its end (LUA_JIT_MAXREGION) */
 #if !defined(LUAJ_MAXREGION)
-#define LUAJ_MAXREGION	2500
+#define LUAJ_MAXREGION	8000
 #endif
 
 /* bytecodes of all functions inlined into it (LUA_JIT_MAXINLINE) */
@@ -105,7 +105,7 @@
 /* values, 400 to 32000 (they are numbers of 15 bits; LUA_JIT_MAXVALUES).  The compiler's
    other tables have room in proportion */
 #if !defined(LUAJ_MAXVALUES)
-#define LUAJ_MAXVALUES	8000
+#define LUAJ_MAXVALUES	32000
 #endif
 
 /* loops, up to 200 */
