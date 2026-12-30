@@ -874,11 +874,12 @@ static int twodigits (const char **f) {
   return n;
 }
 
-/* the digits of |v| for '%d', or of 'v' for '%x', end at 'e'; returns where they start */
+/* the digits of |v| for '%d', or of 'v' for '%x' or '%X', end at 'e'; returns where they start */
 static const char *intdigits (char *e, lua_Integer v, int conv) {
   lua_Unsigned u = l_castS2U(v);
+  const char *hex = conv == 'x' ? "0123456789abcdef" : "0123456789ABCDEF";
   if (conv == 'd') return digits(e, v < 0 ? 0u - u : u);
-  do { *--e = "0123456789abcdef"[u & 15]; } while ((u >>= 4) != 0);
+  do { *--e = hex[u & 15]; } while ((u >>= 4) != 0);
   return e;
 }
 
@@ -899,7 +900,7 @@ static const char *fltdigits (char *e, lua_Number x, const char **f) {
 
 /*
 ** string.format (f, ...): '%%'; '%[-][width]s' of no object but a string;
-** '%[-|0][width]' and 'd' or 'x' of an integer, '[.digits]f' or 'g' of a number.
+** '%[-|0][width]' and 'd', 'x' or 'X' of an integer, '[.digits]f' or 'g' of a number.
 ** The library makes a string of a number for '%s', and a box for '%f' but
 ** at the start of the result (it asks for a whole buffer); this does not.
 */
@@ -940,7 +941,7 @@ static int f_format (lua_State *L, StkId a, int n) {
         return REFUSE;
     }
     else {
-      if (*f == 'd' || *f == 'x') {
+      if (*f == 'd' || *f == 'x' || *f == 'X') {
         lua_Integer v;
         unsigned long long w;
         if (ttisinteger(o)) v = ivalue(o);
