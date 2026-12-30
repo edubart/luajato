@@ -1026,27 +1026,35 @@ static int vstep (VC *V, VR v, int k) {
   return 1;
 }
 
-/* the check that block 'B' ends with, together with the load of the boolean that it
-   is about and the comparison of that; that load, if the check is elsewhere; or 0 */
+/* what goes into one template with the check that block 'B' ends with, from its first
+   instruction on: the load of a boolean, with the check of its tag if that is just before,
+   or the comparison of a string with a constant; or 0 */
 static VR vtested (VC *V, const VBlock *B) {
   const VIns *c = VI(B->last), *i, *j;
   VR r, tag = 0, load = 0;
-  if (B->term != VT_CMP || c->k != VC_EQ || !ISK(c->b) || VI(c->a)->op != VO_LOAD ||
-      VI(c->a)->ty != TY_BOOL || V->end[c->a] > V->pos[B->last]) return 0;
+  int str;
+  if (B->term != VT_CMP || c->k != VC_EQ || !ISK(c->b) || V->end[c->a] > V->pos[B->last])
+    return 0;
+  i = VI(c->a);
+  str = (i->op == VO_LIB && i->k == VL_EQ && ISK(i->b));
+  if (!str && (i->op != VO_LOAD || i->ty != TY_BOOL)) return 0;
   for (r = B->first; r != B->last; r = VI(r)->next)
     if (V->need[r] >= 2 && VI(r)->op != VO_NOP) { tag = load; load = r; }
-  i = VI(load); j = VI(tag);
+  j = VI(tag);
   if (load != c->a) return 0;
+  if (str) return load;
   return tag && j->op == VO_TAG && j->a == i->a && j->b == i->b && j->k == i->k ? tag : load;
 }
 
-/* 'i' is what 'vtested' gave for 'B': the load, the check and the comparison in one */
+/* 'i' is what 'vtested' gave for 'B': all from there on in one */
 static int vtestedcode (VC *V, const VBlock *B, const VIns *i) {
-  static const char *const names[2][2] = {
-    {"tm_vtstc_n_%B7_%a", "tm_vtstc_y_%B7_%a"}, {"tm_vtstb_n_%B7_%a", "tm_vtstb_y_%B7_%a"}};
-  int is = KINT(VI(B->last)->b) == B->likely, tag = i->op == VO_TAG;
-  Item *t = vtemplate(V, i, 0, names[tag][is], tag ? H_K | H_WHY : H_K);
+  static const char *const names[3][2] = {
+    {"tm_vtstc_n_%B7_%a", "tm_vtstc_y_%B7_%a"}, {"tm_vtstb_n_%B7_%a", "tm_vtstb_y_%B7_%a"},
+    {"tm_vstrkn_%a", "tm_vstrky_%a"}};
+  int is = KINT(VI(B->last)->b) == B->likely, str = i->op == VO_LIB, tag = i->op == VO_TAG;
+  Item *t = vtemplate(V, i, 0, names[str ? 2 : tag][is], str ? 0 : tag ? H_K | H_WHY : H_K);
   if (t == NULL) return 0;
+  if (str) t->kc = pooli(V->R, KINT(i->b));
   t->target = ref(K_STUB, B->succ[!B->likely]);
   return 1;
 }

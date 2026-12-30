@@ -1854,7 +1854,12 @@
 -  if (I(5) != j ||  \
 +  if ((I(5) != j && !JIT_MUTATED("t2.val.sub")) ||  \
        jit_unlikely((r = jit_charstr(G(L), s, j)) == NULL)) {  \
-@@ -369,9 +374,10 @@
+@@ -353,3 +358,3 @@
+   int r = (I(t) == VSTRKC);  \
+-  if (!r && jit_unlikely(!strisshr((TString *)(uintptr_t)I(t))))  \
++  if (!r && jit_unlikely(!strisshr((TString *)(uintptr_t)I(t))) && !JIT_MUTATED("t2.val.longk"))  \
+     T2_KEEP(r = luaS_eqstr((TString *)(uintptr_t)I(t), (TString *)(uintptr_t)VSTRKC))  \
+@@ -381,9 +386,10 @@
  JIT_STENCIL(vups_##t) {  \
 -  T2_X0IF((char *)(uintptr_t)I(t) != (char *)JIT_vRB)  \
 +  T2_X0IF((char *)(uintptr_t)I(t) != (char *)JIT_vRB, "t2.val.ups")  \
@@ -1868,7 +1873,7 @@
 -  T2_X0IF((GCObject *)(uintptr_t)I(t) != gcvalue(s2v(base - 1)))  \
 +  T2_X0IF((GCObject *)(uintptr_t)I(t) != gcvalue(s2v(base - 1)), "t2.val.self")  \
    JIT_NEXT(); }
-@@ -414,4 +420,4 @@
+@@ -426,4 +432,4 @@
   poll: LUAJ_COLDLABEL;  \
 -  if (jit_likely(!T2_HOOKED)) JIT_GOTO(TARGET);  \
 -  I(c)++; BACK;  \
@@ -2300,17 +2305,28 @@
 -  if (n == 0) return 1;
 +  if (n == 0 || luaJ_mutated("t2.val.litter")) return 1;
    if ((it = item(V->R, JIT_ST_tr_litter)) == NULL) return 0;
-@@ -1062,3 +1064,3 @@
+@@ -1035,3 +1037,4 @@
+   int str;
+-  if (B->term != VT_CMP || c->k != VC_EQ || !ISK(c->b) || V->end[c->a] > V->pos[B->last])
++  if (B->term != VT_CMP || c->k != VC_EQ || !ISK(c->b) ||
++      (V->end[c->a] > V->pos[B->last] && !luaJ_mutated("t2.val.testend")))
+     return 0;
+@@ -1043,3 +1046,3 @@
+   j = VI(tag);
+-  if (load != c->a) return 0;
++  if (load != c->a && !luaJ_mutated("t2.val.testlast")) return 0;
+   if (str) return load;
+@@ -1070,3 +1073,3 @@
    if (poll < 0 || (early && !vmoves(V, b, to))) return 0;
 -  if (regs && poll == R->nitems - 1 && !V->loops[l].slow) {
 +  if (regs && poll == R->nitems - 1 && (!V->loops[l].slow || luaJ_mutated("t2.count.slow"))) {
      R->nitems = poll; poll = -1;  /* the count looks for hooks, once in many turns */
-@@ -1107,3 +1109,3 @@
+@@ -1115,3 +1118,3 @@
    if (E->block == b && ((E->call && !vroom(V, 0, E->snap)) ||
 -                        !vbare(V, B->era))) return 0;
 +                        (!luaJ_mutated("t2.val.bare") && !vbare(V, B->era)))) return 0;
    for (r = B->first; r && r != tested; r = VI(r)->next) {
-@@ -1152,3 +1154,3 @@
+@@ -1160,3 +1163,3 @@
      for (r = V->blocks[L->first].phi; r; r = VI(r)->next)
 -      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b) back = i->k;
 +      if (i->b && V->need[r] >= 2 && VI(r)->b == i->b && !luaJ_mutated("t2.val.index")) back = i->k;

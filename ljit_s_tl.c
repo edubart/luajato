@@ -344,6 +344,18 @@ JIT_STENCIL(vsub_5_##k) {  \
     I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }  /* (else floats are copied) */  \
   I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }
 T2_FD7(VSUB)
+/* is the string in register t the constant at KC?  To TARGET if so ('y'), or if not.
+   A constant with few characters is always a short string, so no other short string
+   equals it.  (volatile: a load in each way, or GCC takes a register for it) */
+#define VSTRKC	(*(volatile const lua_Integer *)(const volatile void *)&JIT_DATA(KC))
+#define VSTRK(c,is,t)  \
+JIT_STENCIL(vstrk##c##_##t) {  \
+  int r = (I(t) == VSTRKC);  \
+  if (!r && jit_unlikely(!strisshr((TString *)(uintptr_t)I(t))))  \
+    T2_KEEP(r = luaS_eqstr((TString *)(uintptr_t)I(t), (TString *)(uintptr_t)VSTRKC))  \
+  if (r == is) JIT_GOTO(TARGET);  \
+  JIT_NEXT(); }
+T2_ID(VSTRK, y, 1) T2_ID(VSTRK, n, 0)
 #define VSTR2  \
   uint64_t b_;  \
   TString *a = (TString *)(uintptr_t)I(5), *b;  \
