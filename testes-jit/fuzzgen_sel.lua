@@ -3,6 +3,12 @@ local _, r, pick = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 local out = {}
 local function P (...) out[#out + 1] = string.format(...) end
 P("local N, F, OBJ = nil, function (x) return x end, setmetatable({}, {__index = function (t, k) return k end})")
+local ixs = {"1", "2", "3", "-1", "-2", "'#'", "'#'", "n", "2.0"}
+for f = 1, 4 do  -- what they return
+  P("local function g%d (n, ...) %s end", f, pick{"return select(%s, ...)", "return (select(%s, ...))",
+    "local a, b = select(%s, ...); return b, a", "local a, b, c = 1, select(%s, ...); return a, c",
+    "return n, select(%s, ...)", "return select(%s, n, ...)", "return select(%s, n, 2.5, n)"}:format(pick(ixs)))
+end
 for f = 1, 3 do
   local np = r(0, 2)
   P("local function f%d (n%s, ...)", f, np > 0 and (np > 1 and ", p, q" or ", p") or "")
@@ -12,7 +18,13 @@ for f = 1, 3 do
   for _ = 1, r(1, 4) do
     local ix = pick{"i % 3 + 1", "i", "1", "2", "-1", "-2", "'#'", "'#'", "i % 5 + 1", "-(i % 3) - 1", "c % 4 + 1", "2.0", "'2'"}
     local a = ("select(%s, ...)"):format(ix)
-    local k = r(8)
+    local k = r(11)
+    if k > 8 then  -- a call of one of them, or 'select' of values that are written there
+      local args = ("i%s%s"):format(pick{"", ", c", ", 'a'", ", nil"}, pick{"", ", 1.5, nil", ", s"})
+      a = k == 9 and ("select(%s, %s)"):format(pick{"1", "2", "-1", "'#'", ix}, args) or
+          ("g%d(%s, %s)"):format(r(4), pick{"1", "2", "i % 2 + 1"}, args)
+      k = r(8)
+    end
     if k == 1 then P("    s = s + (%s or 7)", a)
     elseif k == 2 then P("    local v = %s; if v then c = c + 1 else u = u + 1 end", a)
     elseif k == 3 then P("    local v = %s; s = s + (type(v) == 'number' and v or 3)", a)

@@ -106,7 +106,7 @@ typedef struct VLib {
 static MakeFn vsame, vfloor, vdeg, vrad, vrem, vextreme, vmathtype, vrandom, vlenof, vonebyte,
   vtointeger, vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
   vsetmetatable, vfieldof, vunpack, vinsert, vremove, vmodf, vtonumber, vnonumber, vsizeof,
-  vrawset, vrawequal, vchange, vnextof, vlistnext, vformat;
+  vrawset, vrawequal, vselected, vchange, vnextof, vlistnext, vformat;
 
 static const VLib vlib[] = {
   [VL_MOD] =    {0, "", "ff", OP_(C_MOD, TY_FLT, "t2_vcallm_5", luaJ_h_nummod)},
@@ -215,6 +215,8 @@ static const VLib vlib[] = {
   {'b', "rawget", "t.",      MAKE(vfieldof)},
   {'b', "rawset", "t..",     MAKE(vrawset)},
   {'b', "rawequal", "ww",    MAKE(vrawequal)},
+  {'b', "select", "iw+",     MAKE(vselected)},
+  {'b', "select", "sw+",     MAKE(vselected)},
 };
 
 #define NVLIB	((int)(sizeof(vlib) / sizeof(vlib[0])))
@@ -952,6 +954,24 @@ static VR vrawequal (VC *V, VLibCall *c) {
   }
   x = vways(V, x); y = vways(V, y);
   return PURE(VO_RAWEQ, TY_BOOL, x, y, 0);
+}
+
+/* select(n, ...) of values that are known ('vselect': of the function's extra arguments) */
+static VR vselected (VC *V, VLibCall *c) {
+  VR n = c->arg[0], r;
+  int more = c->n - 1;  /* (so many arguments) */
+  lua_Integer k;
+  if (!ISK(n)) return (VR)fail(V->R, "v:arguments");
+  if (VI(n)->ty == TY_STR) {
+    if (getstr((TString *)V->example[n])[0] != '#') return (VR)fail(V->R, "v:arguments");
+    r = vconstint(V, more);
+    return vresult(V, c, &r, 1);
+  }
+  k = KINT(n);
+  if (k < 0) k += more + 1;
+  if (k < 1) return (VR)fail(V->R, "v:arguments");  /* (an error) */
+  if (k > more) k = more + 1;
+  return vresult(V, c, c->arg + k, c->n - (int)k);
 }
 
 /* next(t, k), of any types */
