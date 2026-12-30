@@ -91,9 +91,6 @@ typedef struct JitT2Proto {
   int n;
   struct JitState *js;  /* (luaJ_t2_unprobe) */
   uint32_t work;        /* see LUAJ_MAXWORK */
-  JitT2Ref *later;      /* the loop in which the region of the function is compiled, or
-                           NULL, ... */
-  void *laterentry;     /* ... and the entry of its own region */
   JitT2Ref r[1];  /* [n] */
 } JitT2Proto;
 

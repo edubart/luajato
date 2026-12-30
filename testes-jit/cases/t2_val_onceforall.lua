@@ -1,4 +1,4 @@
--- decide: rejected 0; entries 28;
+-- decide: rejected 0; entries 30;
 -- a check that fails for a float, but met an integer, teaches all reads of the same list and
 -- all fields of the same name: versions of these loops do not learn each of them alone
 local function list (p, n)

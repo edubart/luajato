@@ -1,7 +1,7 @@
 -- A field that had integers and floats is loaded before the loop, and then it is an integer that
 -- no float can be.  What fails there has to teach an instruction that asks: else the region fails
 -- at each start (33,000 instead of 500 failed checks for 200,000 calls)
--- decide: deopts 6;
+-- decide: deopts 4;
 local function run (o, n, d)
   for i = 1, n do o.n = o.n + d end
   return o.n
