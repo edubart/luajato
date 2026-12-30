@@ -786,8 +786,9 @@ static VR vrawany (VC *V, VR t, VR key) {
     vrawget(h, &k, &o);
     seen = 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
-  else seen = vtier1saw(VF->scan->p, V->pc);  /* (only then: one type is much faster) */
-  if ((ty = vonetype(vgoesby(V, seen))) == 0) ty = TY_NIL;  /* (it will tell) */
+  else seen = vtier1saw(VF->scan->p, V->pc);
+  if (VFACT != NULL) seen = vtypesat(V, seen);  /* (only then: one type is much faster) */
+  if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
   r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
   return vanylike(V, r, &o);
 }

@@ -250,18 +250,14 @@ static int vtier1saw (const Proto *p, int pc) {
 }
 
 /* the types that the current instruction gave: those in 'now', of what is there, and as far as
-   checks tell.  The next version will know them all */
-static int vgoesby (VC *V, int now) {
+   tier 1 and checks tell.  (Not that tier 1 saw numbers: what gave integers and floats most often
+   gives one of them here.)  The next version will know them all */
+static int vtypesat (VC *V, int now) {
   const TRFact *f = VFACT;
+  now |= vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT);
   if (f == NULL) return now;
   V->R->goesby[f - V->R->ver->fact] |= now;
   return now | f->types;
-}
-
-/* and as far as tier 1 tells.  (Not that it saw numbers: what gave integers and floats most
-   often gives one of them here) */
-static int vtypesat (VC *V, int now) {
-  return vgoesby(V, now | (vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT)));
 }
 
 /* the types that slot 's' had in tier 1 at the exit 'sn', if an instruction just before
