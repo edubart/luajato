@@ -586,9 +586,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
       ty = is - TY_OPT;  /* (it was the nil that failed) */
-    seen = vtypesat(V);
-    if (ty) seen |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
-    vgoesby(V, seen);
+    seen = vtypesat(V, ty == 0 ? 0 : ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty);
     is = vonetype(seen);
     if (level > LEVEL_SEEN && is < TY_OPT) is = TY_WAYS;
     if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, o);
@@ -712,13 +710,13 @@ static int vnametypes (VC *V, const void *key, int types) {
   return V->names[vfieldkind(V, key)].types |= types;
 }
 
-/* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
+/* the types that the field 'key' of 't' has now, a set; '*o': its value in the table
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
 static int vfieldtypes (VC *V, VR t, VR key, TValue *o, int *has) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
-  int seen = vtypesat(V), i;
+  int seen = 0, i;
   TValue k;
   setnilvalue(o);
   *has = 0;
@@ -753,14 +751,13 @@ static VR vanyfield (VC *V, VR t, VR key) {
   int seen, ty, has;
   VR r;
   if (!ISTAB(t)) return 1;
-  seen = vfieldtypes(V, t, key, &o, &has);
+  seen = vtypesat(V, vfieldtypes(V, t, key, &o, &has));
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0)
-    seen = ty;
+    seen = vtypesat(V, ty);
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&
       f && f->tag && novariant(f->tag) != LUA_TNIL)
     ty = TY_MIX;  /* (only an example had a nil: maybe one for another way) */
   else if ((ty = vonetype(seen)) == 0) ty = TY_FLT;  /* (it will tell) */
-  vgoesby(V, seen);
   if (seen != 0 && ISK(key) && strisshr((const TString *)V->example[key]) &&
       !(seen >> TY_POS & 1) &&
       ty != TY_NIL && ty != TY_WAYS &&
@@ -783,17 +780,16 @@ static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
   TValue o, k;
-  int seen = VFACT ? VFACT->types : 0, ty;  /* (and by tier 1 only if there is no example) */
+  int seen, ty;
   VR r;
   setnilvalue(&o);
   if (h && ob) {
     setgcovalue(V->R->L, &k, ob);
     vrawget(h, &k, &o);
-    seen |= 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
+    seen = 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
-  else seen |= vtier1saw(VF->scan->p, V->pc);
-  if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
-  vgoesby(V, seen);
+  else seen = vtier1saw(VF->scan->p, V->pc);  /* (only then: one type is much faster) */
+  if ((ty = vonetype(vgoesby(V, seen))) == 0) ty = TY_NIL;  /* (it will tell) */
   r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
   return vanylike(V, r, &o);
 }

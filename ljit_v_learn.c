@@ -120,7 +120,7 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
       for (q = v->fact; q < v->fact + v->nfact && !samesite(q->at, f->at); q++) ;
       if (q == v->fact + v->nfact) {
         if (v->nfact == n) return;
-        *q = *f; q->types |= f->used; v->nfact++;
+        *q = *f; v->nfact++;
       }
       else { q->failed |= f->failed; if (q->level < f->level) q->level = f->level; }
     }
@@ -139,7 +139,6 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   if (g == NULL) { inherit(v, r, n); return v; }
   memcpy(v->fact, g->v->fact, (size_t)g->v->nfact * sizeof(TRFact));
   memcpy(v->callee, g->v->callee, (size_t)g->v->ncallee * sizeof(TRCallee));
-  for (i = 0; i < g->v->nfact; i++) v->fact[i].types |= v->fact[i].used;
   v->nfact = g->v->nfact; v->ncallee = g->v->ncallee;
   for (i = 0; i < g->v->nfailed; i++) {
     const TRCheck *c = &g->v->checks[g->v->failed[i].check];
@@ -152,6 +151,23 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   return NULL;
 }
 
+/* the facts of the version get what compiling it found out: which closures have to be made if it
+   begins again, or which types it goes by */
+void settle (TR *R) {
+  TRVer *v = R->ver;
+  int k;
+  if (!R->again) {
+    for (k = 0; k < v->nfact; k++) v->fact[k].types |= R->goesby[k];
+    return;
+  }
+  for (k = 0; k < R->nmade; k++) {
+    TRFact *f = &v->fact[v->nfact];
+    if (v->nfact == v->maxfact) { R->nofns = 1; return; }
+    f->at = siteof(R->made[k], AT_VALUE); f->level = LEVEL_ANY;
+    v->nfact++;
+  }
+}
+
 /* what failed checks have taught there, or NULL */
 static const TRFact *vfactat (const VC *V, TRSite at) {
   const TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
@@ -162,12 +178,6 @@ static const TRFact *vfactat (const VC *V, TRSite at) {
 /* the same for what instruction 'pc' does or gives */
 const TRFact *vfact (const VC *V, const Instruction *pc) {
   return vfactat(V, siteof(pc, AT_VALUE));
-}
-
-/* this version takes the value of the current instruction for one of the types 'seen' */
-static void vgoesby (VC *V, int seen) {
-  TRFact *f = (TRFact *)VFACT;
-  if (f) f->used |= seen;
 }
 
 /* and which checks of that failed (FAILED_*) */
@@ -239,12 +249,19 @@ static int vtier1saw (const Proto *p, int pc) {
   return types;
 }
 
-/* the types that the current instruction gave, as far as checks and tier 1 tell.  (Not that
-   tier 1 saw numbers: what gave integers and floats most often gives one of them here) */
-static int vtypesat (const VC *V) {
+/* the types that the current instruction gave: those in 'now', of what is there, and as far as
+   checks tell.  The next version will know them all */
+static int vgoesby (VC *V, int now) {
   const TRFact *f = VFACT;
-  return (f ? f->types : 0) |
-         (vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT));
+  if (f == NULL) return now;
+  V->R->goesby[f - V->R->ver->fact] |= now;
+  return now | f->types;
+}
+
+/* and as far as tier 1 tells.  (Not that it saw numbers: what gave integers and floats most
+   often gives one of them here) */
+static int vtypesat (VC *V, int now) {
+  return vgoesby(V, now | (vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT)));
 }
 
 /* the types that slot 's' had in tier 1 at the exit 'sn', if an instruction just before

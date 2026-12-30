@@ -43,15 +43,10 @@ static int vfnist1 (const VC *V, int pc) {
 /* so it is from now on for that of 'r': the region begins again */
 static void vfnreal (VC *V, VR r) {
   TR *R = V->R;
-  TRVer *v = R->ver;
-  if (vfact(V, FNOF(r)->pc) == NULL) {
-    if (v->nfact < v->maxfact) {
-      TRFact *f = &v->fact[v->nfact++];
-      f->at = siteof(FNOF(r)->pc, AT_VALUE);
-      f->level = LEVEL_ANY;
-    }
-    else R->nofns = 1;
-  }
+  const Instruction *pc = FNOF(r)->pc;
+  int k;
+  for (k = 0; k < R->nmade && R->made[k] != pc; k++) ;
+  if (k == R->nmade && k < VMAXFNS && vfact(V, pc) == NULL) R->made[R->nmade++] = pc;
   R->again = 1;
   vfull(V, "v:closure");
 }

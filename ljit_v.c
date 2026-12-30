@@ -147,7 +147,8 @@ static unsigned char *vregion (TR *R) {
   int k;
   VDUMPS(vdumpfacts(R));
   if (R->ver->nfact + R->ver->ncallee > VMAXFACTS) { R->why = "v:facts"; return NULL; }
-  if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
+  if ((V = (VC *)tmem(R, sizeof(VC))) == NULL ||
+      (R->goesby = (int *)tmem(R, (size_t)(R->ver->nfact + 1) * sizeof(int))) == NULL) return NULL;
   V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values;
   if (!vfirstframe(V) || !vtables(V)) return NULL;
   if (!vbuild(V) || !vneeds(V) || !vfnsmade(V) || vworse(V) || !vlint(V) || !vregs(V)) return NULL;
@@ -186,7 +187,9 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     do {
       if (R->mem) { R->top = (char *)(R->mem + 1); R->left = R->mem->size; }
       R->nofns |= (R->rounds++ == VMAXROUNDS); R->again = 0; R->why = NULL;
+      R->nmade = 0;
       code = vregion(R);
+      if (code || R->again) settle(R);
     } while (R->again);  /* (before it had any code) */
     for (k = 0; code != NULL && k < R->nfn; k++)
       if (!luaJ_t2_adddep(L, r, (Proto *)(uintptr_t)R->fn[k])) code = NULL;

@@ -175,15 +175,14 @@ typedef struct TRCheck {
   unsigned char ty;    /* of a slot: the type that it did not have, or 0 */
 } TRCheck;
 
-/* What checks at one site have taught.  A version is compiled from these and changes none, so
-   that it comes out the same when it is begun again ('R->again'); 'vfnreal' adds some */
+/* What checks at one site have taught.  They are only read while a version is compiled from
+   them, so that it comes out the same when it is begun again; 'settle' adds what that found */
 typedef struct TRFact {
   TRSite at;
   int failed;          /* the bits above */
   int level;
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
-  int used;            /* those that the version went by: for the next one only */
 } TRFact;
 
 /* a function that the CALL 'at' has met */
@@ -216,7 +215,8 @@ typedef struct TRVer {
   int nt1;             /* instructions of loops that run as in tier 1 */
   TRCallee *callee; int ncallee;  /* behind 'fact' */
   int nfact, maxfact;
-  TRFact fact[1];      /* [maxfact]: what it was compiled with */
+  TRFact fact[1];      /* [maxfact]: what it was compiled with, and for the next one the types
+                          that it went by */
 } TRVer;
 
 /* a way out where the region may learn */
@@ -283,6 +283,8 @@ enum { EX_T1, EX_INTERP, EX_GUARD };
 #define TR_MAXFN	40
 typedef struct TRChunk { struct TRChunk *next; size_t size; } TRChunk;
 
+#define VMAXFNS	16	/* closures that are not made */
+
 typedef struct TR {
   lua_State *L;
   Proto *p; LClosure *cl; StkId base;  /* the running function, and its frame */
@@ -293,6 +295,8 @@ typedef struct TR {
                           is in the slots after its arguments */
   int call;            /* from this slot on they are those of a call that runs (TRGuard) */
   int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
+  int *goesby;         /* of each fact: the types that 'vtypesat' told */
+  const Instruction *made[VMAXFNS]; int nmade;  /* the OP_CLOSURE of such closures */
   int nofns;           /* no closure is a value */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
@@ -331,7 +335,6 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VFLD	188	/* names below: slots of all frames; from it on: fields of objects */
 #define VNAMES	284
 #define VMAXFR	64	/* frames */
-#define VMAXFNS	16	/* closures that are not made */
 #define VMAXROUNDS	4	/* until all closures of a version are made */
 #define VMAXSTEPS	16	/* times the largest region: instructions compiled, those of
 				   loops that begin again counted each time */
@@ -874,6 +877,7 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 /* ljit_v_learn.c */
 V_FUNC void freever (struct JitState *js, TRVer *v);
 V_FUNC TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g);
+V_FUNC void settle (TR *R);
 V_FUNC const TRFact *vfact (const VC *V, const Instruction *pc);
 V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
