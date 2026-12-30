@@ -17,7 +17,7 @@ static lua_Number knum (VC *V, VR r) {
 }
 
 static int vdom (const VC *V, int a, int b) {
-  while (b > a) b = V->blocks[b].idom;  /* (it is less) */
+  while (b > a) b = V->blocks[b].far >= a ? V->blocks[b].far : V->blocks[b].idom;  /* (less) */
   return a == b;
 }
 
@@ -85,11 +85,14 @@ static VBlock *vblock (VC *V, int b) {
 }
 
 static int newblock (VC *V, int idom, int loop) {
-  VBlock *b = &V->blocks[V->nblocks];
+  VBlock *b = &V->blocks[V->nblocks], *d = &V->blocks[idom], *f;
   if (V->nblocks >= VMAXBL - 1) return vfull(V, "v:blocks");
   memset(b, 0, sizeof(*b));
-  b->idom = (VR)idom; b->loop = (VR)loop; b->era = V->blocks[idom].era;
-  b->depth = (VR)(V->nblocks > 0 ? V->blocks[idom].depth + 1 : 0);
+  b->idom = (VR)idom; b->loop = (VR)loop; b->era = d->era;
+  b->depth = (VR)(V->nblocks > 0 ? d->depth + 1 : 0);
+  f = &V->blocks[d->far];
+  /* two of the same length are followed by one of both and one more */
+  b->far = (d->depth - f->depth == f->depth - V->blocks[f->far].depth) ? f->far : (VR)idom;
   return V->nblocks++;
 }
 
@@ -165,10 +168,10 @@ static VR *vchain (VC *V, VR r) {
   return &V->chain[VI(r)->op == VO_K ? VO_MAX + VKHASH(b) : VI(r)->op];
 }
 
-/* what is before 'r' in its block 'B', or 0 */
+/* what is before 'r' in its block 'B', or 0.  (If there was no room for 'r': the last one) */
 static VR vprevious (const VC *V, const VBlock *B, VR r) {
   VR p = 0, x;
-  for (x = B->first; x != r; x = VI(x)->next) p = x;
+  for (x = B->first; x && x != r; x = VI(x)->next) p = x;
   return p;
 }
 
@@ -222,7 +225,7 @@ static VR appendx (VC *V, int op, int ty, int a, int b, int c, int k, int block,
 /* 'r' is a store, to a table or a slot: 'snap' is the exit that was good up to it, or 0 */
 static void vstored (VC *V, VR r, VR snap) {
   VBlock *B = vblock(V, VI(r)->block);
-  if (B->store == 0) { B->store = r; B->osnap = snap; }
+  if (B->store == 0) { B->store = r; B->ahead = vprevious(V, B, r); B->osnap = snap; }
 }
 
 VR vconstbits (VC *V, int ty, uint64_t b) {
@@ -636,13 +639,13 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
 VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) {
   int blk = V->st.block, isc = VISCHK(op), to = vearliest(V, op, a, b, c, mem, guard);
   int sk = (op != VO_LOAD && k >= VFIELD) ? k - VFIELD : k;  /* (as a store has it) */
-  int early;
+  int early, most = LUAJ_MAXSEEN;
   VBlock *B = &V->blocks[blk];
-  VR r, m = 0, snap = 0, from = V->eras[B->era].from;
+  VR r, m = 0, last, snap = 0, from = V->eras[B->era].from;
   if (V->R->why) return 1;
   if (mem >= 0) m = V->st.v[mem];
   for (;;) {
-    for (r = V->same[VHASH(op, a, b, k)]; r >= from; r = V->sib[r]) {
+    for (r = V->same[VHASH(op, a, b, k)]; r >= from && --most > 0; r = V->sib[r]) {
       const VIns *i = VI(r);
       if (i->op == op && i->a == a && i->b == b && i->k == k && i->ty == ty && i->c == c &&
           i->mem == m && V->blocks[i->block].era == B->era && vdom(V, i->block, blk) &&
@@ -654,7 +657,7 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
     if (((op == VO_LOAD && ty != TY_BOOL) || op == VO_PTR) &&  /* (a boolean is loaded by its tag) */
         VI(m)->a == a && VI(m)->b == b && VI(m)->k == sk)
       return VERIFY(VI(m)->c, VCSTORED);  /* what was stored there */
-    if (!vapart(V, VI(m), op, a, b, sk)) break;
+    if (--most <= 0 || !vapart(V, VI(m), op, a, b, sk)) break;
     m = VI(m)->mem;
   }
   blk = to;
@@ -667,15 +670,17 @@ VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) 
                        (VISCHK(VI(guard)->op) && VI(guard)->exit == B->osnap));
   if (early) snap = B->osnap;
   else if (isc) snap = (blk == V->st.block) ? vsnapnow(V) : V->blocks[blk].snap;
+  last = B->last;
   r = appendx(V, op, ty, a, b, c, k, blk, snap);
   VNEW(r)->mem = m;
   if (op == VO_LOAD || op == VO_ITEMN) VNEW(r)->d = guard;  /* ('vcarry') */
   vprove(V, r, guard);
   if (early && V->R->why == NULL) {  /* (full: there is no 'r') */
-    VR last = vprevious(V, B, r), before = vprevious(V, B, B->store);
+    vmust(V, VI(last)->next == r, r, "is not the last of its block");
     VOLD(last)->next = 0; B->last = last;  /* ('appendx' kept 'B', too) */
     VNEW(r)->next = B->store;
-    if (before) VOLD(before)->next = r; else B->first = r;
+    if (B->ahead) VOLD(B->ahead)->next = r; else B->first = r;
+    B->ahead = r;
     return r;
   }
   return VERIFY(r, blk == V->st.block ? VCLOADED : VCMOVED);

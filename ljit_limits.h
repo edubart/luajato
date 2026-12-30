@@ -115,6 +115,12 @@
 #define LUAJ_MAXVALUES	32000
 #endif
 
+/* less than so many values and stores are looked at to find one that was made before: so
+   the time for a region grows only in proportion to its values, up to about 50 ms */
+#if !defined(LUAJ_MAXSEEN)
+#define LUAJ_MAXSEEN	256
+#endif
+
 /* loops, up to 200 */
 #if !defined(LUAJ_MAXLOOPS)
 #define LUAJ_MAXLOOPS	32
