@@ -283,20 +283,38 @@ static VR vgetextra (VC *V, VR key, int c) {
   return vspare(V, k, o);
 }
 
-/* 'select(n, ...)' with one result: the OP_VARARG at 'pc' and the call after it are done.
-   0: that is something else */
+/* 'select(n, ...)': the OP_VARARG at 'pc' and the call after it are done.  0: that is something
+   else */
 static int vselect (VC *V, int pc) {
-  const Instruction *i = VF->code + pc;
-  int a = GETARG_A(*i);
-  VR fn, r;
-  if (GETARG_C(*i) != 0 || GETARG_k(*i) || GET_OPCODE(i[1]) != OP_CALL ||
-      GETARG_A(i[1]) != a - 2 || GETARG_C(i[1]) != 2) return 0;
-  fn = RD(a - 2);
+  const VFrame *F = VF;
+  const Instruction *i = F->code + pc;
+  OpCode op = GET_OPCODE(i[1]);
+  int a = GETARG_A(*i), want = op == OP_CALL ? GETARG_C(i[1]) - 1 : -1, to = F->off + a - 2, j;
+  VR fn, n, r[8];
+  if (GETARG_C(*i) != 0 || GETARG_k(*i) || (op != OP_CALL && op != OP_TAILCALL) ||
+      GETARG_A(i[1]) != a - 2) return 0;
+  fn = RD(a - 2); n = RD(a - 1);
   if (VI(fn)->ty != TY_CFN || (lua_CFunction)V->example[fn] != luaJ_libfn('b', "select")) return 0;
-  if ((r = vgetextra(V, RD(a - 1), '#')) == 0) return 0;
+  if (VI(n)->ty == TY_INT && ISK(n) && F->nextra) {  /* it is known how many there are */
+    lua_Integer k = KINT(n), left;
+    if (k < 0) k += VEXTRAS(F) + 1;
+    if (k < 1) return 0;  /* (an error) */
+    n = vconstint(V, k);
+    left = k > VEXTRAS(F) ? 0 : VEXTRAS(F) - k + 1;
+    if (want < 0) want = left > 8 ? 9 : (int)left;
+  }
+  else if (want < 0 && VI(n)->ty == TY_STR) want = 1;
+  else if (want == 0) return 0;  /* ('n' may be an error) */
+  if (want < 0 || want > 8) return 0;
+  for (j = 0; j < want; j++) {
+    if (j > 0 && VI(n)->ty == TY_STR) r[j] = vconstbits(V, TY_NIL, 0);
+    else if ((r[j] = vgetextra(V, j ? vaddk(V, n, j) : n, '#')) == 0) return 0;
+  }
   (void)vconstfn(V, fn);
   vccall(V, a);
-  V->st.s[VF->off + a - 2] = r;
+  if (GETARG_C(i[1]) == 0 || op == OP_TAILCALL)
+    if (!vopened(V, F->off, to, want)) return 0;
+  for (j = 0; j < want; j++) V->st.s[to + j] = r[j];
   return 1;
 }
 
