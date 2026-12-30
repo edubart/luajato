@@ -21,6 +21,7 @@ D=$("$x" prepare . --cache)                 # private copy of the sources with a
 | Which cases call something? | `grep ':reverse('`; `--grep ':reverse('` in place of targets runs them |
 | Did the change remove work? | `count`: repeats exactly, may run beside anything, counts the baseline only once |
 | Is it faster? | `compare`; `quick` only for a first look |
+| Does it change when or how much is compiled? | `bench/lengths.sh BASE NEW`: whole processes of 1 to 30 ms; before merging also `--ms 100,300 --runs 3` and `heavy` |
 | Did anything else get slower? | `count --whole`, then `full BASE NEW` |
 | Where does the time go? | `bench/profile.sh ./lua TARGET` |
 | Why is there no region, or so many? | `LUA_JIT_STATS=1`, printed by `profile.sh` too |

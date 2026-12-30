@@ -24,7 +24,8 @@ probe() {
     mkdir -p "$suite/.build"
     tmp=$(mktemp -d "$suite/.build/probe.XXXXXXXX")
     "$cc" -O2 -Wall -Wextra -shared -fPIC -o "$tmp/shim.so" "$suite/probe/shim.c" &&
-      "$cc" -O2 -Wall -Wextra -shared -fPIC -o "$tmp/count.so" "$suite/probe/count.c" ||
+      "$cc" -O2 -Wall -Wextra -shared -fPIC -o "$tmp/count.so" "$suite/probe/count.c" &&
+      "$cc" -O2 -Wall -Wextra -o "$tmp/spawn" "$suite/probe/spawn.c" ||
       { rm -rf "$tmp"; echo 'Cannot build the helpers of bench/probe' >&2; return 2; }
     chmod 755 "$tmp"
     mv -T "$tmp" "$PROBE_DIR" 2>/dev/null || rm -rf "$tmp"   # (another agent was first)

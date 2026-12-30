@@ -10,6 +10,7 @@ x=bench/experiment.sh
 "$x" compare BASE ./lua runtime/iteration   # time of two builds, with intervals
 "$x" full BASE ./lua                        # time of all cases
 "$x" full ./lua                             # LuaJato, stock Lua and LuaJIT, with an HTML report
+bench/lengths.sh BASE ./lua                 # whole processes, short and long
 bench/profile.sh ./lua runtime/iteration    # where the time goes
 ```
 
@@ -22,6 +23,8 @@ bench/profile.sh ./lua runtime/iteration    # where the time goes
 | `compare A B TARGET...` | 16 pairs, simultaneous 95% intervals, ±5% of CPU time allowed | 1 to 2 s per 5 cases |
 | `full A B` | all cases, 3 pairs, then 16 fresh pairs for those that moved by over 5%, with 95% intervals for each alone | 1 to 3 min |
 | `full A` | all cases on three engines, 3 rounds, HTML report | 2 min |
+| `lengths.sh A B` | training cases as whole processes, from start to exit: one call, and as many as take stock Lua 10 and 30 ms, 5 runs | 50 s |
+| `lengths.sh heavy A B` | the five programs of `heavy/`, about 9 s each with stock Lua, 6 runs | 90 s |
 
 - A **target** is a category (`stdlib`), an area (`stdlib/strings`) or a case (`stdlib/strings/reverse`). `--grep TEXT` takes all cases whose source contains TEXT.
 - **Splits**: `train` (532 cases) is the default everywhere but in `full`. `--split holdout` (106) shows whether a change carries over. `evaluation` (118) stays unread by whoever optimizes ([why](METHODOLOGY.md#splits)).
