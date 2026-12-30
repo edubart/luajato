@@ -24,19 +24,30 @@ static int vdom (const VC *V, int a, int b) {
 /* the region cannot be compiled, nor if one instruction is left to tier 1: mostly a table
    has no more room */
 static int vfull (VC *V, const char *why) {
-  V->full = 1;
+  V->cure = CURE_FULL;
   return fail(V->R, why);
 }
 
 /* the instruction in work is refused, for the reason 'why' or one that is known */
 static int vrefuse (VC *V, const char *why) {
   if (why) V->R->why = why;
-  V->refused = 1;
+  if (V->cure < CURE_T1) V->cure = CURE_T1;
   return -1;
 }
 
-/* another try at the instruction in work, unless a table is full */
-static void vretry (VC *V) { if (!V->full) V->R->why = NULL; }
+/* the instruction in work found that loop 'l' has to begin again */
+static int vagain (VC *V, int l) {
+  if (V->cure <= CURE_LOOP) { V->cure = CURE_LOOP; V->redo.loop = l; V->R->why = "v:again"; }
+  return -1;
+}
+
+/* what was wrong is dealt with */
+static void vforgive (VC *V) {
+  V->R->why = NULL; V->cure = CURE_NONE; memset(&V->redo, 0, sizeof(V->redo));
+}
+
+/* another try at the instruction in work, unless that can't help */
+static void vretry (VC *V) { if (V->cure < CURE_LOOP) V->R->why = NULL; }
 
 /* the 'n' bytes at 'p' are about to change: 'vcut' puts them back */
 static inline __attribute__((always_inline)) void vkeep (VC *V, void *p, size_t n) {

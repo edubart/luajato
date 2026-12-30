@@ -858,8 +858,8 @@ static int vcallat (VC *V, int pc) {
   if (V->st.open != VOPENMEM && vcall(V, pc))
     return V->frame == f ? pc + 1 : VF->nextra > 0;  /* (done: OP_VARARGPREP) */
   if (V->frame > 0 || GET_OPCODE(VF->code[pc]) == OP_CALL) return vrefuse(V, NULL);
-  if (V->full) return -1;  /* (nor could 'vcut' put all back) */
-  vcut(V, 0); V->R->why = NULL;
+  if (V->cure >= CURE_LOOP) return -1;
+  vcut(V, 0); vforgive(V);
   return vlast(V, pc) ? pc + 1 : -1;
 }
 
@@ -952,7 +952,6 @@ static int vinstr (VC *V, int pc) {
     if (!vloophead(V, pc)) return -1;
     if (V->frame > 0 && vunlucky(V, V->frame, pc, 1)) { V->R->why = "v:unlucky"; return -1; }
   }
-  V->refused = 0;
   V->alt = V->st.alt; V->st.alt = 0;
   if (V->alt && V->alt != VREAL) vnextfn(V, pc);
   /* (for when it is refused later) */
@@ -967,9 +966,8 @@ static int vinstr (VC *V, int pc) {
   if (V->frame == 0 && vist1(V, pc)) return vast1(V, pc);
   if ((fact = vfact(V, F->code + pc)) != NULL && vnolearn(fact) &&
       !(V->frame == 0 && VISEND(op) && (VLOOP == 0 || V->loops[VLOOP].mem))) {
-    p = vrefuse(V, "v:failed");
-    if (op == OP_FORLOOP) V->refused = 0;
-    return p;
+    if (op == OP_FORLOOP) { V->R->why = "v:failed"; return -1; }
+    return vrefuse(V, "v:failed");
   }
   switch (op) {
     case OP_JMP:
@@ -1025,8 +1023,8 @@ static int vbegin (VC *V) {
   V->pc = S->end - 1;  /* (what fails here is about that) */
   if (S->kill[0] != ~(uint64_t)0 && !(o != NULL && vnolearn(o)) &&
       (isnext ? vinpairs(V, a) : vinlist(V, a, GETARG_C(end[-1])))) return 1;
-  if (V->full) return 0;
-  R->why = NULL;
+  if (V->cure == CURE_FULL) return 0;
+  vforgive(V);
   vcut(V, 0);
   if (!visfn(V, a) || isnext || (o != NULL && vnolearn(o))) vsettier1(V, S->end, 1);
   return vopen(V, S->head, -1, 0);
@@ -1109,16 +1107,10 @@ int vbuild (VC *V) {
       s = vback(V, at, at, pc, -1, 0);
       pc = at;
     }
-    vmust(V, !V->full || R->why, 0, "is maybe missing in a table");
-    if (V->full) return 0;  /* (the log may lack what 'vreopen' needs) */
-    if (V->redo) {
-      R->why = NULL;
-      s = vreopen(V, V->redo, V->peel == V->redo ? PEEL_NOW : -1); f = V->frame;
-      if (s < 0 && (V->refused = f > 0)) { pc = VF->callpc; f = VF->parent; }
-    }
     /* whatever fails says why; what it returns then may be a value that is none */
-    vmust(V, (s < 0) == (R->why != NULL), 0, "is maybe such a one, or nobody said why");
-    if (R->why) { V->frame = f; s = vrefused(V, pc); }
+    vmust(V, R->why ? s < 0 || V->cure == CURE_FULL : s >= 0 && V->cure == CURE_NONE, 0,
+          "is maybe such a one, or nobody said why");
+    if (R->why) s = vcured(V, f, pc);
     if ((pc = s) < 0) return 0;
     if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
       if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */

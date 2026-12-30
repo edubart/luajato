@@ -335,7 +335,7 @@ static int vopen (VC *V, int head, int a, int run) {
    (What was learnt for the next try is in 'seen') */
 static void vcut (VC *V, int l) {
   const VLoop *L = &V->loops[l];
-  vmust(V, !V->full, 0, "is maybe not in the log");
+  vmust(V, V->cure != CURE_FULL, 0, "is maybe not in the log");
   vundo(V, L->was.nlog);
   V->heads = L->heads;
   V->size = V->mark = L->was; V->st = L->in;
@@ -456,7 +456,7 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
   int has = vrange(V, p), ty = vjoin(has, vrange(V, v)), k, j;
   if (seen->at.peel != PEEL_DONE &&
       (s >= VFLD || ty != TY_MIX || (has == TY_INT && VI(v)->ty == TY_FLT)))
-    V->peel = (int)(L - V->loops);
+    V->redo.apart = (int)(L - V->loops);
   else if (s < VFLD) {
     if (seen->want == NULL &&
         (seen->want = (unsigned char *)tmem(V->R, VFLD)) == NULL) return;
@@ -467,9 +467,9 @@ static void vwiden (VC *V, const VLoop *L, int s, VR p, VR v) {
       VR r = L->start[k];
       if (!VOBNAME(r)) continue;
       for (j = 0; j < OB(r)->n; j++)
-        if (OB(r)->f[j].name == s) V->bad = OB(r)->loop == L - V->loops ? OB(r)->from : r;
+        if (OB(r)->f[j].name == s) V->redo.bad = OB(r)->loop == L - V->loops ? OB(r)->from : r;
     }
-    if (V->bad == 0) V->R->why = "v:types in loop";
+    if (V->redo.bad == 0) V->R->why = "v:types in loop";
   }
 }
 
@@ -567,7 +567,7 @@ static int vafter (VC *V, const VLoop *L, int b) {
 }
 
 /* the end of the turn of the current loop, at 'pc'.  -1: a value does not fit into that
-   of its start, or an object ('V->bad') has to be a table before it: 'vreopen' */
+   of its start, or an object ('redo.bad') has to be a table before it: 'vreopen' */
 static int vclose (VC *V, int pc) {
   TR *R = V->R;
   VLoop *L = &V->loops[VLOOP];
@@ -733,24 +733,24 @@ static int vinlist (VC *V, int a, int nvars) {
   return vopen(V, R->head, a, ty);
 }
 
-/* the outermost loop from 'l' on that begins after the object 'V->bad' was there: that has
-   to be a table before each of them.  One after the other would take a time that doubles
-   (or worse) with each loop around */
-static int vfirstloop (VC *V, int l) {
+/* the outermost loop from 'l' on that begins after the object 'bad' was there: that has to be
+   a table before each of them.  One after the other would take a time that doubles (or worse)
+   with each loop around */
+static int vfirstloop (VC *V, int l, VR bad) {
   int o;
-  while ((o = V->loops[l].outer) != 0 && V->bad < V->loops[o].was.nir) l = o;
+  while ((o = V->loops[l].outer) != 0 && bad < V->loops[o].was.nir) l = o;
   return l;
 }
 
 /* Loop 'l' once more, from its start: 'seen', or what it changes, is not as it was then.
-   'peel': PEEL_NOW: with its first turn apart; -1: as it was.  Its pc, or -1 */
-static int vreopen (VC *V, int l, int peel) {
+   'peel': PEEL_NOW: with its first turn apart; -1: as it was.  'bad': an object that has to be
+   a table before it, or 0.  Its pc, or -1 */
+static int vreopen (VC *V, int l, int peel, VR bad) {
   const VLoop L = V->loops[l];
   VFrame *F = &V->frames[L.frame];
   int a = L.a < 0 ? -1 : L.a - F->off;
   VSeen *seen = &F->seen[L.head - F->scan->head];
-  VR bad = V->bad;
-  V->bad = 0; V->redo = V->peel = 0;
+  vforgive(V);
   V->frame = L.frame; vcut(V, l); V->pc = L.head;
   if (bad) vreal(V, bad);
   if (peel >= 0) vloopat(V, seen)->peel = (unsigned char)peel;
@@ -776,13 +776,11 @@ static int vback (VC *V, int pc, int head, int last, int a, int run) {
   vmust(V, VLOOP && V->loops[VLOOP].head == head && V->loops[VLOOP].frame == V->frame, 0,
         "is maybe in another loop than the one that ends");
   if (seen->at.peel == PEEL_NONE && !V->loops[VLOOP].mem && vchancepeel(V, pc)) {
-    V->redo = V->peel = VLOOP;
-    return -1;
+    V->redo.apart = VLOOP;
+    return vagain(V, VLOOP);
   }
-  if ((res = vclose(V, pc)) < 0) {
-    V->redo = V->bad ? vfirstloop(V, VLOOP) : VLOOP;
-    return -1;
-  }
+  if ((res = vclose(V, pc)) < 0)
+    return vagain(V, V->redo.bad ? vfirstloop(V, VLOOP, V->redo.bad) : VLOOP);
   vloopat(V, seen)->peel = PEEL_NONE;
   return res ? last + 1 : -1;
 }
@@ -1094,9 +1092,6 @@ int vunseen (const VC *V, int pc) {
          vfactat(V, siteof(&VF->code[pc], AT_WAY)) == NULL;  /* (one that yields was taken) */
 }
 
-/* what was wrong is dealt with */
-static void vforgive (VC *V) { V->R->why = NULL; V->redo = V->peel = V->refused = V->bad = 0; }
-
 /* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
 static int valone (const VC *V, int pc) {
   int l, g;
@@ -1114,10 +1109,10 @@ static int valone (const VC *V, int pc) {
 static int vrefused (VC *V, int pc) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */
-  if ((f == 0 && !V->refused) || V->full) return -1;
+  if (V->cure == CURE_FULL || (f == 0 && V->cure == CURE_NONE)) return -1;
   vcut(V, VTHISINSTR);  /* (first: it may have ended a loop, or begun one) */
-  if (V->refused && vunseen(V, pc)) out = EX_GUARD;
-  else if (f == 0 && V->refused && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
+  if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
+  else if (f == 0 && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
   if (out >= 0) {
     vforgive(V);
@@ -1140,5 +1135,17 @@ static int vrefused (VC *V, int pc) {
     if (V->frame == 0 && !real) return pc;
     return vtier1(V, pc) ? pc + 1 : -1;
   }
-  return vreopen(V, p, PEEL_NONE);  /* loops around it: once more */
+  return vreopen(V, p, PEEL_NONE, 0);  /* loops around it: once more */
+}
+
+/* The instruction at 'pc' of frame 'f' has failed: where to go on, or -1 */
+static int vcured (VC *V, int f, int pc) {
+  if (V->cure == CURE_LOOP) {
+    int l = V->redo.loop, peel = V->redo.apart == l ? PEEL_NOW : -1, s = vreopen(V, l, peel, V->redo.bad);
+    if (s >= 0 || V->cure == CURE_FULL) return s;
+    f = V->frame; V->cure = CURE_NONE;  /* that loop has failed at its start */
+    if (f > 0) { pc = VF->callpc; f = VF->parent; V->cure = CURE_T1; }
+  }
+  V->frame = f;
+  return vrefused(V, pc);
 }

@@ -37,7 +37,7 @@ static void vchanges (VC *V, int which, VSet m) {
     if (L->mem || (m & ~(which ? L->up : L->kill)) == 0) continue;
     if (which) S->up[at] |= m;
     else S->kill[at] |= (uint64_t)m;
-    V->redo = l; V->R->why = "v:again";
+    (void)vagain(V, l);
   }
 }
 

@@ -583,6 +583,14 @@ typedef struct VFrame {
   struct VSeen *seen;  /* [pc - head] */
 } VFrame;
 
+/* What helps when an instruction has failed: only this tells it, and the later ones win */
+typedef enum VCure {
+  CURE_NONE,           /* nothing; but in an inlined function, the call to it as in tier 1 */
+  CURE_T1,             /* this instruction is as in tier 1 */
+  CURE_LOOP,           /* a loop around it begins again: 'redo' */
+  CURE_FULL            /* nothing: no more room in one of the tables */
+} VCure;
+
 /* the compiler of one region.  [nir]: as long as 'ir', and so on */
 typedef struct VC {
   TR *R;
@@ -635,15 +643,16 @@ typedef struct VC {
   struct { VR t, b; lua_Integer k; int ty; } read;  /* the item that was read last */
   struct { const void *key; int types; } names[64];  /* by their kinds of memory:
                           'vfieldkind', 'vnametypes' */
-  VR bad;              /* see 'vobclose' */
   int deep;            /* 'vnamed' in itself */
   int again;           /* so many tables that follow are like 'like': 'vallturns' */
   Table *like;
-  int redo;            /* a loop to begin again: it changes more than was known */
-  int peel;            /* the loop whose first turn is to come apart then, or 0 */
   int alt;             /* 'st.alt' where this instruction began */
-  int refused;         /* the last instruction needs a VO_T1 */
-  int full;            /* no more room in one of the tables: nothing else helps */
+  VCure cure;          /* how the instruction in work goes on when 'R->why' says that it failed */
+  struct {
+    int loop;          /* the one that begins again (CURE_LOOP) */
+    int apart;         /* the loop whose first turn is to come apart then, or 0 */
+    VR bad;            /* an object that has to be a table before it ('vobclose'), or 0 */
+  } redo;
   int raw;             /* 'vitem' is for 'rawget' or 'rawset': no metamethod counts */
 
   /* registers and code: of 'vneeds', 'vregs' and what comes after */

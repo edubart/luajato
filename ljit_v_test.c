@@ -930,7 +930,7 @@ static int forces (void) {
 /* true for one of 'n' places: 'what' decides at 'pc' of 'frame' */
 static int vchance (const VC *V, int frame, int pc, unsigned what, unsigned n) {
   const TR *R = V->R;
-  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why || V->redo) return 0;
+  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why) return 0;
   return (mixbits(mixbits(forcing.seed << 32 |
                           (uint32_t)V->frames[frame].scan->p->linedefined) +
                   ((uint64_t)pc << 32 | (uint64_t)R->ref->nver << 16 | (uint64_t)frame << 2 |
@@ -962,7 +962,7 @@ int vchancereal (VC *V, int pc) {
   for (s = 0; s < V->nobnames; s++)
     if (VISOBJ(V->st.s[s]) && vchance(V, V->frame, pc + s, 3, 32)) {
       vreal(V, V->st.s[s]);
-      if (V->R->why && !V->full) { vcut(V, VTHISINSTR); vforgive(V); }
+      if (V->R->why && V->cure != CURE_FULL) { vcut(V, VTHISINSTR); vforgive(V); }
       break;
     }
   return V->R->why == NULL;

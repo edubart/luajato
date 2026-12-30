@@ -595,7 +595,7 @@ static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
 
 /* The end of a turn: what was an object at the start of the loop must be one with
    the same keys, that nobody else has, and its fields become those of the next
-   turn.  -1: a slot had something else, try with the first turn apart; or 'V->bad'
+   turn.  -1: a slot had something else, try with the first turn apart; or 'redo.bad'
    has to be a table before the loop */
 static int vobclose (VC *V, VLoop *L) {
   const VSeen *seen = &V->frames[L->frame].seen[L->head - V->frames[L->frame].scan->head];
@@ -615,13 +615,13 @@ static int vobclose (VC *V, VLoop *L) {
     if (h == VDEAD) continue;
     if (!VOBNAME(h)) {
       if (!VISOBJ(v)) { then.s[q[i].s] = v; continue; }
-      if (seen->at.peel == PEEL_NONE) { V->peel = (int)(L - V->loops); return -1; }
+      if (seen->at.peel == PEEL_NONE) { V->redo.apart = (int)(L - V->loops); return -1; }
       vreal(V, v);
       goto again;
     }
     o = OB(h);
     if (!vobnext(V, L, &held, h, v)) {
-      V->bad = o->loop == (int)(L - V->loops) ? o->from : h;
+      V->redo.bad = o->loop == (int)(L - V->loops) ? o->from : h;
       return -1;
     }
     for (j = 0; j < o->n; j++) {
