@@ -166,40 +166,81 @@ static int vselftail (const LClosure *cl, int pc) {
   return vselfcall(cl, pc);
 }
 
+/* the loop whose turns begin at 'head': a 'for', or another one.  Or -1 */
+int vrowof (const VScan *S, int head, int isfor) {
+  int k = S->row[AT(head)];
+  while (k < S->nrows && S->rows[k].head == head && S->rows[k].isfor != isfor) k++;
+  return k < S->nrows && S->rows[k].head == head ? k : -1;
+}
+
+/* does a loop that comes back begin at 'pc'? */
+int vbegins (const VScan *S, int pc) {
+  int k = S->row[AT(pc)];
+  return k < S->nrows && S->rows[k].head == pc && S->rows[k].end != NOEND;
+}
+
+/* a loop more */
+static void vaddrow (VScan *S, int head, int end, int isfor) {
+  int k = S->nrows++;
+  for (; k > 0 && (S->rows[k - 1].head > head ||
+                   (S->rows[k - 1].head == head && S->rows[k - 1].end < end)); k--)
+    S->rows[k] = S->rows[k - 1];
+  memset(&S->rows[k], 0, sizeof(VRow));
+  S->rows[k].head = head; S->rows[k].end = end; S->rows[k].isfor = isfor;
+}
+
+/* finds the loops: 1.  0: they are not nested, or two begin at one instruction */
+static int vloops (VScan *S) {
+  const Instruction *code = S->p->code;
+  int pc, j, k, t[2];
+  for (pc = S->end; pc >= S->head; pc--) {  /* (the last jump to a head is its loop's end) */
+    OpCode op = GET_OPCODE(code[pc]);
+    int isfor = (op == OP_FORLOOP || op == OP_TFORLOOP);
+    for (j = vsuccs(code, pc, t); j-- > 0; ) {
+      if (t[j] > pc) continue;
+      if (t[j] < S->head) return 0;
+      for (k = 0; k < S->nrows && S->rows[k].head != t[j]; k++) ;
+      if (k == S->nrows) vaddrow(S, t[j], pc, isfor);
+      else if (S->rows[k].isfor || isfor) return 0;
+    }
+  }
+  for (pc = S->head; S->nrows && pc <= S->end; pc++) {  /* does a 'goto' enter one in the
+                                                           middle? */
+    if (GET_OPCODE(code[pc]) == OP_TFORPREP) continue;  /* (to its end) */
+    for (j = vsuccs(code, pc, t); j-- > 0; )
+      for (k = 0; t[j] > pc + 1 && k < S->nrows && S->rows[k].head < t[j]; k++)
+        if (S->rows[k].head > pc && S->rows[k].end >= t[j]) return 0;
+  }
+  return 1;
+}
+
 /* finds those calls in the region's function: 'S->self' and 'S->again' */
 static void vselfloop (VScan *S, const LClosure *cl) {
   const Proto *p = S->p;
   int pc, j, t[2];
-  if ((p->flag & PF_VATAB) || S->lend[0] != 0) return;
+  if ((p->flag & PF_VATAB) || (S->nrows > 0 && S->rows[0].head == S->head)) return;
   for (pc = S->end; pc >= S->head; pc--) {
     unsigned char on = (unsigned char)vselftail(cl, pc);
     S->self |= on;
     for (j = vsuccs(p->code, pc, t); j-- > 0; ) on |= t[j] <= pc || S->again[AT(t[j])];
     S->again[AT(pc)] = on;
   }
-  if (S->self) S->lend[0] = S->end + 1;
+  if (S->self) vaddrow(S, S->head, S->end + 1, 0);
 }
 
-/* where the loops end: 1.  0: they are not nested, or have several ends, or a function
-   begins with 'while true do end', an end at 0 */
-static int vloops (VScan *S) {
+/* and each 'for' that has no end here; then 'row' */
+static void vindex (VScan *S) {
   const Instruction *code = S->p->code;
-  int pc, j, n, t[2], any = 0;
-  for (pc = S->head; pc <= S->end; pc++)
-    for (j = vsuccs(code, pc, t); j-- > 0; ) {
-      if (t[j] > pc) continue;
-      if (t[j] < S->head || (S->lend[AT(t[j])] != 0 && GET_OPCODE(code[pc]) != OP_JMP) ||
-          pc == 0)
-        return 0;
-      S->lend[AT(t[j])] = pc; any = 1;
-    }
-  for (pc = S->head; any && pc <= S->end; pc++) {  /* does a 'goto' enter one in the middle? */
-    if (GET_OPCODE(code[pc]) == OP_TFORPREP) continue;  /* (to its end) */
-    for (j = vsuccs(code, pc, t); j-- > 0; )
-      for (n = pc + 1; n < t[j] && n <= S->end; n++)
-        if (S->lend[AT(n)] >= t[j]) return 0;
+  int pc, k, n;
+  for (pc = S->head; pc <= S->end; pc++) {
+    if (GET_OPCODE(code[pc]) != OP_FORPREP && GET_OPCODE(code[pc]) != OP_TFORPREP) continue;
+    for (k = 0; k < S->nrows && (S->rows[k].head != pc + 1 || !S->rows[k].isfor); k++) ;
+    if (k == S->nrows) vaddrow(S, pc + 1, NOEND, 1);
   }
-  return 1;
+  for (n = 0, pc = S->head; pc <= S->end + 1; pc++) {
+    while (n < S->nrows && S->rows[n].head < pc) n++;
+    S->row[AT(pc)] = n;
+  }
 }
 
 /* the kind of memory of the fields 'key', a name or an object: one of its own, as long as
@@ -228,22 +269,20 @@ static uint64_t vstores (VC *V, const Proto *p, Instruction i) {
 /* what loops write, inner ones first.  0: they are not nested */
 static int vwrites (VC *V, VScan *S) {
   const Instruction *code = S->p->code;
-  int pc, j;
-  for (pc = S->end; pc >= S->head; pc--) {
-    int end = S->lend[AT(pc)];
-    VSet set = 0;
-    uint64_t kill = 0;
-    if (end > S->end) { end = S->end; set = VSBIT(S->p->numparams) - 1; }
-    for (j = pc; end != 0 && j <= end; j++) {
-      int inner = S->lend[AT(j)];
-      if (j > pc && inner) {
-        if (inner > end) return 0;
-        set |= S->set[AT(j)]; kill |= S->kill[AT(j)];
-        j = inner;  /* (its last instruction counts here, too: OP_FORLOOP) */
+  int k, i, j;
+  for (k = S->nrows - 1; k >= 0; k--) {
+    VRow *w = &S->rows[k];
+    int end = w->end;
+    if (end > S->end) { end = S->end; w->set = VSBIT(S->p->numparams) - 1; }
+    for (i = k + 1, j = w->head; j <= end; j++) {
+      while (i < S->nrows && (S->rows[i].head < j || S->rows[i].end == NOEND)) i++;
+      if (i < S->nrows && S->rows[i].head == j) {
+        if (S->rows[i].end > end) return 0;
+        w->set |= S->rows[i].set; w->kill |= S->rows[i].kill;
+        j = S->rows[i].end;  /* (that instruction counts here, too: OP_FORLOOP) */
       }
-      set |= vsets(code[j]); kill |= vstores(V, S->p, code[j]);
+      w->set |= vsets(code[j]); w->kill |= vstores(V, S->p, code[j]);
     }
-    S->set[AT(pc)] = set; S->kill[AT(pc)] = kill;
   }
   return 1;
 }
@@ -254,9 +293,9 @@ static void vcountlocals (VScan *S) {
   int pc, j, n;
   if (p->sizelineinfo == 0) {
     for (n = vnlocal(p, S->head), pc = S->head; pc <= S->end + 1; pc++) {
-      for (j = pc; j <= S->lend[AT(pc)] && j <= S->end; j++)  /* (those at the start of a loop
-                                                 are there in all of it) */
-        n = vatmost(p->code[j], n);
+      if (vbegins(S, pc))  /* (those at the start of a loop are there in all of it) */
+        for (j = pc; j <= S->rows[S->row[AT(pc)]].end && j <= S->end; j++)
+          n = vatmost(p->code[j], n);
       S->nlocal[AT(pc)] = (unsigned char)n;
       if (pc <= S->end) n = vnextmost(p->code, pc, n);
     }
@@ -312,7 +351,7 @@ static void vliveness (VScan *S) {
         *live = u;  /* (variables end here, but C functions called so still see them) */
       else if (u & ~*live) {
         *live |= u;
-        again |= S->lend[AT(pc)] != 0;
+        again |= vbegins(S, pc);
       }
     }
   } while (again);
@@ -323,7 +362,7 @@ static void vliveness (VScan *S) {
 const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   TR *R = V->R;
   VScan *S;
-  size_t n = (size_t)(e - h) + 2;  /* (and what comes after it) */
+  size_t n = (size_t)(e - h) + 2, nrows = 1;  /* (and what comes after it) */
   int j;
   for (j = 0; j < V->nscans; j++)
     if (V->scans[j].p == p && V->scans[j].head == h && V->scans[j].end == e) return &V->scans[j];
@@ -333,15 +372,20 @@ const VScan *vscan (VC *V, const Proto *p, int h, int e) {
   }
   S = &V->scans[V->nscans];
   S->p = p; S->head = h; S->end = e;
-  S->live = (VSet *)tmem(R, n * (3 * sizeof(VSet) + sizeof(uint64_t)));
-  S->lend = (int *)tmem(R, n * sizeof(int));
+  S->live = (VSet *)tmem(R, n * sizeof(VSet));
+  S->row = (int *)tmem(R, n * sizeof(int));
   S->nlocal = (unsigned char *)tmem(R, 2 * n);
-  if (!S->live || !S->lend || !S->nlocal) return NULL;
-  S->set = S->live + n; S->up = S->set + n; S->kill = (uint64_t *)(S->up + n);
-  S->again = S->nlocal + n; S->self = 0;
-  j = vloops(S);
+  for (j = h; j <= e; j++) {
+    OpCode op = GET_OPCODE(p->code[j]);
+    nrows += (op == OP_JMP && GETARG_sJ(p->code[j]) < 0) || (op >= OP_FORLOOP && op <= OP_TFORLOOP);
+  }
+  S->rows = (VRow *)tmem(R, nrows * sizeof(VRow));
+  if (!S->live || !S->row || !S->nlocal || !S->rows) return NULL;
+  S->again = S->nlocal + n; S->self = S->nrows = 0;
+  if (!vloops(S)) { R->why = "v:loops"; return NULL; }
   if (V->nscans == 0 && R->ref->fun) vselfloop(S, R->cl);
-  if (!j || !vwrites(V, S)) { R->why = "v:loops"; return NULL; }
+  vindex(S);
+  if (!vwrites(V, S)) { R->why = "v:loops"; return NULL; }
   vcountlocals(S);
   vliveness(S);
   V->nscans++;

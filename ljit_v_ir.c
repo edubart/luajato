@@ -421,7 +421,7 @@ static VR vanyin (VC *V, int k, int like, int block) {
    in 'vclose' */
 static VR vloopphi (VC *V, VLoop *L, int s) {
   const VFrame *F = &V->frames[L->frame];
-  const unsigned char *want = F->seen[L->head - F->scan->head].want;
+  const unsigned char *want = F->seen[L->row].want;
   VR in = vread(V, &L->in, s), r, x, tag;
   int ty = vjoin(vrange(V, in), want && s < VFLD ? want[s] : 0);
   if (ty == TY_WAYS)

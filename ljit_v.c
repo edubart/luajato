@@ -127,7 +127,7 @@ static int vfirstframe (VC *V) {
   V->top = R->p->maxstacksize; V->nframes = 1; V->alias = valiases(R->p);
   F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
   if (!(F->scan = vscan(V, R->p, R->head, end)) ||
-      !(F->seen = (VSeen *)tmem(R, (size_t)(end - R->head + 2) * sizeof(VSeen))) ||
+      !(F->seen = (VSeen *)tmem(R, (size_t)(F->scan->nrows + 1) * sizeof(VSeen))) ||
       !(V->tier1 = (unsigned char *)tmem(R, (size_t)(end - R->head + 1)))) return 0;
   if (F->scan->self) V->written = VSBIT(R->p->numparams) - 1;
   for (pc = R->head; pc <= F->scan->end; pc++) {

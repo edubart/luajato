@@ -598,7 +598,7 @@ static int vobnext (VC *V, const VLoop *L, const VHeld *held, VR h, VR v) {
    turn.  -1: a slot had something else, try with the first turn apart; or 'redo.bad'
    has to be a table before the loop */
 static int vobclose (VC *V, VLoop *L) {
-  const VSeen *seen = &V->frames[L->frame].seen[L->head - V->frames[L->frame].scan->head];
+  const VSeen *seen = &V->frames[L->frame].seen[L->row];
   struct { int s; VR h, v; } q[VNAMES];
   VHeld held;
   VState then;
