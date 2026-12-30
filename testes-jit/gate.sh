@@ -59,7 +59,8 @@ makevars() {   # cfg -> make arguments (one per line); TESTS lands in CFLAGS
     ltests)    echo "TESTS=$LT" ;;
     hardstack) echo "TESTS=$LT -DHARDSTACKTESTS" ;;
     asan)      echo "TESTS=-O1 -g -DLUAI_ASSERT -ftrivial-auto-var-init=pattern $SAN"; echo "MYLDFLAGS=-Wl,-E $SAN" ;;
-    check)     echo "TESTS=-DLUAJ_T2CHECK" ;;  # release + ljit_v_test.c (fuzz.sh)
+    check)     echo "TESTS=-DLUAJ_T2CHECK"  # release + ljit_v_test.c (fuzz.sh), and no longer
+               echo "JITDEFS=-DLUAJ_HOTFUN=1 -DLUAJ_HOTMOST=1" ;;  # waits: more functions compiled
     mutate)    echo "TESTS=-DLUAJ_MUTATE" ;;   # mutation points (mutpoints.sh, mutate.sh)
     *) echo "gate: unknown config $1" >&2; return 1 ;;
   esac

@@ -214,6 +214,23 @@ static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   return r->entry;
 }
 
+/* does 'r' wait longer?  Functions do, and what comes after much other code (LUAJ_HOTFUN,
+   LUAJ_HOTCODE).  What has waited enough is compiled now.  It ran that long, so some of that
+   code counts no more (LUAJ_HOTPAID) */
+static int waits (lua_State *L, JitT2Ref *r) {
+  size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
+  size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
+  unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
+  if (n <= r->waited) {
+    size_t paid = (size_t)(r->end - r->head + 1) * (r->waited + 1) * LUAJ_HOTPAID;
+    *code -= paid < *code ? paid : *code;
+    return 0;
+  }
+  r->nhot = (n - r->waited) * luaJ_moment(luaJ_threshold(L, 0), 0);
+  r->waited = n;
+  return r->nhot != 0;
+}
+
 /*
 ** The count of a probe ended: compile the region from the live frame, or go there
 ** directly from now on.  Never throws, runs no Lua code.
@@ -229,6 +246,7 @@ void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
     if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
     return r->entry;
   }
+  if (waits(L, r)) return NULL;
   if (r->fun) {
     if (tp->later != NULL) endwait(tp);
     else if (waitforloop(tp)) return NULL;

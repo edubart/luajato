@@ -210,6 +210,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
     costadd(2, R->ver->size);
+    t->code += R->ver->size;
     t->ncompiled++; t->ninlcomp += (R->nfn > 0);
     r->entry = code;
     if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, code);  /* (else the probe goes there) */

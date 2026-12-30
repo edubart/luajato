@@ -1,7 +1,7 @@
 -- setmetatable of a table made in the loop, after stores that may have changed it: it has
 -- no metatable yet, though the one that was in its slot when this was compiled has
 -- threshold: 100
--- decide: compiled 7, rejected 0;
+-- decide: compiled 6, rejected 0;
 local PM = {__metatable = "prot", __index = {k = 1}}
 local C = {}; C.__index = C; C.k = 2
 local sink, other = {}, {}

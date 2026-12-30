@@ -26,6 +26,28 @@
 #define LUAJ_HOT2	1024
 #endif
 
+/* a function waits so many times as long as a loop: its callers often inline it, or a loop
+   in it is enough */
+#if !defined(LUAJ_HOTFUN)
+#define LUAJ_HOTFUN	4
+#endif
+
+/* after so many KB of tier-2 code what is new waits twice as long, after twice as many three
+   times, and so on up to LUAJ_HOTMOST times: few of many regions pay soon */
+#if !defined(LUAJ_HOTCODE)
+#define LUAJ_HOTCODE	16
+#endif
+#if !defined(LUAJ_HOTMOST)
+#define LUAJ_HOTMOST	8
+#endif
+
+/* bytes of that code which no longer count for each bytecode of a loop or function that ran
+   LUAJ_HOT2 times before it was compiled: compiling them takes about as long.  So a program
+   that loads new code all the time, and runs it long, does not wait more and more */
+#if !defined(LUAJ_HOTPAID)
+#define LUAJ_HOTPAID	50
+#endif
+
 /* failures of a check until its region gets another version, times the size of the
    region ('worthwhile', ljit_v_learn.c) */
 #if !defined(LUAJ_HOTFAIL)

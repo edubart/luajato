@@ -69,7 +69,8 @@ Steps (quick / `--full`):
 | mutpoints | `mutpoints.sh fit`: do the mutation points (below) still fit the sources? |
 | mutate | `--full` only: `mutate.sh`, mutation testing of the guards (below) |
 
-Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`): each value that a region
+Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`; in the config `check` functions also wait no
+longer than loops, however much code there is, so that short programs get regions of functions): each value that a region
 uses again, takes from a store or moves before a loop, and each tag, layout and bound that it relies on,
 is compared with memory where it is used, by plain C that knows nothing of the compiler's rules about
 what a store changes. It aborts with `value compiler check: ...`, the place in the program and both

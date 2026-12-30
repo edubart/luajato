@@ -21,6 +21,11 @@ for r = 1, 400 do
   if not pcall(run, tb, 100 + r, 3, 100) then n = n + 1 end
   if not pcall(run, tc, 100 + r, 3, 3) then n = n + 1 end
 end
+for r = 1, 3000 do  -- (called from C, too: the function gets a region that knows both)
+  local t = r % 2 == 0 and tc or ta
+  pcall(run, t, 100 + r, 3, 3)
+  coroutine.resume(coroutine.create(run), t, 100 + r, 3, 3)
+end
 print(n, run(ta, 50, 3, 100))
 print(pcall(run, tc, 50, 0, 3))
 print(pcall(run, ta, 50, 0, 3))

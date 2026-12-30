@@ -46,7 +46,7 @@ Environment variables, read when a state is created:
 |:--|--:|:--|
 | `LUA_JIT=0` | on | **turns the JIT off** |
 | `LUA_JIT_TIER=1` | 2 | only the simple first compiler |
-| `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | runs before the first compiler, before the second, and failed checks before it compiles again; sets all three |
+| `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | runs before the first compiler, before the second (4 times as many calls of a function, and up to 8 times as many of both when there is much code already), and failed checks before it compiles again; sets all three |
 | `LUA_JIT_MAXCODE=n` | 64 | megabytes of machine code per state, 1 to 512 (arm64: at most 32) |
 | `LUA_JIT_STATS=1` | off | prints what was compiled |
 

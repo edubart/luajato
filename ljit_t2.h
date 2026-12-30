@@ -61,7 +61,8 @@ typedef struct JitT2Probe {
 
 /* one candidate (C heap; the address is patched into its probe, so it
    never moves) */
-#define PROBES	1000	/* how often a region is entered through its probe */
+#define PROBES	20000	/* how often a region is entered through its probe: to send the
+				   tier-1 code there directly costs as much as many entries */
 typedef struct JitT2Ref {
   void *entry;            /* region code entry, or NULL */
   int state;              /* T2S_* */
@@ -70,6 +71,7 @@ typedef struct JitT2Ref {
                              (with '...': after OP_VARARGPREP) */
   uint32_t nhot;          /* the probe counts it down to 0, then compiles; and
                              again from PROBES, then only calls from C come there */
+  unsigned waited;        /* how many times the threshold it waited, less 1 */
   uint32_t nentry;        /* entries (counted by the region code) */
   uint32_t ndeopt;        /* type checks that failed */
   uint32_t nlack;         /* exits for a lack of room, up to T2_LACKS */
@@ -114,6 +116,7 @@ typedef struct JitT2Stats {
   unsigned long ncand, ncompiled, nrejected, nentry, ndeopt;
   unsigned long ninlcomp, ninlent;  /* regions with an inlined body: compiled,
                                        entries */
+  size_t code;  /* bytes of all regions so far, less what LUAJ_HOTPAID says */
   int off;  /* LUA_JIT_TIER=1: no region is compiled */
   JitLimits max;
   void *mem;  /* kept from one compilation to the next (ljit_v.c), or NULL */

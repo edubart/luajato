@@ -498,7 +498,7 @@
 +  if (!ok("name.type", ttisnil(o) || ttisboolean(o)) ||
 +      !ok("name.meta", G(L)->mt[ttype(o)] == NULL)) return NULL;
    *l = strlen(s);
-@@ -889,7 +905,7 @@
+@@ -890,7 +906,7 @@
    if (**f == '.') { ++*f; k = twodigits(f); }
 -  if (decimalpoint() != '.') return NULL;
 +  if (decimalpoint() != '.') return NULL;  /* (no mutation point, as above) */
@@ -509,7 +509,7 @@
 -  else if (**f != 'g' || k > 18 ||
 +  else if (**f != 'g' || !ok("fmt.gprec", k <= 18) ||
             (k = x == 0 ? 0 : shortest(l_mathop(fabs)(x), k + (k == 0), &u)) < 0)
-@@ -918,5 +934,5 @@
+@@ -919,5 +935,5 @@
      const TValue *o;
 -    if (be - b < 120) return REFUSE;  /* its MAX_ITEM */
 +    if (!ok("fmt.buf", be - b >= 120)) return REFUSE;  /* its MAX_ITEM */
@@ -517,12 +517,12 @@
 -    if (++arg >= n) return REFUSE;
 +    if (!ok("fmt.arg", ++arg < n)) return REFUSE;
      o = s2v(a + arg);
-@@ -927,3 +943,3 @@
+@@ -928,3 +944,3 @@
      if (*f == 's') {
 -      if (ttisnumber(o) && G(L)->mt[LUA_TNUMBER] == NULL)
 +      if (ttisnumber(o) && ok("fmt.nmeta", G(L)->mt[LUA_TNUMBER] == NULL))
          { l = luaJ_num2str(o, num); s = num; }
-@@ -933,8 +949,9 @@
+@@ -934,8 +950,9 @@
        else {
 -        if (strs++ == 0 && !plainstrings(L)) return REFUSE;
 +        if (strs++ == 0 && !ok("fmt.meta", plainstrings(L))) return REFUSE;
@@ -536,29 +536,29 @@
 +          (left + width > 0 &&  /* idem */
 +           !ok("fmt.snul", memchr(s, '\0', l) == NULL)))
          return REFUSE;
-@@ -946,3 +963,3 @@
+@@ -947,3 +964,3 @@
          if (ttisinteger(o)) v = ivalue(o);
 -        else if (!(ttisfloat(o) && luaV_flttointeger(fltvalue(o), &v, F2Ieq)))
 +        else if (!ok("fmt.d", ttisfloat(o) && luaV_flttointeger(fltvalue(o), &v, F2Ieq)))
            return REFUSE;
-@@ -957,3 +974,3 @@
+@@ -958,3 +975,3 @@
          lua_Number x = 0;
 -        if (!tonumberns(o, x) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
 +        if (!ok("fmt.f", tonumberns(o, x)) || (s = fltdigits(e, x, &f)) == NULL) return REFUSE;
          neg = (__builtin_signbit(x) != 0);
-@@ -969,3 +986,3 @@
+@@ -970,3 +987,3 @@
    }
 -  if (strs)
 +  if (strs && !luaJ_mutated("t1.lib.dead.meta"))
      setnilvalue(s2v(L->top.p + 2));  /* as the search for '__tostring' */
-@@ -979,4 +996,4 @@
+@@ -980,4 +997,4 @@
    size_t l;
 -  if (n < 1) return REFUSE;
 -  if (ttisnumber(s2v(a)) && G(L)->mt[LUA_TNUMBER] == NULL) {
 +  if (!ok("tostr.n", n >= 1)) return REFUSE;
 +  if (ttisnumber(s2v(a)) && ok("tostr.nmeta", G(L)->mt[LUA_TNUMBER] == NULL)) {
      char buf[LUA_N2SBUFFSZ];
-@@ -986,5 +1003,5 @@
+@@ -987,5 +1004,5 @@
      return (s = constname(L, s2v(a), &l)) != NULL ? pushstr(L, s, l) : REFUSE;
 -  if (!plainstrings(L)) return REFUSE;
 +  if (!ok("tostr.smeta", plainstrings(L))) return REFUSE;
@@ -566,7 +566,7 @@
 -  setnilvalue(s2v(L->top.p + 1));
 +  if (!luaJ_mutated("t1.lib.dead.tostr")) setnilvalue(s2v(L->top.p + 1));
    L->top.p++;
-@@ -1063,4 +1080,4 @@
+@@ -1064,4 +1081,4 @@
  #endif
 -  if (L->hookmask != 0 || ci->next == NULL ||
 -      L->stack_last.p - L->top.p <= LUA_MINSTACK)
@@ -780,7 +780,18 @@
 -  if (r == tp->r) return 0;
 +  if (r == tp->r || luaJ_mutated("t2.later")) return 0;
    tp->later = r; tp->laterentry = r->entry;
-@@ -342,3 +342,3 @@
+@@ -221,7 +221,7 @@
+   size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
+-  size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
+-  unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
++  size_t k = luaJ_mutated("t2.wait.code") ? 1 : *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
++  unsigned n = (unsigned)(k < LUAJ_HOTMOST || luaJ_mutated("t2.wait.most") ? k : LUAJ_HOTMOST) * (r->fun && !luaJ_mutated("t2.wait.fun") ? LUAJ_HOTFUN : 1) - 1;
+   if (n <= r->waited) {
+     size_t paid = (size_t)(r->end - r->head + 1) * (r->waited + 1) * LUAJ_HOTPAID;
+-    *code -= paid < *code ? paid : *code;
++    if (!luaJ_mutated("t2.wait.paid")) *code -= paid < *code ? paid : *code;
+     return 0;
+@@ -360,3 +360,3 @@
    if (copy) { sethvalue2s(L, ra, t); }
 -  else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
 +  else if (d->tpl == NULL || isdummy(&d->tpl->t) || luaJ_mutated("t2.obj.realdue")) {

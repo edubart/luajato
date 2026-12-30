@@ -125,7 +125,8 @@ for d in jit check mutate ltests; do  # (make rebuilds what changed)
   cp -pu "$SRC"/testes/*.lua "$OUT/$d/testes/"
   [ $d != mutate ] || markpoints
 done
-build "$OUT/jit" $T; build "$OUT/check" TESTS=-DLUAJ_T2CHECK $T
+build "$OUT/jit" $T; build "$OUT/check" TESTS=-DLUAJ_T2CHECK \
+  "JITDEFS=-DLUAJ_HOTFUN=1 -DLUAJ_HOTMOST=1" $T
 [ $ARCH = windows ] || [ $QUICK = 1 ] || build "$OUT/mutate" TESTS=-DLUAJ_MUTATE $T
 wrapper "$OUT/bin" "$OUT/jit/lua"; wrapper "$OUT/stock-bin" "$OUT/stock/lua"
 wrapper "$OUT/bin" "$OUT/check/lua" check
