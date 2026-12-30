@@ -468,6 +468,7 @@ typedef struct VHeads { VHEADS } VHeads;
 typedef struct VLoop {
   int row;             /* in 'VScan.rows' of its function */
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
+  int own;             /* the same, also of one that counts in floats */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
   int slow;            /* a turn may take long: it has a loop or a V_LONG.  (Loop 0: the
