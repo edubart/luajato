@@ -464,7 +464,7 @@ typedef struct Comp {
 
 /* does tier 1 note the types of what this instruction gives (R[A])?  The regions
    go by them ('vslotsaw') */
-static int saws (Instruction i) {
+int luaJ_t1saws (Instruction i) {
   switch (GET_OPCODE(i)) {
     case OP_CALL: return GETARG_C(i) != 1;
     case OP_GETTABLE: case OP_GETI: case OP_GETFIELD: case OP_GETTABUP: return 1;
@@ -691,7 +691,7 @@ static inline uint64_t valuehole (Comp *C, JitProto *jp, int pc, int h) {
     case JIT_HOLE_T2REF:
       return (uint64_t)(uintptr_t)luaJ_t2_ref(C->J.t2, pc);
     case JIT_HOLE_TPL:
-      if (saws(i)) return (uint64_t)(uintptr_t)(jp->saw + pc);  /* ('t1_saw') */
+      if (luaJ_t1saws(i)) return (uint64_t)(uintptr_t)(jp->saw + pc);  /* ('t1_saw') */
       return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
     case JIT_HOLE_NCACHE:
       return (uint64_t)(uintptr_t)(jp->data + C->ksize) +
@@ -930,7 +930,7 @@ static int layout (Comp *C) {
     C->first[pc] = it = additem(C, pi->st, pc, I_MAIN);
     if (pi->st == JIT_ST_exit) C->xstub[pc] = it;
     if (pi->post != JIT_ST_NONE) C->postit[pc] = additem(C, pi->post, pc, I_POST);
-    if (saws(p->code[pc])) C->sawit[pc] = additem(C, JIT_ST_t1_saw, pc, I_SAW);
+    if (luaJ_t1saws(p->code[pc])) C->sawit[pc] = additem(C, JIT_ST_t1_saw, pc, I_SAW);
   }
   for (pc = 0; pc < n; pc++) {
     JitPcInfo *pi = &C->J.pcinfo[pc];

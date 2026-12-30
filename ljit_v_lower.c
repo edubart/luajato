@@ -1096,6 +1096,7 @@ int vbuild (VC *V) {
     if (V->st.dead) { vunreached(V, pc++); continue; }
     vlintnames(V);
     if (VF->way && !VF->way[pc]) { vnoway(V); pc++; continue; }  /* (more than that) */
+    if (at == pc && vnottaken(V, pc)) { vexit(V, pc++, EX_GUARD); continue; }
     f = V->frame;
     if (at == pc) {
       s = vinstr(V, pc);

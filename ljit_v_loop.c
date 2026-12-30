@@ -1096,6 +1096,17 @@ int vunseen (const VC *V, int pc) {
          luaJ_threshold(V->R->L, 0) > 1 && vfact(V, &VF->code[pc]) == NULL &&
          vfactat(V, siteof(&VF->code[pc], AT_WAY)) == NULL;  /* (one that yields was taken) */
 }
+static int waycfg (void) { static const char volatile c[] = "WAYCFG=0"; return c[7] - '0'; }
+/* a way that tier 1 never took: it did not do this read or call */
+int vnottaken (const VC *V, int pc) {
+  int k, n = 0, m = waycfg();
+  const TRVer *N = V->R->ver;
+  if (m == 0 || V->nblocks < 2 || VF->scan->p->jit == NULL || !luaJ_t1saws(VF->code[pc])) return 0;
+  if (GET_OPCODE(VF->code[pc]) == OP_CALL) return m != 4 && vunseen(V, pc);
+  if (m >= 2) for (k = 0; k < N->nfact; k++) if (N->fact[k].at.part == AT_WAY && ++n >= (m == 3 ? 3 : 1)) return 0;
+  return luaJ_t1saw(VF->scan->p, pc) == 0 && luaJ_threshold(V->R->L, 0) > 1 &&
+         vfact(V, &VF->code[pc]) == NULL && vfactat(V, siteof(&VF->code[pc], AT_WAY)) == NULL;
+}
 
 /* can the instruction at 'pc' of an inlined function alone be a VO_T1? */
 static int valone (const VC *V, int pc) {

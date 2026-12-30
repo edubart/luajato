@@ -276,6 +276,7 @@ LUAJ_FUNC int luaJ_select_table (JitCtx *J, int pc);
 /* tier-2 emitter support (ljit.c, for ljit_v.c) */
 LUAJ_FUNC const JitStencil *luaJ_stencil (int st);
 LUAJ_FUNC uint32_t luaJ_t1saw (const Proto *p, int pc);
+LUAJ_FUNC int luaJ_t1saws (Instruction i);
 LUAJ_FUNC int luaJ_t1moved (const Proto *p, int pc);
 LUAJ_FUNC void luaJ_t1forget (const Proto *p, int pc);
 LUAJ_FUNC int luaJ_findstencil (const char *name, uint64_t hash);
