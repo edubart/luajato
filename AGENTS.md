@@ -109,6 +109,7 @@ Nothing fails at a limit. Most are in `ljit_limits.h`, with the reasons, and `ma
 | what | default | beyond it |
 |:--|:--|:--|
 | machine code of a state | 64 MB (arm64: 32) | a full collection frees unused code; what finds no room is interpreted. Tier 2 stops at 7/8 |
+| tier-1 code made while each function waits only for its first 64 calls and turns | 512 KB | new ones wait 9 times as long; many that get hot in turn by calls stay in the interpreter |
 | bytecodes that each turn of a loop, or call of a function, has to run | 1,000, if it is longer than 8,000 | stays in the interpreter |
 | bytecodes of a region | 8,000 | tier 1; inner loops get their own regions |
 | bytecodes compiled for a region, repeated ones counted again | 142,400 | the same |

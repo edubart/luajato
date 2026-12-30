@@ -66,7 +66,7 @@ JIT_FINGERPRINT(JIT_FPCHK)
 #define ARENA_CODE	(js->maxcode)	/* code part */
 #define ARENA_SIZE	((ARENA_CODE + ARENA_CODE / 3 + 0xffffff) & ~(size_t)0xffffff)
 				/* and data part (RW); of 16 MB each, see 'mapnear' */
-#define ARENA_OWN	(2 * ARENA_PAGE + ARENA_CODE / 16)	/* before it: pages with one piece
+#define ARENA_OWN	(2 * ARENA_PAGE + ARENA_CODE / 64)	/* before it: pages with one piece
 				   of code each, but for the first two */
 #define ARENA_MANY	((size_t)12 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
@@ -86,6 +86,13 @@ JIT_FINGERPRINT(JIT_FPCHK)
 /* the start of the data part: a byte for each unit of the arena, 1 if used */
 #define ARENA_MAP	(ARENA_SIZE / CODE_ALIGN)
 
+/* Much code was made: the program may go on loading functions that run once, or has more of
+   them than the caches hold.  Then new functions wait longer ('luaJ_initproto'), and one that
+   gets hot by calls has to do so twice ('toorare') */
+#define MUCHCODE(js)	((js)->made >= LUAJ_MUCHCODE && (js)->threshold > 1)
+#define LATER(js)	(8 * (js)->threshold)	/* calls and turns more */
+#define NRECENT	512
+
 typedef struct JitState {
   JitHint hint;     /* first (ljit.h) */
   JitLibEntry libtab[JIT_LIBTAB + JIT_LIBPAD];  /* second: luaJ_libtab */
@@ -101,6 +108,9 @@ typedef struct JitState {
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
+  size_t made;      /* bytes of tier-1 code so far */
+  unsigned nrare;   /* how often a function got hot by calls since then */
+  const Proto *recent[NRECENT];  /* the last ones, by their addresses */
   void *helpers[JIT_NHELPERS + 1];
   int own;          /* 'luaJ_own' was made */
   JitT2Stats t2;
@@ -252,7 +262,8 @@ void luaJ_initproto (lua_State *L, Proto *p) {
   }
   p->jit = NULL;
   p->jit_entry = NULL;
-  p->jithot = (js != NULL && js->on) ? (int)luaJ_moment((unsigned)js->threshold, 0) : JIT_HOT_NEVER;
+  p->jithot = (js == NULL || !js->on) ? JIT_HOT_NEVER
+            : (int)luaJ_moment((unsigned)(js->threshold + (MUCHCODE(js) ? LATER(js) : 0)), 0);
 }
 
 /* }====================================================== */
@@ -1225,6 +1236,18 @@ void **luaJ_t2_depsof (lua_State *L, Proto *p) {
 ** =======================================================
 */
 
+/* has 'p' got hot by calls, but not twice before NRECENT others or so did? */
+static int toorare (JitState *js, Proto *p) {
+  const Proto **o;
+  if (js == NULL || !js->on || p->jit != NULL || !MUCHCODE(js)) return 0;
+  if (js->nrare++ % NRECENT == 0) memset(js->recent, 0, sizeof(js->recent));
+  o = &js->recent[(uintptr_t)p / 64 % NRECENT];
+  if (*o == p) { *o = NULL; return 0; }
+  if (*o == NULL) *o = p;
+  p->jithot = js->threshold;
+  return 1;
+}
+
 /* the interpreter is about to run 'ci' at 'savedpc' (a call, a return
    into it or a resume) and either its prototype is compiled or its
    hotness counter underflowed: compile if needed; can we enter compiled
@@ -1233,7 +1256,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
   if (L->hookmask != 0)  /* compiled code never runs with hooks on */
     return 0;
-  return (p->jit_entry != NULL || compilehot(L, ci, p));
+  return (p->jit_entry != NULL || (!toorare(G(L)->jit, p) && compilehot(L, ci, p)));
 }
 
 
@@ -1314,6 +1337,7 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
     return NULL;
   }
   js->given += room;
+  if (tier == 1) js->made += size;
   /* not all at the start of their pages: they would share a few sets of the cache */
   spread = off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1);
   return js->arena + off + spread * CODE_ALIGN;

@@ -62,6 +62,13 @@
 #define LUAJ_MAXBODY	8000
 #endif
 
+/* bytes of tier-1 code made so far, from which on functions wait longer until they are
+   compiled: a program with so much may go on loading functions that run once, or has more of
+   them than the caches hold */
+#if !defined(LUAJ_MUCHCODE)
+#define LUAJ_MUCHCODE	((size_t)512 << 10)
+#endif
+
 
 /*
 ** The code of a state

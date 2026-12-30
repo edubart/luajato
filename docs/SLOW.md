@@ -6,8 +6,8 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 
 | what | time | instead |
 |:--|:--|:--|
-| Functions made by `load` that run once, with loops of 100 to 2,000 turns | 1.2 to 4 times | |
-| Thousands of small functions, all called about equally often | 1,000: up to 2 times; 4,000: 4 to 6 times | `LUA_JIT=0` |
+| Functions made by `load` that run once, with loops of 300 to 2,000 turns | 1.2 to 2.7 times | |
+| Thousands of small functions with short loops, or coroutines, all called about equally often | 2 to 4 times | `LUA_JIT=0` |
 | With the collector stopped, making unused tables in an inner loop or a function until `collectgarbage("count")` has grown | 100 times and more | count turns |
 | A `while` with thousands of short `if`s | 1.5 to 2 times | |
 
