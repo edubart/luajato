@@ -788,8 +788,8 @@ static int vast1 (VC *V, int pc) {
   return pc + 1;
 }
 
-/* The call at 'pc' of a C function that gives a generic loop its iterator: 'pairs',
-   'ipairs'.  0: it is a call as others are */
+/* The call at 'pc' of a C function that gives a generic loop its iterator: 'pairs' or
+   'ipairs', or else tier 1 does it */
 static int vforcall (VC *V, int pc) {
   int head = pc + 2 - VF->scan->head;
   int p = vpairs(V, GETARG_A(VF->code[pc]), GETARG_B(VF->code[pc]));
@@ -994,7 +994,7 @@ static int vinstr (VC *V, int pc) {
       return (V->frame == 0 ? vlast(V, pc) : vreturn(V, pc)) ? pc + 1 : -1;
     case OP_CALL: case OP_TAILCALL:
       if (GET_OPCODE(F->code[pc + 1]) == OP_TFORPREP &&
-          VI(RD(GETARG_A(i)))->ty == TY_CFN && (p = vforcall(V, pc)) != 0) return p;
+          VI(RD(GETARG_A(i)))->ty == TY_CFN) return vforcall(V, pc);
       return vcallat(V, pc);
     case OP_MMBIN: case OP_MMBINI: case OP_MMBINK: case OP_EXTRAARG: return pc + 1;
     case OP_VARARG:
