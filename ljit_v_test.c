@@ -978,7 +978,7 @@ void vchancetype (VC *V, int pc) {
     if (!VKNOWN(r) || !VGUESSED(r) || VI(r)->guess != 0 ||
         !vchance(V, V->frame, pc + s * 8, 3, 8)) continue;
     for (l = VLOOP; l; l = V->loops[l].outer)
-      if (V->loops[l].a >= 0 && s >= V->loops[l].a && s <= V->loops[l].a + 2) break;
+      if (V->loops[l].own >= 0 && s >= V->loops[l].own && s <= V->loops[l].own + 2) break;
     if (l == 0) vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
   }
 }
