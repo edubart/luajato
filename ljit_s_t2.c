@@ -257,6 +257,7 @@ T2_STENCIL(tless_5_7_##s) { I(5) = (lua_Integer)(F(7) < F(s)) << 4; T2_NEXT(); }
 T2_FD(TLESS) TLESS(k) TLESS(m)
 #define IMINMAX(d,s)  \
 T2_STENCIL(iult_##d##_##s) { I(d) = l_castS2U(I(d)) < l_castS2U(I(s)); T2_NEXT(); }  \
+T2_STENCIL(ieq_##d##_##s) { I(d) = I(d) == I(s); T2_NEXT(); }  \
 T2_STENCIL(imin_##d##_##s) { SETMIN(I(d), I(s)); T2_NEXT(); }  \
 T2_STENCIL(imax_##d##_##s) { SETMAX(I(d), I(s)); T2_NEXT(); }
 #define IMINMAX_D(d)	T2_IS(IMINMAX, d)

@@ -106,7 +106,7 @@ typedef struct VLib {
 static MakeFn vsame, vfloor, vdeg, vrad, vrem, vextreme, vmathtype, vrandom, vlenof, vonebyte,
   vtointeger, vbytes, vcharof, vsub, vnewstr, vresults, vtostring, vtype, vassert, vgetmeta,
   vsetmetatable, vfieldof, vunpack, vinsert, vremove, vmodf, vtonumber, vnonumber, vsizeof,
-  vrawset, vchange, vnextof, vlistnext, vformat;
+  vrawset, vrawequal, vchange, vnextof, vlistnext, vformat;
 
 static const VLib vlib[] = {
   [VL_MOD] =    {0, "", "ff", OP_(C_MOD, TY_FLT, "t2_vcallm_5", luaJ_h_nummod)},
@@ -119,6 +119,7 @@ static const VLib vlib[] = {
   [VL_EQ] =     {0, "", "ss", STRINGS("tm_vstreq_5", 0)},
   [VL_LESS] =   {0, "", "ss", STRINGS("tm_vstrfn_5", luaJ_f_strless)},
   [VL_TABEQ] =  {0, "", "tt", STRINGS("tm_vstrtab_5", 0)},
+  [VL_SAME] =   {0, "", "..", BINARY(TY_BOOL, "t2_ieq")},  /* (integers or pointers) */
   [VL_HIDDEN] = {0, "", "tt", STRINGS("tm_vstrfn_5", luaJ_f_hidden)},
   [VL_JOIN] =   {0, "", "#+", NEWSTR(luaJ_f_concat)},
   /* how 'vresults' calls the function itself */
@@ -213,6 +214,7 @@ static const VLib vlib[] = {
   {'b', "rawlen", "t",       MAKE(vsizeof)},
   {'b', "rawget", "t.",      MAKE(vfieldof)},
   {'b', "rawset", "t..",     MAKE(vrawset)},
+  {'b', "rawequal", "ww",    MAKE(vrawequal)},
 };
 
 #define NVLIB	((int)(sizeof(vlib) / sizeof(vlib[0])))
@@ -931,6 +933,25 @@ static VR vrawset (VC *V, VLibCall *c) {
   }
   else vsetany(V, t, 0, vways(V, k), VRAW, c->arg[2]);
   return t;
+}
+
+/* rawequal(x, y): by what is known of their types, or as values of any type */
+static VR vrawequal (VC *V, VLibCall *c) {
+  VR x = c->arg[0], y = c->arg[1];
+  int tx, ty;
+  if (VISOBJ(x) || VISOBJ(y)) return vkbool(V, x == y);  /* (see 'vcmpobj') */
+  tx = VI(x)->ty; ty = VI(y)->ty;
+  if (tx < TY_OPT && ty < TY_OPT) {
+    if (tx != ty) {
+      if (!ISNUM(x) || !ISNUM(y)) return vkbool(V, 0);
+    }
+    else if (tx == TY_STR) return PURE(VO_LIB, TY_BOOL, x, y, VL_EQ);
+    else if (tx == TY_INT || ISPTR(tx))
+      return x == y ? vkbool(V, 1) : PURE(VO_LIB, TY_BOOL, x, y, VL_SAME);
+    else if (tx == TY_NIL) return vkbool(V, 1);
+  }
+  x = vways(V, x); y = vways(V, y);
+  return PURE(VO_RAWEQ, TY_BOOL, x, y, 0);
 }
 
 /* next(t, k), of any types */

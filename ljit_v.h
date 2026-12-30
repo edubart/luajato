@@ -837,7 +837,7 @@ enum { VCSAME = 1, VCSTORED, VCMOVED, VCLOADED };
 
 /* rows of 'vlib' (ljit_v_lib.c); from VL_NAMED on they have names */
 enum { VL_MOD, VL_POW, VL_TOI, VL_LTTAG, VL_LEN, VL_CHARS, VL_CHAR, VL_EQ, VL_LESS, VL_TABEQ,
-       VL_HIDDEN, VL_JOIN, VL_CALL, VL_CALLS, VL_FORMATS, VL_FINDS, VL_SURE,
+       VL_SAME, VL_HIDDEN, VL_JOIN, VL_CALL, VL_CALLS, VL_FORMATS, VL_FINDS, VL_SURE,
        VL_NAMED, VL_FLOOR = VL_NAMED, VL_CEIL, VL_IMIN, VL_FMIN, VL_FMAX };
 /* k of a VO_BARR: the number of an upvalue, or: */
 enum { VB_TABLE = -1, VB_WATCH = -2 };

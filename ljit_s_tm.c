@@ -159,6 +159,20 @@ JIT_STENCIL(vanyeqi_5) {
   else I(5) = ttisfloat(a) && luai_numeq(fltvalue(a), cast_num(k));
   JIT_NEXT();
 }
+/* are the values in slots RA and RB equal, whatever their '__eq'? */
+JIT_STENCIL(vraweq_5) {
+  const TValue *a = JIT_vRA, *b = JIT_vRB;
+  int same;
+  if (jit_likely(rawtt(a) == rawtt(b) && !ttisfloat(a) && !ttislngstring(a)))
+    same = a->value_.i == b->value_.i || ttisnil(a) || ttisboolean(a);
+  else if (ttype(a) != ttype(b)) same = 0;
+  else {
+    T_COLDREGS();
+    T2_KEEP(same = luaV_rawequalobj(a, b))
+  }
+  I(5) = same;
+  JIT_NEXT();
+}
 JIT_STENCIL(vbool_5) { I(5) = rawtt(JIT_vRA) >> 4; JIT_NEXT(); }
 JIT_STENCIL(vsome_5) { I(5) = !ttisnil(JIT_vRA); JIT_NEXT(); }
 /* slot RA := the constant PC0 with the tag B; the pointer in register d with the tag B;

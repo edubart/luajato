@@ -90,6 +90,8 @@ OP(SOME,    V_VAL,          U_AB, M_SOME)   /* the table a, on the way where the
 OP(ANY,     V_VAL,          U_AB, 0)   /* what the ways to this block put into spare slot k:
                                        only moved, and stored by exits */
 OP(ANYEQ,   V_VAL,          U_AB, 0)   /* is the VO_ANY or VO_SLOTA a the constant b? */
+OP(RAWEQ,   V_VAL | V_LONG, U_AB, 0,       "tm_vraweq_5", H_MEMA | H_MEMB | H_OUT)
+            /* are the values a and b, of any type, equal without '__eq'? */
 OP(LAST,    V_VAL,          U_AB, 0)   /* a + b after the loop with index a, which has made its
                                        last step */
 OP(NEXTRA,  V_VAL,          U_AB, 0,       "tm_vnextra_%r", 0)
