@@ -408,7 +408,7 @@ static int vlowobj (VC *V, int pc) {
   VR r = 0;
   if (op == OP_NEWTABLE) {
     const JitTpl *t = luaJ_t1select(VF->scan->p)[pc].tpl;
-    if (t == NULL) return fail(R, "v:constructor");
+    if (t == NULL || R->notabs) return fail(R, "v:constructor");
     r = vnewob(V, NULL);
     if (R->why) return 0;
     vob(V, r)->tpl = t;

@@ -294,10 +294,11 @@ typedef struct TR {
   int early;           /* the function has just begun: earlier calls, or others, have left what
                           is in the slots after its arguments */
   int call;            /* from this slot on they are those of a call that runs (TRGuard) */
-  int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
+  int again, rounds;   /* once more, with closures or tables made ('vfnreal'); how often so far */
   int *goesby;         /* of each fact: the types that 'vtypesat' told */
   const Instruction *made[VMAXFNS]; int nmade;  /* the OP_CLOSURE of such closures */
   int nofns;           /* no closure is a value */
+  int notabs;          /* no new table is one: the program asks how much memory is in use */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
   int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */

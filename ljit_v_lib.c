@@ -1097,6 +1097,11 @@ static int vlibcall (VC *V, int pc, int n) {
   else if (V->example[c.fn] == NULL || ((CClosure *)V->example[c.fn])->f != luaJ_libfn('r', ""))
     return fail(R, "v:function");
   if (GET_OPCODE(i) == OP_TFORCALL || n < 0 || n > 8) return fail(R, "v:arguments");
+  if (strcmp(name, "collectgarbage") == 0 && !R->notabs && n > 0 && !vunseen(V, pc) &&
+      ISK(r = RD(a + 1)) && VI(r)->ty == TY_STR && strcmp(getstr((TString *)KPTR(r)), "count") == 0) {
+    R->notabs = R->nofns = R->again = 1;  /* (it may wait until that has grown) */
+    return vfull(V, "v:count");
+  }
   if ((k = vrow(V, lib, name, NULL, -1)) == 0) return fail(R, "v:library function");
   if (vunseen(V, pc)) return fail(R, "v:call not seen");
   for (j = 0; j < n; j++) {
