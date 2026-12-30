@@ -378,7 +378,8 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
    code was made for the region, the longer, to learn from several of them at once; the first
    versions soon, as short programs have no others */
 static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
-  uint64_t n = luaJ_threshold(L, 1), k = (uint64_t)(r->nver < 4 ? r->nver : 4);
+  uint64_t n = luaJ_moment(luaJ_threshold(L, 1), (r->failed + 1) << 32 | (unsigned)(r->end + r->nver));
+  uint64_t k = (uint64_t)(r->nver < 4 ? r->nver : 4);
   uint64_t bycode = (n * r->size * k) >> 16;
   return bycode > n / 8 ? bycode : n / 8;
 }

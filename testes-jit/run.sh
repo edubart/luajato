@@ -7,7 +7,8 @@
 # modes: off, tier1, thr0, dflt (nothing set), def (threshold 64), exit (thr0 with an exit
 # after every instruction), small, large (thr0 with other limits, ljit_limits.h), rN
 # (thr0 with N tier-2 registers), fN (checks of regions that fail on purpose, by the
-# seed N), force (fN with a new N, or that of a line "-- force seed N"); see README.md.
+# seed N), force (fN with a new N, or that of a line "-- force seed N"), mN and moments
+# (everything is compiled at a moment of its own, by the seed N); see README.md.
 # --strip: the files run without debug information (strip.lua), in both; without
 # those with a line "-- needs names".
 # --self: the reference is BIN with LUA_JIT=0, for builds with other limits than
@@ -70,17 +71,18 @@ modeenv() {
     r[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_T2REGS=${1#r}" ;;
     f[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#f}" ;;
     nf[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#nf}-" ;;  # (no hooks)
+    m[0-9]*|nm[0-9]*) momentsenv "${1#*m}" $([[ $1 != n* ]] || echo -) ;;
     *) echo "run: unknown mode $1" >&2; return 1 ;;
   esac
 }
 MODES=$(forceseeds $MODES)
-[[ "$MODES" != *f[0-9]* ]] || TMO=${DIFF_TIMEOUT:-100}  # (more versions to compile)
+[[ "$MODES" != *[fm][0-9]* ]] || TMO=${DIFF_TIMEOUT:-100}  # (more versions to compile)
 for m in $MODES; do modeenv "$m" > /dev/null || exit 2; done
 outname() { local n=${1#"$HERE"/}; n=${n#cases/}; n=${n%.lua}; echo "${n//\//.}"; }
 run1() {       # MODE FILE -> $OUT/<name>.<mode>
   local dir=$OUT/jit o e=$1 s; o=$OUT/$(outname "$2").$1
   [[ $1 != f* ]] || { s=$(sed -n 's/^-- force seed //p' "$2"); e=f${s:-${1#f}}; }
-  [[ $1 != f* ]] || ! grep -q '^-- no hooks' "$2" || e=n$e
+  [[ $1 != [fm]* ]] || ! grep -q '^-- no hooks' "$2" || e=n$e
   [ "$1" = ref ] && dir=$OUT/ref
   { cd "$(dirname "$2")" && ulimit -S -s 1100 && ulimit -S -t "$TMO" && : | env -i PATH="$dir:$PATH" LC_ALL=C \
      ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 $(modeenv "$e") \

@@ -294,6 +294,15 @@ LUAJ_FUNC int luaJ_statson (lua_State *L);
 LUAJ_FUNC int luaJ_counted (lua_State *L, int tier, const Proto *p, int pc,
                             const char *what);
 LUAJ_FUNC unsigned luaJ_threshold (lua_State *L, int guard);
+/* the threshold 'n' itself; but in test builds LUA_JIT_THRESHOLD=-SEED, which is more than
+   INT_MAX, gives each 'place' one of its own by chance (0: each time another one) */
+#if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
+#define LUAJ_MINHOT	INT_MIN
+LUAJ_FUNC unsigned luaJ_moment (unsigned n, uint64_t place);
+#else
+#define LUAJ_MINHOT	0
+#define luaJ_moment(n,place)	((unsigned)(n))
+#endif
 /* tier-1 items inside a region (ljit_v.c): the stencils tier 1 selects
    for every pc of the compiled 'p', the value of a value/data
    hole at 'pc', and the pc a code hole leads to (-1: none) */

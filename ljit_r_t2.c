@@ -62,7 +62,8 @@ static int funcand (const JitCtx *J) {
 static JitT2Ref *addcand (const JitCtx *J, JitT2Proto *tp, int head, int end) {
   JitT2Ref *r = &tp->r[tp->n++];
   r->head = head; r->end = end;
-  if ((r->nhot = luaJ_threshold(J->L, 0)) == 0) r->nhot = 1;
+  r->nhot = luaJ_moment(luaJ_threshold(J->L, 0), (uint64_t)J->p->linedefined << 32 | (unsigned)end);
+  if (r->nhot == 0) r->nhot = 1;
   r->owner = tp; r->state = T2S_NEW;
   luaJ_t2_stats(tp->js)->ncand++;
   return r;

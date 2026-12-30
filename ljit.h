@@ -21,7 +21,8 @@
 **                         before tier 2 compiles it, and failures of a
 **                         check there before it compiles again (0: at once;
 **                         default 64, 1024 and 256; the last one times the
-**                         size of the region: 'worthwhile')
+**                         size of the region: 'worthwhile'; test builds,
+**                         -SEED: another number for each, by chance)
 **   LUA_JIT_MAXCODE=n     MB for the code of the state
 **   LUA_JIT_MAXREGION=n   bytecodes of a region, of the functions inlined
 **   LUA_JIT_MAXINLINE=n   into it, and values in it: ljit_limits.h has the

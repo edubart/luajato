@@ -863,6 +863,12 @@ static uint32_t forcenum (uint64_t h) {
   return 1 + ((uint32_t)(h >> 8) & ((1u << (h & 0xff) % 11) - 1));
 }
 
+unsigned luaJ_moment (unsigned n, uint64_t place) {
+  static uint64_t count = 0;
+  if (n <= INT_MAX) return n;
+  return forcenum(mixbits(mixbits(n) + (place ? place : ++count))) - 1;
+}
+
 /* a stencil 'st' that counts for the exit 'x', before the item 't' */
 static int forceitem (TR *R, int st, const Exit *x, const Item *t, uint64_t h) {
   Force *f = (Force *)calloc(1, sizeof(Force));

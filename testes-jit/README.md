@@ -42,7 +42,8 @@ once: LUA_JIT_THRESHOLD is also what tier 2 counts to before it compiles a regio
 failing guard makes it compile one again), `tier1` thr0+LUA_JIT_TIER=1 (no regions), `rN` thr0+LUA_JIT_T2REGS=N
 (at most N registers per class; builds with lua_assert and the config `check` only),
 `exit` thr0+LUA_JIT_STRESS=exit, `small` and `large` thr0 with much smaller and larger limits (`ljit_limits.h`), `tN` LUA_JIT_THRESHOLD=N, `fN` thr0+LUA_JIT_FORCE=N (checks of regions
-that fail on purpose, below; the same builds as `rN`), `force` `fN` with a new N, which a failure prints.
+that fail on purpose, below; the same builds as `rN`), `mN` LUA_JIT_THRESHOLD=-N (moments of compiling by chance, below; the same builds),
+`force` and `moments` `fN` and `mN` with a new N, which a failure prints.
 
 Steps (quick / `--full`):
 
@@ -64,7 +65,7 @@ Steps (quick / `--full`):
 | fuzz-* | `--full` only: `fuzz.sh --stock`: generated programs under stock Lua against the `check` build (release with the checks of regions, below) in modes off, def, thr0 and exit; the stock reference runs three times and a seed whose reference outputs differ is judged as fuzz.sh says below. Generators: general (`fuzzgen.lua`) and the others (`fuzzgen_<gen>.lua`, described below or in its first lines; `_gen.lua` is what they share). 350 to 1700 seeds per generator; check.sh says which modes (`rN`: thr0 with LUA_JIT_T2REGS=N, at most N tier-2 registers per class, so that regions keep most values typed in their slots). |
 | corohost | the programs of the coro generator in a C host (`corohost.c`, below) |
 | strip, strip-cases | programs of eight generators, and the cases, without debug information |
-| force, fuzz-force | mode `force`: the cases, and 10 new programs of every generator. `--full`: all Lua tests twice, 150 programs per generator twice, 50 without debug information (strip-force), and the cases in the ltests and asan builds |
+| force, moments, fuzz-force | mode `force`: the cases, and 10 new programs of every generator, these in mode `moments`, too. `--full`: all Lua tests twice in both modes, 150 programs per generator (twice in mode `force`), 50 without debug information (strip-force), and the cases in the ltests and asan builds |
 | mutpoints | `mutpoints.sh fit`: do the mutation points (below) still fit the sources? |
 | mutate | `--full` only: `mutate.sh`, mutation testing of the guards (below) |
 
@@ -105,6 +106,11 @@ With an odd N the compiler also refuses about one of 16 instructions after it ha
 so that all they did is undone and they run as in tier 1: `LUA_JIT_STATS=1` names them, `v:unlucky`. By the same
 chance (`vchance`) it makes new objects tables too early and compiles first turns of loops apart where nobody asked,
 and expects other types where they are only guessed.
+
+Moments by chance (mode `mN`, the same builds): with `LUA_JIT_THRESHOLD=-N` every function, loop and failing check is
+compiled after a number of times of its own, 0 to 1022, small numbers as likely as large ones. So an inner loop gets its region
+before or after the outer one, in the first turns or late, with or without what tier 1 has noted; at
+`LUA_JIT_THRESHOLD=0` all of this happens in one order only. With an odd N the mode sets `LUA_JIT_FORCE=N`, too.
 Not forced: the way of a test that was not compiled, and the jump of a bridge's arithmetic to its MMBIN (there the
 condition is part of the state: a MMBIN of two numbers raises an error), the second and later checks inside
 one stencil (the first stands for them), what tier 1 checks. A hook wants room in the stack, so it
@@ -187,6 +193,7 @@ line prints its rerun command.
 
   The open generator (`fuzzgen_open.lua`) is about calls of builtins whose results are all taken (`f(x, g(y))`, `return g(y)`, `{g(y)}`) and float `%`: the builtin is reached by many ways, and replaced late by functions with any number of results, that yield, raise, set a hook or show the frames around them.  Every fifth seed dumps the dead slots too.
   The dead generator (`fuzzgen_dead.lua`) shows, from a hook set late, what such calls leave in dead slots.
+  The nests generator (`fuzzgen_nests.lua`) writes every nest of up to four loops, `if`s, `break`s, `goto`s, returns and statements, without chance: 471 seeds that follow each other have all (step fuzz-nests). What the statements do and some larger nests are random.
   The temps generator (`fuzzgen_temps.lua`) keeps temporaries alive over what ends a register: lists with `...` and calls, closures, `<close>`, metamethods that yield.
   `--strip` (fuzz.sh, run.sh) runs the programs without debug information, on both sides: names of variables may hide a mistake in tier 2, and code from `string.dump(f, true)` or `luac -s` has none.  A case with a line `-- needs names` is left out, where stock itself prints something else each time.
 

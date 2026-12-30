@@ -150,11 +150,11 @@ nodebug() {    # SEEDS MODES GEN...: the same without debug information
   for g in "${@:3}"; do fuzz "$g" "$1" "$2" --strip --out "$HERE/.build/fuzz-strip-$g" || rc=1; done
   return $rc
 }
-# not in mode 'force': they print sizes of memory, or which objects were collected, and
+# not in modes 'force' and 'moments': they print sizes of memory, or which objects were collected, and
 # regions that fail on purpose change that
-FORCESKIP='/(call_lib_format|call_tailn|gc_emergency_allocs|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_growlist|table_newtable_sizes|t2_inl_stack)\.lua$'
+FORCESKIP='/(call_lib_format|call_tailn|gc_emergency_allocs|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_append|table_growlist|table_newtable_sizes|t2_inl_stack)\.lua$'
 force() {      # NAME SEEDS MODES [OPTION]: every generator, with checks of regions
-               # that fail on purpose (LUA_JIT_FORCE; mode 'force': a new seed)
+               # that fail on purpose (LUA_JIT_FORCE; modes 'force', 'moments': a new seed)
   local g d=$HERE/.build/$1 rc=0 p=; rm -rf "$d"; mkdir -p "$d"
   for g in $(cd "$HERE" && ls fuzzgen*.lua | sed 's/^fuzzgen_*//; s/\.lua$//; s/^$/general/'); do
     fuzz "$g" "$2" "$3" --out "$d/$g" "${@:4}" > "$d/$g.log" 2>&1 & p="$p $!"
@@ -282,14 +282,17 @@ else
     step fuzz-open fuzz open $(from 1000)
     step fuzz-dead fuzz dead $(from 1000)
     step fuzz-temps fuzz temps $(from 1000) def,thr0,exit,r0,r1
+    step fuzz-nests fuzz nests $(from 471) moments,force  # (all nests: fuzzgen_nests.lua)
     step strip nodebug $(from 1000) thr0,exit,r1 t2 temps reg slot live open mix
     step force "$HERE/run.sh" --stock "$STOCK" --mode force,force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
       $(alltests | grep -vE "$FORCESKIP")
+    step moments "$HERE/run.sh" --stock "$STOCK" --mode moments,moments --lua "$HERE/.build/check/lua" --out "$HERE/.build/moments" \
+      $(alltests | grep -vE "$FORCESKIP|/(call_intr_stackci|t2_bi_stack)\.lua")  # (sizes of the stack)
     for g in ltests asan; do
       [ -x "$HERE/.build/$g/lua" ] && step "force-$g" "$HERE/run.sh" --self --mode force --lua "$HERE/.build/$g/lua" --out "$HERE/.build/force-$g" \
         $(ls "$HERE"/cases/[!_]*.lua | grep -vE "$FORCESKIP")
     done
-    step fuzz-force force fuzz-force $(from 150) force,force
+    step fuzz-force force fuzz-force $(from 150) force,force,moments
     step strip-force force strip-force $(from 50) force --strip
     step mutate "$HERE/mutate.sh"
   elif [ $LIGHT = 0 ]; then
@@ -302,7 +305,7 @@ else
       $(ls "$HERE"/cases/*.lua | grep -v /call_tailn.lua)  # (it prints the stack's size)
     step force "$HERE/run.sh" --stock "$STOCK" --mode force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
       $(ls "$HERE"/cases/[!_]*.lua | grep -vE "_audit_|$FORCESKIP")  # (_audit_: they compile a lot: --full)
-    step fuzz-force force fuzz-force $(from 10) force
+    step fuzz-force force fuzz-force $(from 10) force,moments
   fi
 fi
 wait

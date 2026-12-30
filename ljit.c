@@ -176,9 +176,9 @@ void luaJ_initstate (lua_State *L) {
     return;  /* JIT off */
   js->on = 1; js->hint.changes = 1; js->t2.nfree = 1;
   luaJ_libinit(js->libtab);
-  js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, 0, INT_MAX);
-  js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, 0, INT_MAX);
-  js->t2guard = limit("LUA_JIT_THRESHOLD", LUAJ_HOTFAIL, 0, INT_MAX);
+  js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, LUAJ_MINHOT, INT_MAX);
+  js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, LUAJ_MINHOT, INT_MAX);
+  js->t2guard = limit("LUA_JIT_THRESHOLD", LUAJ_HOTFAIL, LUAJ_MINHOT, INT_MAX);
   js->maxcode = (size_t)limit("LUA_JIT_MAXCODE", LUAJ_MAXCODE, 1, MAXMAXCODE) << 20;
   js->t2.max.region = limit("LUA_JIT_MAXREGION", LUAJ_MAXREGION, 0, 0xffff);
   js->t2.max.inl = limit("LUA_JIT_MAXINLINE", LUAJ_MAXINLINE, 0, 0xffff);
@@ -252,7 +252,7 @@ void luaJ_initproto (lua_State *L, Proto *p) {
   }
   p->jit = NULL;
   p->jit_entry = NULL;
-  p->jithot = (js != NULL && js->on) ? js->threshold : JIT_HOT_NEVER;
+  p->jithot = (js != NULL && js->on) ? (int)luaJ_moment((unsigned)js->threshold, 0) : JIT_HOT_NEVER;
 }
 
 /* }====================================================== */
