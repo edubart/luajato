@@ -337,8 +337,15 @@ static VR vsettle (VC *V, VR r, int is) {
 
 /* the value of any type that 'r' is, or was before 'vsettle' or a check gave it one; or 0 */
 static VR vanyof (const VC *V, VR r) {
-  if (VI(r)->op == VO_NUM) r = VI(r)->a;
-  if (VI(r)->op == VO_TMP) r = VI(r)->a;
+  if (VI(r)->op == VO_NUM) {
+    VR f = VI(r)->a, t = VI(r)->b;
+    if (VI(f)->op != VO_TMP || VI(t)->op != VO_TMPI || VI(f)->a != VI(t)->a) return 0;
+    r = VI(f)->a;
+  }
+  else if (VI(r)->op == VO_TMP) {
+    if (VI(r)->k & 1) return 0;  /* (the float of a number of either type is another value) */
+    r = VI(r)->a;
+  }
   return VI(r)->ty == TY_WAYS ? r : 0;
 }
 
@@ -363,9 +370,11 @@ static VR vunsettle (const VC *V, VR u, VR v) {
 
 /* is 'r' in slot 's' of the memory, as in the whole era? */
 static int vinslot (const VC *V, VR r, int s) {
-  if (VI(r)->op == VO_NUM) r = VI(r)->a;
+  if (VI(r)->op == VO_NUM)
+    return VI(VI(r)->a)->op == VO_SLOTN && VI(VI(r)->a)->k == s &&
+           VI(VI(r)->b)->op == VO_SLOTI && VI(VI(r)->b)->k == s;
   if (VI(r)->op == VO_OPT) r = VI(r)->b;  /* (a VO_SLOTV has this one with it) */
-  return (VI(r)->op == VO_SLOT || VI(r)->op == VO_SLOTN || VI(r)->op == VO_SLOTIS ||
+  return (VI(r)->op == VO_SLOT || VI(r)->op == VO_SLOTIS ||
           VI(r)->op == VO_SLOTA) &&
          VI(r)->k == s;
 }

@@ -75,7 +75,7 @@ static int vescaped (VC *V, const VState *x, VState *y, int pc) {
   int s;
   for (s = 0; s < V->R->ver->nfact; s++) if (V->R->ver->fact[s].at.part == AT_WAY) return 0;
   if (VLOOP == 0 || V->loops[VLOOP].end - V->loops[VLOOP].head > 64 || VERA(x) != VERA(y) ||
-      GET_OPCODE(VF->code[pc - 1]) == OP_FORLOOP) return 0;
+      (pc > 0 && GET_OPCODE(VF->code[pc - 1]) == OP_FORLOOP)) return 0;
   for (s = 0; s < V->nobnames; s++) {
     VR r = y->s[s].raw;
     if (x->s[s].raw == 0 || !VOBNAME(r) || OB(r)->real != x->s[s].raw) continue;
