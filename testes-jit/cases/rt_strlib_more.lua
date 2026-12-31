@@ -88,3 +88,14 @@ for r = 1, 40 do
   local x, y = string.char(table.unpack(codes)), select("#", long:byte(1, -1))
   if r == 40 then print(#x, x:byte(-1), y) end
 end
+-- string.reverse of every length up to 70 and of longer texts, new and existing strings
+local text = ("0123456789\0abcdefghijklmnopqrstuvwxyz\255ABC"):rep(60)
+for l = 0, 2400, 1 do
+  if l > 70 then if l % 599 > 1 then goto next end end
+  local s, t = text:sub(1, l), {}
+  for i = l, 1, -1 do t[#t + 1] = s:sub(i, i) end
+  local r, want = nil, table.concat(t)
+  for i = 1, 3 do r = s:reverse() end
+  if r ~= want or #r ~= l or ({[want] = 1})[r] ~= 1 or r:reverse() ~= s then print("reverse", l, #r) end
+  ::next::
+end
