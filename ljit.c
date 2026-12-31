@@ -216,6 +216,9 @@ void luaJ_initstate (lua_State *L) {
 void luaJ_closestate (lua_State *L) {
   JitState *js = G(L)->jit;
   if (js == NULL) return;
+#if defined(LUAJ_T2CHECK)
+  luaJ_mayact("raises");
+#endif
   if (js->stats) luaJ_t2_printstats(&js->t2);
 #if defined(LUAJ_STATS)
   luaJ_costprint();

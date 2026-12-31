@@ -4,32 +4,32 @@
      return;
 +  luaJ_mutate_init();  /* LUA_JIT_MUTATE (-DLUAJ_MUTATE builds only) */
    js = (JitState *)calloc(1, sizeof(JitState));
-@@ -435,3 +436,3 @@
+@@ -438,3 +439,3 @@
    if (!js->on || !jit_os_protect(p, ARENA_PAGE, JIT_OS_RW)) return 0;
 -  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX)) {
 +  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX) && !luaJ_mutated("t1.code.refused")) {
      js->on = 0;
-@@ -725,2 +726,3 @@
+@@ -728,2 +729,3 @@
        return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
 +    case JIT_HOLE_MUT: return luaJ_muthole;
      case JIT_HOLE_NCACHE:
-@@ -904,3 +906,3 @@
+@@ -907,3 +909,3 @@
  static void freejp (JitState *js, JitProto *jp) {
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1128,3 +1130,4 @@
+@@ -1131,3 +1133,4 @@
    }
 -  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1246,3 +1249,3 @@
+@@ -1249,3 +1252,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1331,3 +1334,3 @@
+@@ -1334,3 +1337,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
@@ -45,7 +45,7 @@
  **
 --- a/ljit_emit.h
 +++ b/ljit_emit.h
-@@ -92,2 +92,62 @@
+@@ -107,2 +107,62 @@
  /*
 +** {======================================================
 +** Mutation points (testes-jit/mutate.sh)
@@ -108,7 +108,7 @@
 +
 +/*
  ** Layout fingerprint: every stencil object records these values in its
-@@ -125,2 +185,7 @@
+@@ -140,2 +200,7 @@
  #endif
 +#if defined(LUAJ_MUTATE)
 +#define JIT_FP_MUTATE	1
@@ -116,7 +116,7 @@
 +#define JIT_FP_MUTATE	0
 +#endif
  
-@@ -160,2 +225,3 @@
+@@ -175,2 +240,3 @@
    X(emergencygctests, JIT_FP_EMERGENCY) \
 +  X(mutate, JIT_FP_MUTATE) \
    X(compiler, JIT_FP_COMPILER)
@@ -2180,18 +2180,18 @@
        if (getage(h) != G_TOUCHED2) {  /* not in a gray list? */  \
 --- a/ljit_t2regs.h
 +++ b/ljit_t2regs.h
-@@ -30,3 +30,3 @@
- /* the statement 'call', which calls a function */
--#define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
-+#define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; if (!JIT_MUTATED("t2.keep")) gi7 = i7_; }
+@@ -33,3 +33,3 @@
+ #define T2_KEEP(call)	JIT_QUIET(T2_KEEP7(call))
+-#define T2_KEEP7(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
++#define T2_KEEP7(call)	{ lua_Integer i7_ = gi7; call; if (!JIT_MUTATED("t2.keep")) gi7 = i7_; }
  #endif
-@@ -54,3 +54,4 @@
+@@ -57,3 +57,4 @@
    TString *c = *known;
 -  if (jit_unlikely(c->shrlen != 1) || jit_unlikely(cast_uchar(getshrstr(c)[0]) != b)) {
 +  if ((jit_unlikely(c->shrlen != 1) && !JIT_MUTATED("t2.char.len")) ||
 +      jit_unlikely(cast_uchar(getshrstr(c)[0]) != b)) {
      for (c = g->strt.hash[lmod(luaS_hashchar(g->seed, b), g->strt.size)]; ;
-@@ -60,7 +61,7 @@
+@@ -63,7 +64,7 @@
      }
 -    if (jit_unlikely(isdead(g, c))) return NULL;
 -    if (jit_likely(b != 0))  /* ('luaS_new' would */
@@ -2202,12 +2202,12 @@
 -  return jit_unlikely(JIT_GCDUE(g)) ? NULL : c;
 +  return (jit_unlikely(JIT_GCDUE(g)) && !JIT_MUTATED("t2.char.gc")) ? NULL : c;
  }
-@@ -71,3 +72,3 @@
+@@ -74,3 +75,3 @@
    size_t k = (size_t)i;
 -  if (jit_unlikely(k - 1 >= tsslen(s))) return NULL;
 +  if (jit_unlikely(k - 1 >= tsslen(s)) && !JIT_MUTATED("t2.char.range")) return NULL;
    return jit_bytestr(g, cast_uchar(getstr(s)[k - 1]));
-@@ -141,6 +142,7 @@
+@@ -144,6 +145,7 @@
  #define T2_GOTO(h)	JIT_MUSTTAIL return t2h_##h(T2_ARGS)
 -/* a check: when 'c' is true, the code leaves through X0 (or X1) */
 -#define T2_LEAVEIF(h,c)	{ if (jit_unlikely(c)) T2_GOTO(h); }
@@ -3160,7 +3160,7 @@
    }
 --- a/ljit_v_test.c
 +++ b/ljit_v_test.c
-@@ -707,3 +707,4 @@
+@@ -747,3 +747,4 @@
        !ISK(i->b) && VHASREG(i->a) && VHASREG(i->b) && V->loc[i->b] == V->loc[r] &&
 -      V->loc[i->a] != V->loc[r] && V->end[i->a] <= V->pos[r])
 +      V->loc[i->a] != V->loc[r] &&

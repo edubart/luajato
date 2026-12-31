@@ -38,6 +38,46 @@ void vprogress (CallInfo *ci, TRGuard *g) {
   abort();
 }
 
+/*
+** C code that is called where values may be in registers only (JIT_QUIET): it must not
+** collect, raise, call hooks or Lua code, or move the stack.  Some of that shows at once, a
+** raise at the next such call: this one has not come back.  Marks that count as true, too,
+** show what puts back a 0 or 1: a full collection (lgc.c asserts that there is none), and a
+** hook
+*/
+#define QUIETMARK	2
+#if defined(LUAI_ASSERT)
+#define QUIETGC	0
+#else
+#define QUIETGC	QUIETMARK
+#endif
+static _Thread_local struct { int line; StkId stack; CallInfo *ci; lu_byte hooks; } quiet;
+
+void luaJ_mayact (const char *what) {
+  int line = quiet.line;
+  if (line == 0) return;
+  quiet.line = 0;
+  fprintf(stderr, "quiet call check: C code that is called at line %d of ljit_?_t%c*.c %s%s\n",
+          line >> 8, line & 0xff, what, *what == 'r' ? "" : ", or has raised");
+  abort();
+}
+
+void luaJ_h_quiet (lua_State *L, int line) {
+  global_State *g = G(L);
+  if (line) {
+    luaJ_mayact("raises, or calls Lua code");
+    quiet.line = line; quiet.stack = L->stack.p; quiet.ci = L->ci; quiet.hooks = L->allowhook;
+    if (quiet.hooks) L->allowhook = QUIETMARK;
+    g->gcemergency = QUIETGC;
+    return;
+  }
+  if (g->gcemergency != QUIETGC) luaJ_mayact("does a full collection");
+  if (quiet.hooks && L->allowhook != QUIETMARK) luaJ_mayact("calls a hook");
+  if (L->stack.p != quiet.stack) luaJ_mayact("moves the stack");
+  if (L->ci != quiet.ci) luaJ_mayact("leaves another frame");
+  L->allowhook = quiet.hooks; g->gcemergency = 0; quiet.line = 0;
+}
+
 /* LUA_JIT_VCHECK=0: no VO_VERIFY, so that values get the same places as in other builds */
 int vckoff (void) {
   static int off = -1;
