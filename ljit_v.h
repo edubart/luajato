@@ -513,7 +513,8 @@ typedef struct VScan {
   const Proto *p; int head, end;
   VSet *live;          /* registers that are read later */
   unsigned char *nlocal;  /* 'vnlocal' */
-  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first */
+  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first (but one
+                             without an end last) */
   int *row;            /* the first one from here, or 'nrows' ('vrowof') */
   int self;            /* 1: calls of itself in the place of a return are one more loop, over all
                           of it; it ends at 'end' + 1, where no instruction is */

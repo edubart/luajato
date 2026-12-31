@@ -309,7 +309,8 @@ static int vexitcode (VC *V, Exit *x) {
   if ((first < s->n || x->due) && !vexitgc(V, x, s, u)) return 0;
   if (!(t = item(R, x->kind == EX_INTERP ? JIT_ST_exit : JIT_ST_t2_jmp))) return 0;
   t->target.kind = K_ABS;
-  t->pc0 = x->kind == EX_INTERP ? ADDR(u) : ADDR(luaJ_pcaddr(F->scan->p, s->pc));
+  t->pc0 = x->kind == EX_INTERP ? ADDR(u) : x->kind == EX_T1 && s->frame == 0 && s->pc < R->head ?
+             ADDR(luaJ_t2_turnaddr(R->p, s->pc)) : ADDR(luaJ_pcaddr(F->scan->p, s->pc));
   return 1;
 }
 
