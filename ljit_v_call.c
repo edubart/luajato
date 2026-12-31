@@ -768,7 +768,7 @@ static int vcall (VC *V, int pc) {
     int ty = VI(C.fn)->ty;
     if (V->R->why) return 0;
     if (ty == TY_CFN || ty == TY_CCL) return vlibcall(V, pc, C.b - 1);
-    if ((!C.mm || C.tail) && (ty == TY_TAB || VISOBJ(C.fn))) {
+    if ((!C.mm || C.tail || GET_OPCODE(i) == OP_TFORCALL) && (ty == TY_TAB || VISOBJ(C.fn))) {
       VR m = vevent(V, C.fn, TM_CALL);
       if (m) { C.fn = m; C.cm = 1; }
     }
