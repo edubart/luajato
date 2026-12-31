@@ -27,8 +27,11 @@ register lua_Integer gi7 __asm__(JIT_T2_I7);
 JIT_NOTE(".ljit.regions", jit_regions_, "saved");
 #else
 JIT_NOTE(".ljit.regions", jit_regions_, "lost");
-/* the statement 'call', which calls a function */
-#define T2_KEEP(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
+/* the statement 'call', which calls a function (JIT_QUIET: the slots have not the values that
+   are in registers) */
+#undef T2_KEEP7
+#define T2_KEEP(call)	JIT_QUIET(T2_KEEP7(call))
+#define T2_KEEP7(call)	{ lua_Integer i7_ = gi7; call; gi7 = i7_; }
 #endif
 #define T2_PARAMS37
 #define T2_ARGS37
@@ -39,7 +42,7 @@ JIT_NOTE(".ljit.regions", jit_regions_, "arguments");
 #endif
 
 #if !defined(T2_KEEP)
-#define T2_KEEP(call)	call;
+#define T2_KEEP(call)	JIT_QUIET(call)
 #endif
 #if !defined(JIT_T2_PINNED)
 #define JIT_T2_PINNED(i1,i2)

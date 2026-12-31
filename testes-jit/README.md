@@ -78,7 +78,9 @@ what a store changes. It aborts with `value compiler check: ...`, the place in t
 values. Wrong exits, control and arithmetic are not its business: such faults only show in the output. It also looks whether each value is made
 before its use on every way, and follows the registers and slots through the code: what is read must
 still be there (`vlintregs`; it goes by the operands that `ljit_v_ops.h` names, so a wrong entry there
-does not show). For each load and store in memory it looks what says that it is safe: the item or node
+does not show). C code that is called while values are in registers only (`JIT_QUIET`, `T2_KEEP`) must not collect,
+raise, call hooks or Lua code, or move the stack: `quiet call check: ...` names the line of such a call (`luaJ_h_quiet`).
+A raise shows only at the next such call or when the state is closed. For each load and store in memory it looks what says that it is safe: the item or node
 is there, and has the type that is read; the column 'its memory' in `ljit_v_ops.h` says what an operation
 needs and what a check says (`vprove`). That has to come before it because the guards that it and its
 operands name lead there, not by chance. An operation that names memory in a way that `vplacein` does
