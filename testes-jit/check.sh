@@ -5,7 +5,8 @@
 #                     asynchronous hooks (asynchook.c), dumped-code verifier,
 #                     the Lua tests against stock and in the ltests build
 #                     (run.sh), pinned JIT decisions (decide.sh), regions
-#                     after a change (recover.sh), 12 new programs of
+#                     after a change (recover.sh), code that is compiled or
+#                     left again and again (steady.sh), 12 new programs of
 #                     every generator against stock (fuzzall.sh)
 #   check.sh --full   adds the asan and hardstack builds, the Lua tests
 #                     under asan, the allocator test under asan+ubsan, large
@@ -28,7 +29,7 @@ case "${1:-}" in
   "") ;;
   --full) FULL=1 ;;
   --light) LIGHT=1 ;;
-  *) sed -n 2,21p "$0"; exit 2 ;;
+  *) sed -n 2,22p "$0"; exit 2 ;;
 esac
 export GATE_CPUS=${GATE_CPUS:-16-31}
 . "$HERE/pool.sh"
@@ -218,6 +219,7 @@ else
     step run-ltests "$HERE/run.sh" --self --mode def,thr0,exit --lua "$HERE/.build/ltests/lua" --out "$HERE/.build/run-ltests"
   step decide pooljob "$HERE/decide.sh" --lua "$REL/lua"
   step recover pooljob "$HERE/recover.sh" --lua "$REL/lua"
+  step steady pooljob "$HERE/steady.sh" --lua "$REL/lua"
   fi
   if [ $FULL = 1 ]; then
     ASAN_OPTIONS=detect_leaks=0 step rpalloc-san rpalloc san 3 -O1 \
@@ -281,6 +283,8 @@ else
     step fuzz-live fuzz live $(from 1000) def,thr0,exit,r1
     step fuzz-open fuzz open $(from 1000)
     step fuzz-dead fuzz dead $(from 1000)
+    step fuzz-operands fuzz operands $(from 500) def,thr0,exit,r1
+    step fuzz-tiny fuzz tiny $(from 250) def,thr0,exit,r1
     step fuzz-temps fuzz temps $(from 1000) def,thr0,exit,r0,r1
     step fuzz-nests fuzz nests $(from 471) moments,force  # (all nests: fuzzgen_nests.lua)
     step strip nodebug $(from 1000) thr0,exit,r1 t2 temps reg slot live open mix
