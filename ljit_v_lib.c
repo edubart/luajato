@@ -327,6 +327,15 @@ static VR vrem (VC *V, VLibCall *c) {
   return voperation(V, c);
 }
 
+/* is 'r' the index of a counted loop that is over?  Its register is one step further ('vafter'),
+   so what was made of it in the loop is made of another value than it has now */
+static int vstepped (const VC *V, VR r) {
+  int l = VLOOP, own = V->blocks[VI(r)->block].loop;
+  if (own == 0 || V->loops[own].index != r) return 0;
+  while (l && l != own) l = V->loops[l].outer;
+  return l == 0;
+}
+
 /* floor(x), where 'x' is the quotient of two integers that are the same as floats:
    an integer division (the float is too near to an integer above it only for larger
    ones) */
@@ -337,6 +346,7 @@ static VR vfloor (VC *V, VLibCall *c) {
   if (i->op != VO_DIV || VI(i->a)->op != VO_I2F || (VFAILED & FAILED_OTHER))
     return voperation(V, c);
   a = VI(i->a)->a;
+  if (vstepped(V, a) || (b->op == VO_I2F && vstepped(V, b->a))) return voperation(V, c);
   if (b->op == VO_K && lua_numbertointeger(knum(V, i->b), &n) && n > 0 && fitsf(n) &&
       cast_num(n) == knum(V, i->b)) y = vconstint(V, n);
   else if (b->op == VO_I2F) PURE(VO_FIT, TY_INT, y = b->a, 0, 0);
@@ -548,11 +558,11 @@ int vsubis (VC *V, VR *x, VR *y) {
   VSet after;
   const VIns *i = VI(*x);
   const TString *c = (const TString *)V->example[*y];
-  if (i->op == VO_LIBX && i->k == VL_CHAR && c->shrlen == 1) {
+  if (i->op == VO_LIBX && i->k == VL_CHAR && c->shrlen == 1 && !vstepped(V, i->a)) {
     *x = i->a; *y = vconstint(V, (unsigned char)getshrstr(c)[0]);
     return 1;
   }
-  if (!VISSUB(i)) return 0;
+  if (!VISSUB(i) || vstepped(V, i->b) || vstepped(V, i->c)) return 0;
   after = vliveat(VF->scan, V->pc + 1) | vliveat(VF->scan, V->pc + 2);
   for (s = 0; s < VF->scan->p->maxstacksize; s++)
     if (V->st.s[VF->off + s].raw == *x && (after & VSBIT(s))) return 0;
