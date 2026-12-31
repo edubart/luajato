@@ -471,7 +471,8 @@ typedef struct VHeads { VHEADS } VHeads;
 typedef struct VLoop {
   int row;             /* in 'VScan.rows' of its function */
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
-  int own;             /* the same, also of one that counts in floats */
+  int own;             /* the first of the three slots that a 'for' has for itself, else -1:
+                          see 'vforslot' */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
   int slow;            /* a turn may take long: it has a loop or a V_LONG.  (Loop 0: the
@@ -913,6 +914,7 @@ V_FUNC int vturnsat (const JitT2Ref *r);
 V_FUNC VSet vsets (Instruction i);
 V_FUNC int vfieldkind (VC *V, const void *key);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
+V_FUNC int vforslot (const VC *V, int s);
 V_FUNC int vrowof (const VScan *S, int head, int isfor);
 V_FUNC int vbegins (const VScan *S, int pc);
 

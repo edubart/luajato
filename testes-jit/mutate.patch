@@ -2243,7 +2243,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -744,3 +744,3 @@
+@@ -745,3 +745,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2698,7 +2698,7 @@
 -  if (VI(lim)->ty != TY_FLT || VI(x)->ty != TY_FLT) { V->R->why = "v:float loop"; return -1; }
 +  if ((VI(lim)->ty != TY_FLT || VI(x)->ty != TY_FLT) && !luaJ_mutated("t2.forfloat.types")) { V->R->why = "v:float loop"; return -1; }
    x = varith(V, VO_ADD, x, step);
-@@ -378,3 +381,3 @@
+@@ -379,3 +382,3 @@
       they share 'S'; and no era may end in a loop around it that has values in registers) */
 -  int mem = (V->frame == 0 && S->kill == ~(uint64_t)0);
 +  int mem = ((V->frame == 0 || luaJ_mutated("t2.val.selfmeta")) && S->kill == ~(uint64_t)0);
@@ -3148,12 +3148,16 @@
 -    (void)vnametypes(V, key, VI(v)->ty == TY_MIX ? nums : 1 << VI(v)->ty);
 +    if (!luaJ_mutated("t2.val.storedname")) (void)vnametypes(V, key, VI(v)->ty == TY_MIX ? nums : 1 << VI(v)->ty);
      vputfield(V, t, &P, v, ty);
-@@ -1015,3 +1017,3 @@
-     int a = V->loops[l].own;
--    if (a >= 0 && (s == a || s == a + 1)) return -1;
-+    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
-   }
-@@ -1048,3 +1050,3 @@
+@@ -1008,2 +1010,3 @@
+     if (L->own < 0 || s < L->own || s > L->own + 2) continue;
++    if (luaJ_mutated("t2.val.iterslot") && GET_OPCODE(V->frames[L->frame].code[L->head - 1]) != OP_FORPREP) continue;
+     if (s < L->own + 2) return 1;
+@@ -1026,3 +1029,3 @@
+     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
+-  if (vforslot(V, s) == 1) return -1;
++  if (vforslot(V, s) == 1 && !luaJ_mutated("t2.val.loopslot")) return -1;
+   while (F->parent > 0) F = &V->frames[F->parent];
+@@ -1058,3 +1061,3 @@
      fn = f->up[n].v; at = f->up[n].at;
 -    guard = f->up[n].guard;
 +    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;

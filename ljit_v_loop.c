@@ -369,7 +369,8 @@ static int vopen (VC *V, int row, int a, int run) {
   TR *R = V->R;
   VLoop *L;
   const VRow *S = &VF->scan->rows[row];
-  int s, l, pre = V->st.block, off = VF->off, head = S->head, k = a;
+  int s, l, pre = V->st.block, off = VF->off, head = S->head;
+  int k = S->isfor ? GETARG_A(VF->code[head - 1]) : -1;  /* (its OP_FORPREP or OP_TFORPREP) */
   VSet set = S->set, up = S->up;
   VHeld h;
   unsigned char w[VNAMES];
@@ -387,9 +388,8 @@ static int vopen (VC *V, int row, int a, int run) {
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
   if (run) { VR t = vlisttab(V, a); if (VISOBJ(t)) vreal(V, t); vlistindex(V, a); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
-  if (S->isfor && S->end != NOEND && GET_OPCODE(VF->code[S->end]) == OP_FORLOOP)
-    k = GETARG_A(VF->code[S->end]);
-  if (!mem && !run && k >= 0 && VI(RD(k + 1))->ty == TY_FLT) {
+  if (!mem && k >= 0 && GET_OPCODE(VF->code[head - 1]) == OP_FORPREP &&
+      VI(RD(k + 1))->ty == TY_FLT) {
     a = -1;  /* ('vfltturn'; its limit and step stay) */
     set &= ~(VSBIT(k) | VSBIT(k + 1));
     if (off + k + 1 < VSETBITS) up &= ~(VSBIT(off + k) | VSBIT(off + k + 1));

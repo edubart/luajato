@@ -1013,14 +1013,12 @@ int vchancereal (VC *V, int pc) {
    another type.  Not what a loop around here has for itself: no instruction asks for that */
 void vchancetype (VC *V, int pc) {
   static const unsigned char other[] = {TY_INT, TY_FLT, TY_STR, TY_TAB, TY_BOOL, TY_NIL, TY_FN};
-  int s, l;
+  int s;
   for (s = 0; s < V->top; s++) {
     VR r = V->st.s[s];
     if (!VKNOWN(r) || !VGUESSED(r) || VI(r)->guess != 0 ||
-        !vchance(V, V->frame, pc + s * 8, 3, 8)) continue;
-    for (l = VLOOP; l; l = V->loops[l].outer)
-      if (V->loops[l].own >= 0 && s >= V->loops[l].own && s <= V->loops[l].own + 2) break;
-    if (l == 0) vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
+        !vchance(V, V->frame, pc + s * 8, 3, 8) || vforslot(V, s)) continue;
+    vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
   }
 }
 

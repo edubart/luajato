@@ -999,6 +999,19 @@ static VR vrawnamed (VC *V, VR t, const TString *key) {
   return vreadat(V, &P, ty);
 }
 
+/* is 's' one of the three slots that a 'for' loop around here has for itself?  2: the one of a
+   counter's index, which is a variable, too */
+int vforslot (const VC *V, int s) {
+  int l;
+  for (l = VLOOP; l; l = V->loops[l].outer) {
+    const VLoop *L = &V->loops[l];
+    if (L->own < 0 || s < L->own || s > L->own + 2) continue;
+    if (s < L->own + 2) return 1;
+    return GET_OPCODE(V->frames[L->frame].code[L->head - 1]) == OP_FORPREP ? 2 : 1;
+  }
+  return 0;
+}
+
 /* the slot of the region's function that upvalue 'n' is, now at 'o', or -1.  When a check
    of that failed: as where the closure is made (each turn of a loop may make one, and
    that of the turn before has its own variables).  What a loop around here or the call that
@@ -1007,14 +1020,11 @@ static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
   const TValue *base = s2v(V->R->base);
   const VFrame *F = VF;
-  int i = 0, l, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
-                    (int)((const StackValue *)o - V->R->base) : -1;
+  int i = 0, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
+                (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
-  for (l = VLOOP; l; l = V->loops[l].outer) {
-    int a = V->loops[l].own;
-    if (a >= 0 && (s == a || s == a + 1)) return -1;
-  }
+  if (vforslot(V, s) == 1) return -1;
   while (F->parent > 0) F = &V->frames[F->parent];
   return V->frame > 0 && s >= VCFUNC(F) ? -1 : s;
 }
