@@ -185,6 +185,19 @@ static int viserror (const VC *V, int pc) {
   return o != NULL && ttislcf(o) && fvalue(o) == luaJ_error && viscalled(VF->scan->p, pc);
 }
 
+/* Is what is here below a 'pcall' reached in each turn of the loop around that, or in each call
+   of the region, without a choice before it?  An error there would leave the region each
+   time, which takes longer than the call, unless tier 1 has to call a metamethod for it */
+static int valways (const VC *V) {
+  VR l = VLOOP, b = V->st.block, first = l ? V->loops[l].first : 0;
+  int f;
+  if (!VF->pcall || (l && V->frames[V->loops[l].frame].pcall)) return 0;
+  for (f = V->frame; V->frames[f].pcall; f = V->frames[f].parent)
+    if (V->frames[f].mm) return 0;
+  while (b != first && V->blocks[V->blocks[b].idom].term == VT_FALL) b = V->blocks[b].idom;
+  return b == first;
+}
+
 /* Does the instruction at 'pc' read a global or a field of an upvalue that is there, but
    was never read here, though the region's function has been running?  Then this way was
    not taken yet: the region leaves there instead of having what follows */
@@ -423,7 +436,7 @@ typedef struct VCall {
   int pc;              /* of the instruction */
   VR fn;               /* the function */
   int a, b;            /* that is in register a, and b - 1 arguments after it */
-  int tail, mm, cm, pcall, str, res, want;  /* see 'VFrame' */
+  int tail, mm, cm, pcall, by, res, want;  /* see 'VFrame' */
   int known;           /* CALLEE_... */
 } VCall;
 
@@ -516,7 +529,7 @@ static int venter (VC *V, const VCall *C) {
   vframeroom(V);
   if (R->why || !vframe(V, cl, off + va)) return 0;
   N->nextra = va; N->tail = C->tail; N->mm = C->mm; N->cm = C->cm; N->pcall = C->pcall;
-  N->str = C->str;
+  N->by = C->by;
   N->result = C->res; N->want = C->want;
   N->back = N->parent = V->frame; N->backpc = N->callpc = C->pc;
   N->depth = F->depth + 1 + (C->pcall == 1);
@@ -672,26 +685,39 @@ static int vinner (VC *V, VCall *C, VCall *Q) {
     Q->tail = 0; Q->want = -1; Q->res = VF->off + C->a;
   }
   if (Q->known) Q->known = CALLEE_LAST;  /* (it was the C function) */
-  if ((C->tail || C->want < 0 || Q->str) &&
+  if ((C->tail || C->want < 0 || Q->by == BY_TOSTRING) &&
       vnoinline(V, Q, ((const LClosure *)V->example[Q->fn])->p) != NULL) return 0;
-  if (!vtop(V, VF->off + C->a + 3)) return 0;
+  if (!vtop(V, VF->off + Q->a + 2)) return 0;
   (void)vconstfn(V, C->fn);
-  vframes(V, VF->off + C->a + 3 + LUA_MINSTACK, 0);
+  vframes(V, VF->off + C->a + (Q->by == BY_XPCALL ? 5 : 3) + LUA_MINSTACK, 0);
   V->mm = 1;
   *C = *Q;
   return 1;
 }
 
-/* 'pcall(f, ...)', the call 'C': it becomes one of f, if that is a Lua function.  0: it is
-   none */
+/* 'pcall(f, ...)' or 'xpcall(f, h, ...)', the call 'C': it becomes one of f, if that is a Lua
+   function, and h goes below that.  0: it is none */
 static int vispcall (VC *V, VCall *C) {
   VCall Q = *C;
-  if (VI(C->fn)->ty != TY_CFN || V->example[C->fn] != (void *)(uintptr_t)luaJ_pcall ||
-      C->b < 2 || C->mm || C->pcall) return 0;
+  lua_CFunction cf = (lua_CFunction)V->example[C->fn];
+  int x = (VI(C->fn)->ty == TY_CFN && cf == luaJ_libfn('b', "xpcall"));
+  VR h = 0;
+  if (VI(C->fn)->ty != TY_CFN || (cf != luaJ_pcall && !x) || C->b < 2 + x || C->mm || C->pcall)
+    return 0;
+  if (x) {
+    h = RD(C->a + 2);
+    if (VI(h)->ty != TY_FN && VI(h)->ty != TY_CFN && VI(h)->ty != TY_CCL) return 0;
+    VDECIDED(h);  /* (else an error) */
+  }
   Q.fn = RD(C->a + 1);
   if (VI(Q.fn)->ty != TY_FN || V->example[Q.fn] == NULL) return 0;
-  Q.a++; Q.b--; Q.pcall = 1;
-  return vinner(V, C, &Q);
+  Q.a += 1 + x; Q.b -= 1 + x; Q.pcall = 1; Q.by = x ? BY_XPCALL : BY_PCALL;
+  if (!vinner(V, C, &Q)) return 0;
+  if (x) {
+    VR *s = &V->st.s[VF->off + C->a];  /* ('C' is the call of f now) */
+    s[-1] = h; s[0] = C->fn;
+  }
+  return 1;
 }
 
 static VR vmetafield (VC *V, VR x, const TString *key);
@@ -706,7 +732,7 @@ static int visstrcall (VC *V, VCall *C) {
   x = RD(C->a + 1);
   if (V->R->why || (f = vmetafield(V, x, luaJ_name(V->R->L, NM_TOSTRING))) == 0 ||
       VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
-  Q.pcall = Q.str = 1; Q.fn = f; Q.a++;
+  Q.pcall = 1; Q.by = BY_TOSTRING; Q.fn = f; Q.a++;
   if (!vinner(V, C, &Q)) return 0;
   s[1] = f; s[2] = x;
   return 1;
@@ -727,7 +753,7 @@ static int vcall (VC *V, int pc) {
   C.res = F->off + C.a;
   if (GET_OPCODE(i) == OP_TAILCALL) {  /* (it returns where this function does) */
     C.tail = 1; C.mm = F->mm; C.want = F->want; C.res = F->result; C.pcall = F->pcall;
-    C.str = F->str;
+    C.by = F->by;
   }
   C.fn = C.mm ? RD(C.a) : vfnkind(V, pc);
   if (V->R->why) return 0;
@@ -976,7 +1002,7 @@ static int vreturn (VC *V, int pc) {
   int a = GETARG_A(i), n = (op == OP_RETURN0) ? 0 : (op == OP_RETURN1) ? 1 : GETARG_B(i) - 1;
   int k, f = V->frame, at = V->pc, func = VFUNC(F), to = F->result, want = F->want;
   if (n < 0) n = vtakeopen(V, a);
-  if (F->str) {
+  if (F->pcall == 1 && F->by == BY_TOSTRING) {
     VR r = n > 0 ? RD(a) : 0;
     if (r) { vwant(V, r, TY_STR); VDECIDED(r); }  /* (else an error) */
     if (r == 0 || VI(r)->ty != TY_STR) return fail(V->R, "v:string");
@@ -991,7 +1017,7 @@ static int vreturn (VC *V, int pc) {
     return vcompared(V, n > 0 ? RDOPT(a) : vkbool(V, 0));
   for (k = 0; k < want; k++)  /* (each goes further down) */
     V->st.s[to + k] = k < n ? RDANY(a + k) : vconstbits(V, TY_NIL, 0);
-  k = to == func ? to + k : func;
+  k = to + k > func ? to + k : func;
   for (; k < V->top; k++) V->st.s[k] = VDEAD;
   if (V->R->why) return 0;
   V->pc = F->callpc; V->frame = F->parent;
@@ -1024,7 +1050,7 @@ static int vpushto (VC *V, int f, int end) {
   else if (F->pcall == 1) {  /* and that of 'pcall'; 'to': the innermost one */
     t->st = JIT_ST_tr_pushpc;
     t->bn[0].off = 0;
-    t->bn[0].lsz = (uint32_t)(8 * (end - F->off + 1) + 4 * F->str + 2 * F->cm + F->tail);
+    t->bn[0].lsz = (uint32_t)(16 * (end - F->off + 1) + 4 * F->by + 2 * F->cm + F->tail);
     t->cs = (uint32_t)(F->want + 1) | (uint32_t)CIST_C;
   }
   else if (F->nextra) {

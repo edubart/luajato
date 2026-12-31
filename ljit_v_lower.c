@@ -968,6 +968,7 @@ static int vinstr (VC *V, int pc) {
   vchancetype(V, pc);
   if (op != OP_JMP && !vchancereal(V, pc)) return -1;
   if (op != OP_JMP) vsnapnow(V);  /* (early: before there are values between instructions) */
+  if (viserror(V, pc) && valways(V)) return vrefuse(V, "v:error");
   if ((p = viserror(V, pc) || vnilop(V, pc)) || vneverread(V, pc)) {  /* (the last learns) */
     vexit(V, pc, p ? EX_T1 : EX_GUARD);
     return pc + 1;

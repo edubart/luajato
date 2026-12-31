@@ -412,6 +412,8 @@ LUAJ_HELPER lua_Number luaJ_h_numpow (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_numidiv (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_nummod (lua_Number a, lua_Number b);
 /* call */
+/* the C function in whose place a region has the function that it calls */
+enum { BY_PCALL, BY_TOSTRING, BY_XPCALL };
 LUAJ_HELPER void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                                    l_uint32 fsize);
 LUAJ_HELPER JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci,

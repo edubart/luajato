@@ -989,7 +989,7 @@ static int vupslot (const VC *V, int n, const TValue *o) {
     if (a >= 0 && (s == a || s == a + 1)) return -1;
   }
   while (F->parent > 0) F = &V->frames[F->parent];
-  return V->frame > 0 && s >= VFUNC(F) - (F->pcall == 1) ? -1 : s;
+  return V->frame > 0 && s >= VCFUNC(F) ? -1 : s;
 }
 
 /* the variable in slot 's' of a frame around this one is read, or 'v' is stored */

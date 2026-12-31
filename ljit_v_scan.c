@@ -416,5 +416,6 @@ static void vlive (const VC *V, const VState *q, int pc, unsigned char *on) {
                         ~VSFROM(f - P->off));
     if (F->result < f && q->s[F->result] == VDEAD) on[F->result] = 0;
     memset(on + f, 1, (size_t)(F->off - f));  /* (its function, and the extra arguments) */
+    if (f > VCFUNC(F) + 1) on[f - 1] = 1;  /* (the handler of 'xpcall') */
   }
 }
