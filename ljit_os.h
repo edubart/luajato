@@ -13,6 +13,8 @@
 **     when they become RW? (Windows counts them before they are used)
 **   jit_os_unmap(p, n)  give back what 'jit_os_map' returned
 **   jit_os_protect(p, n, prot)  change whole pages; 0 if refused
+**   jit_os_nohuge(p, n)  whole pages get no huge ones: where the system gives them
+**     unasked, it clears 2 MB for the first byte
 */
 
 #ifndef ljit_os_h
@@ -37,6 +39,7 @@
 #define jit_os_unmap(p,n)	((void)(n), (void)VirtualFree(p, 0, MEM_RELEASE))
 #define jit_os_map(at,n)	VirtualAlloc(at, n, MEM_RESERVE, PAGE_NOACCESS)
 #define JIT_OS_COMMITS	1
+#define jit_os_nohuge(p,n)	((void)(p), (void)(n))
 
 static int jit_os_protect (void *p, size_t n, int prot) {
   DWORD old;
@@ -57,6 +60,12 @@ static int jit_os_protect (void *p, size_t n, int prot) {
 #define jit_os_protect(p,n,prot)	(mprotect(p, n, prot) == 0)
 #define JIT_OS_COMMITS	0
 
+#if defined(MADV_NOHUGEPAGE)
+#define jit_os_nohuge(p,n)	((void)madvise(p, n, MADV_NOHUGEPAGE))
+#else
+#define jit_os_nohuge(p,n)	((void)(p), (void)(n))
+#endif
+
 #if !defined(MAP_FIXED_NOREPLACE)
 #define MAP_FIXED_NOREPLACE	0
 #endif
@@ -70,9 +79,7 @@ static void *jit_os_map (void *at, size_t n) {
     munmap(p, n);
     return NULL;
   }
-#if defined(MADV_NOHUGEPAGE)
-  (void)madvise(p, n, MADV_NOHUGEPAGE);  /* (2 MB in every process) */
-#endif
+  jit_os_nohuge(p, n);
   return p;
 }
 

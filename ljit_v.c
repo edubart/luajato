@@ -33,6 +33,7 @@ static void *tmemraw (TR *R, size_t n) {
     if ((c = (TRChunk *)malloc(sizeof(TRChunk) + k)) == NULL) {
       R->why = "out of memory"; return NULL;
     }
+    luaJ_sparse(c, k);
     c->next = R->mem; c->size = k; R->mem = c;
     R->top = (char *)(c + 1); R->left = k;
   }

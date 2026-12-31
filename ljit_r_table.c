@@ -335,8 +335,10 @@ int luaJ_givelid (lua_State *L, Table *t) {
     x = x * 31 + (unsigned)((uintptr_t)y.key[k] >> 4);
   }
   x = (x ^ x >> 12 ^ x >> 20) & (LIDHASH - 1);
-  if (h->lids == NULL &&
-      (h->lids = (JitLid *)calloc(1, LIDBYTES)) == NULL) return 0;
+  if (h->lids == NULL) {
+    if ((h->lids = (JitLid *)calloc(1, LIDBYTES)) == NULL) return 0;
+    luaJ_sparse(h->lids, LIDBYTES);
+  }
   lidof = (unsigned short *)(h->lids + MAXLIDS);
   for (id = lidof[x]; id != 0; id = h->lids[id].next)
     if (h->lids[id].lsize == y.lsize &&
