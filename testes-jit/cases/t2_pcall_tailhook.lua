@@ -34,6 +34,21 @@ local calls = {
                  x, ...)
   end,
 }
+local keep, two = nil, {}
+calls[#calls + 1] = function (x)  -- (a variable to be closed)
+  local y = x
+  keep = function () y = y + 1 return y end
+  return pcall(f,
+               x)
+end
+local function before (x)
+  return pcall(f,
+               x)
+end
+calls[#calls + 1] = function (x)  -- (C code calls the function)
+  two[1], two[2] = x, x + 1
+  table.sort(two, before)
+end
 local function run (g, hook)
   box.v = 1; n = 0
   for i = 1, 1500 do
@@ -43,5 +58,5 @@ local function run (g, hook)
   debug.sethook()
 end
 for c, g in ipairs(calls) do
-  for h, hook in ipairs(hooks) do run(g, hook); print(c, h, n) end
+  for h, hook in ipairs(hooks) do run(g, hook); print(c, h, n, sum, c == 5 and keep()) end
 end
