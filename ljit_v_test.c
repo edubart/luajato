@@ -344,7 +344,8 @@ static VAt vplacein (const VC *V, VR r) {
              x->op == VO_UPV ? IN_UPVAL : IN_ELSE;
       if (x->op == VO_PTR && !ISK(x->a)) {
         const VIns *y = VI(x->a);
-        if (y->op == VO_PTR && VI(y->a)->ty != TY_TAB) P.in = IN_UPVAL;  /* (of a function) */
+        if (y->op == VO_PTR && VI(y->a)->ty != TY_TAB && !ISK(y->a)) P.in = IN_UPVAL;  /* (of a
+                       function; a constant one is that of strings, the metatable) */
         else if (y->ty == TY_TAB) {
           P.in = x->k == (int)offsetof(Table, array) ? IN_ARRAY :
                  x->k == (int)offsetof(Table, node) ? IN_NODES : IN_ELSE;
