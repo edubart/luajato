@@ -307,7 +307,15 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
   isnew = (V->st.s[f->name].raw == 0);
   if (key != VMT) {
     int item, place = (vobplace(o, o->tpl, j, &item) != 0);
-    if (!(item && place)) {
+    if (item && place) {
+      /* a key that came late counted the items: not another one gets or loses its value */
+      if (o->bare && !isnew) {
+        old = vread(V, &V->st, f->name);
+        VDECIDED(old); VDECIDED(v);
+        if (VMAYNIL(old) || VMAYNIL(v)) return 0;
+      }
+    }
+    else {
       if (isnew || !place || o->bare)
         VDECIDED(v);  /* (nil or not: the order of the keys depends on it) */
       if (isnew && VI(v)->ty == TY_NIL) {  /* no new key */
