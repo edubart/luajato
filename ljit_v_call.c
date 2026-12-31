@@ -374,8 +374,9 @@ static void voneof (VC *V, VR t, VR key, const Proto *p) {
   const VIns *i = VI(t);
   TValue k, o;
   int j, n = 0;
-  if (V->example[key] == NULL || V->example[t] == NULL || VISMADE(t)) return;
-  setgcovalue(V->R->L, &k, (GCObject *)V->example[key]);
+  GCObject *name = vseenobj(V, key);
+  if (name == NULL || V->example[t] == NULL || VISMADE(t)) return;
+  setgcovalue(V->R->L, &k, name);
   if (vhasmethod(V, vtable(V, t), &k, p)) return;
   vexis(V, t, NULL);
   for (j = 1; j <= 16 && i->op == VO_LOAD && VI(i->a)->op == VO_PTR; j++) {
