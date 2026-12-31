@@ -1099,17 +1099,22 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 /* Is the innermost loop around 'pc', or 'p' if there is none, longer than LUAJ_MAXBODY, and
    has each turn or call to run more than an eighth of that?  Counted are the instructions that
    no jump within it passes over, up to the first way out.  Or has it a way out for every four
-   instructions of LUAJ_MAXBODY?  Then many are tried each time */
+   instructions of LUAJ_MAXBODY, each after a test that none of the others passes over?  Then
+   many are tried each time (in a tree of tests only few) */
 static int longbody (const Proto *p, int pc) {
-  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0, out = 0;
+  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0, out = 0, left = 0;
   if (n < LUAJ_MAXBODY) return 0;
   while (end < n && ((t = luaJ_target(p->code, end)) < 0 || t > pc)) end++;
   from = far = end < n ? t : 0;
   for (pc = from; pc < end; pc++) {
     OpCode op = GET_OPCODE(p->code[pc]);
     t = luaJ_target(p->code, pc);
-    run += (out == 0 && pc >= far);
-    if ((op >= OP_RETURN && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) out++;
+    run += (!left && pc >= far);
+    if ((op >= OP_RETURN && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) {
+      left = 1;
+      if (GET_OPCODE(p->code[pc + 1]) == OP_JMP) pc++;  /* (over an 'else', never run) */
+      out += (pc + 1 >= far);
+    }
     else if (t > far) far = t;
   }
   return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
