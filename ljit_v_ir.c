@@ -770,6 +770,8 @@ static VR vtoint (VC *V, VR r) {
     if (luaV_flttointeger(knum(V, r), &n, F2Ieq)) return vconstint(V, n);
     V->R->why = "v:no integer"; return 1;
   }
+  if (VI(r)->op == VO_IDIV && VI(r)->ty == TY_FLT && ISK(VI(r)->b) && knum(V, VI(r)->b) == 1)
+    return vemit(V, VO_LIBX, TY_INT, VI(r)->a, 0, 0, VL_FLOOR, -1, 0);
   return vemit(V, VO_LIBX, TY_INT, vtoexact(V, r), 0, 0, VL_TOI, -1, 0);
 }
 
