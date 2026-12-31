@@ -8,9 +8,13 @@
 
 #define MAXINHERIT	16
 
-/* the value in slot 's' of the live frame, or NULL */
+/* the value in slot 's' of the live frame, or NULL.  A closure that lacks an upvalue, since
+   memory was refused as it was made, may be left in a dead slot: it is no example of one */
 static const TValue *frameval (TR *R, int s) {
-  return s < R->L->stack_last.p - R->base ? s2v(R->base + s) : NULL;
+  const TValue *o = s < R->L->stack_last.p - R->base ? s2v(R->base + s) : NULL;
+  if (o && ttisLclosure(o) && clLvalue(o)->nupvalues > 0 &&
+      clLvalue(o)->upvals[clLvalue(o)->nupvalues - 1] == NULL) return &G(R->L)->nilvalue;
+  return o;
 }
 
 void freever (struct JitState *js, TRVer *v) {
