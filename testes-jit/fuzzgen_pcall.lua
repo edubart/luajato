@@ -1,6 +1,7 @@
 -- testes-jit/fuzzgen_pcall.lua SEED: loops that call small functions by 'pcall';
 -- at some turns an operand is of another type, and its metamethods look around
 -- (traceback, depth of C calls), raise errors, yield, set hooks or change values.
+local TOSTR = TOSTR  -- (set by fuzzgen_tostr.lua)
 local _, R, pick = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 local out = {}
 local function w (...) out[#out + 1] = table.concat({ ... }) .. "\n" end
@@ -72,6 +73,15 @@ for f = 1, NF do
   end
 end
 w("F.f = f1")
+if TOSTR then  -- (fuzzgen_tostr.lua) and three functions that 'tostring' calls
+  w "local S = {}"
+  for q = 1, 3 do
+    w("S[", q, "] = setmetatable({a = 1, b = 2}, {__tostring = function (o)\n  local a, b, s = o.a, o.b, 0")
+    for _ = 1, R(0, 3) do w(stat(NF)) end
+    w("  return ", pick { "'r' .. s", "'r' .. s", "'r' .. a", "tostring(s)", "('%s;%s'):format(a, s)", "o.name", "b == a and nil or 'x' .. s",
+      "s", "'f' .. f" .. NF .. "(a, b)", "f" .. NF .. "(a, 'c')", "tostring(S[" .. q % 3 + 1 .. "])" }, "\nend})")
+  end
+end
 w "local function test (n, x1, x2, x3)\n  local s, m, up1 = 0, 0, 0"
 w "  for i = 1, n do"
 w("    local a, b = i, i + ", pick { "1", "0.5" })
@@ -80,6 +90,14 @@ w("    if i == x1 then a = X elseif i == x2 then b = ", pick { "X", "'7'", "{}",
 for _ = 1, R(2) do
   local f, k = pick { "f" .. NF, "f" .. NF, "f" .. R(NF), "F.f" }, R(5)
   local args = pick { "a, b", "a, b", "a", "b, a", "a, b, 1" }
+  if TOSTR then
+    local q = "S[" .. R(3) .. "]"
+    w("    ", q, ".a = a ", q, ".b = b ", q, ".name = ", pick { "'n' .. i", "'abc'", "i", "a" })
+    if k <= 2 then w("    m = tostring(", q, ") s = s + #m")
+    elseif k == 3 then w("    do local ok, v = pcall(tostring, ", q, ") if ok then m = v else s = s + 1 end end")
+    elseif k == 4 then w("    m = (function (x, y) return tostring(x) end)(", q, ", a) if m == '7' then s = s + i end")
+    else w("    s = s + select('#', tostring(", q, ")) tostring(", q, ")") end
+  end
   if k == 1 then w("    if pcall(", f, ", ", args, ") then s = s + i else s = s - 1 end")
   elseif k == 2 then w("    pcall(", f, ", ", args, ") s = s + i")
   elseif k == 3 then w("    do local ok, v, x, y = pcall(", f, ", ", args, ") if ok then m = v else s = s + 1 end if x == y then s = s + i end end")

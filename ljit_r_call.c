@@ -10,6 +10,7 @@
 #include "lprefix.h"
 
 #include "lua.h"
+#include "lauxlib.h"
 
 #include "ljit.h"
 
@@ -131,8 +132,9 @@ static int fastpcall (lua_State *L) {
 /*
 ** An inlined 'pcall' that its region leaves.  It called the function where the
 ** arguments were ('vcall', ljit_v_call.c); now that one moves to where 'pcall'
-** has it, with all it called (n / 4 slots; n % 2: it did a tail call; n / 2 % 2: of an
-** object with one '__call', never over more of them), and both
+** has it, with all it called (n / 8 slots; n % 2: it did a tail call; n / 2 % 2: of an
+** object with one '__call', never over more of them; n / 4 % 2: the function is a
+** '__tostring', and for 'pcall' read 'tostring', which has nil for its argument), and both
 ** get their frames.  'base': its R[0] in the region; 'fsize': of its frame, in
 ** bytes.  There are no pointers to these slots: a function that needs its
 ** upvalues closed is not inlined.
@@ -141,14 +143,16 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                        l_uint32 fsize) {
   CallInfo *nci = ci->next, *fci = nci->next;
   StkId func = base - 1;
-  memmove(func + 1, func, cast_sizet(n / 4) * sizeof(StackValue));
-  setbtvalue(s2v(func));  /* first result if no errors */
-  setfvalue(s2v(func - 1), luaJ_pcall);
+  int str = n / 4 % 2;
+  memmove(func + 1, func, cast_sizet(n / 8) * sizeof(StackValue));
+  if (str) { setnilvalue(s2v(func)); }
+  else { setbtvalue(s2v(func)); }  /* first result if no errors */
+  setfvalue(s2v(func - 1), str ? luaJ_libfn('b', "tostring") : luaJ_pcall);
   nci->func.p = func - 1;  /* (its callstatus: 'tr_pushpc') */
   nci->u.c.k = NULL; nci->u.c.old_errfunc = 0; nci->u.c.ctx = 0;
   nci->top.p = func + 1 + LUA_MINSTACK;
   fci->func.p = func + 1;
-  fci->callstatus = (LUA_MULTRET + 1) | CIST_FRESH |
+  fci->callstatus = cast_uint((str ? 1 : LUA_MULTRET) + 1) | CIST_FRESH |
                     (n % 2 ? CIST_TAIL : 0) |
                     (cast_uint(n / 2 % 2) << CIST_CCMT);
   fci->top.p = (StkId)((char *)(func + 2) + fsize);
@@ -189,9 +193,24 @@ int runrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
   return cast_int(L->top.p - (pci->func.p + 1));
 }
 
+/* the same under 'pci', which is as 'tostring' has it when it calls a '__tostring' */
+static __attribute__((noinline))
+int strrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
+  Rest r;
+  r.ci = ci; r.inc = nyci + mm;
+  callrest(L, &r);
+  lua_assert(L->ci == pci); UNUSED(pci);
+  lua_unlock(L);
+  if (!lua_isstring(L, -1))  /* (as 'luaL_tolstring') */
+    luaL_error(L, "'__tostring' must return a string");
+  lua_tolstring(L, -1, NULL);  /* (it may be a number) */
+  lua_lock(L);
+  return 1;
+}
+
 /*
 ** The region was left there: 'ci' is the innermost frame, its savedpc set.  The
-** rest runs as 'pcall' runs it, and compiled code goes on after the call.
+** rest runs as 'pcall' or 'tostring' runs it, and compiled code goes on after the call.
 ** Metamethods in between count already ('mmframe'), but not after an error.
 */
 JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId ra,
@@ -203,13 +222,15 @@ JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId
   for (; isLua(pci); pci = pci->previous)
     mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost);
   old = L->nCcalls -= mm;
-  n = runrest(L, pci, ci, mm);
+  n = (fvalue(s2v(pci->func.p)) == luaJ_pcall ? runrest : strrest)(L, pci, ci, mm);
   L->nCcalls = old;
   luaD_poscall(L, pci, n);
   ci = pci->previous;
   if (luaJ_trapped(L, ci))
     return (uintptr_t)ci | J_INTERP;
   base = pci->func.p + 1;  /* (its results are from 'func' on) */
+  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL)
+    base = ci->func.p + 1;  /* (there is nothing after such a call but the next instruction) */
   k = (JitCont)ci->u.l.jitret;
   { JIT_CONTINUE(k, luaJ_h_pcallrest, ci, base, NULL, 0, NULL); }
 }
