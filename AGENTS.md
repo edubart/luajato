@@ -99,6 +99,7 @@ In a good order to read. The first five rows are the core. The head of each file
 | the machine code | `LUA_JIT_DUMP=DIR`, for a folder that exists |
 | where the time goes, by template | `bench/profile.sh ./lua CASE` |
 | whether a loop recovers when its assumptions change | `testes-jit/recover.sh` |
+| whether code is compiled, or left, again and again | `testes-jit/steady.sh -v` |
 
 `LUA_JIT_COUNT=n` stops tier 2 after n compilations and names the last one; with `LUA_JIT_TIER=1` it does so for tier 1. `testes-jit/blame.sh` uses it.
 
