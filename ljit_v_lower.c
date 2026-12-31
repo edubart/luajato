@@ -473,6 +473,8 @@ static void vcmpobj (VC *V, VR *x, VR *y) {
 static void vcmpstr (VC *V, OpCode op, VR *x, VR *y) {
   int le = (op == OP_LE);  /* x <= y: not y < x */
   if (op != OP_LT && !le) {
+    if (ISK(*x)) VSWAP(*x, *y);
+    if (ISK(*y) && vshort(V, *y) && vsubis(V, x, y)) return;
     if (*x == *y || (vshort(V, *x) && vshort(V, *y))) return;
     *x = PURE(VO_LIB, TY_BOOL, *x, *y, VL_EQ);
   }
