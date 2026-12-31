@@ -76,6 +76,7 @@ OP(SHR,     V_VAL,          U_AB, 0)
 OP(NEG,     V_VAL,          U_AB, 0)
 OP(I2F,     V_VAL,          U_AB, 0)
 OP(LIB,     V_VAL | V_LONG, U_AB, 0)   /* row k of 'vlib' of a and b */
+OP(SUBIS,   V_VAL,          U_ABC, 0)   /* is a:sub(b, c) the constant string k? */
 OP(BYTE,    V_VAL,          U_AB, M_OBJ)   /* the byte at a + b + k, which stays the same */
 OP(RAND,    V_RAND,         U_AB, M_OBJ)   /* the next random number of the state at a: a float, or
                                        0 to b */

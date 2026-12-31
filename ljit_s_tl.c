@@ -344,6 +344,22 @@ JIT_STENCIL(vsub_5_##k) {  \
     I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }  /* (else floats are copied) */  \
   I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }
 T2_FD7(VSUB)
+/* I5 = is that string PC0, a short one? */
+JIT_STENCIL(vsubis_5) {
+  const TString *s = gco2ts(JIT_vRA->value_.gc), *k = (const TString *)JIT_U64(PC0);
+  lua_Integer i = I(5), j, l = (lua_Integer)tsslen(s), n;
+  __builtin_memcpy(&j, &F(7), sizeof(j));
+  if (i <= 0) i = (i == 0 || i < -l) ? 1 : l + i + 1;  /* (as 'str_sub', lstrlib.c) */
+  if (j > l) j = l;
+  else if (j < 0) j = j < -l ? 0 : l + j + 1;
+  n = i > j ? 0 : j - i + 1;
+  if (n != (lua_Integer)k->shrlen) n = 0;
+  else {
+    const char *p = getstr(s) + i - 1, *q = getshrstr(k), *e = q + n;
+    while (q < e && *p == *q) { p++; q++; }
+    n = (q == e);
+  }
+  I(5) = n; JIT_NEXT(); }
 #define VSTR2  \
   uint64_t b_;  \
   TString *a = (TString *)(uintptr_t)I(5), *b;  \
