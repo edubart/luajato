@@ -933,7 +933,7 @@ int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res) {
   Table *h;
   TMS e = v ? TM_NEWINDEX : TM_INDEX;
   int learned = f && (f->failed & (FAILED_ABSENT | FAILED_OTHER | FAILED_PLACE)), is;
-  VR k = key, r, m, guard = 0;
+  VR k = key, r, m, guard = 0, stored = v;
   VWays w;
   TValue o;
   if (VISOBJ(t)) {
@@ -962,13 +962,14 @@ int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res) {
       vbranchnil(V, r, &w);
       if (!vbothways(V, &w)) return 0;
       vtakeway(V, &w, 1);
+      if (v && VISOBJ(v)) stored = vreal(V, v);
       if (v == 0) V->st.s[VF->off + res] = VI(r)->ty == TY_OPT ? vsettle(V, r, 1) : r;
-      else if (VI(k)->ty != TY_INT) vsetany(V, t, 0, k, 0, v);
+      else if (VI(k)->ty != TY_INT) vsetany(V, t, 0, k, 0, stored);
       else {
         lua_Integer n;
         VR b = vbase(V, k, &n);
         if (n > (1 << 27) || n < -(1 << 27)) return fail(V->R, "v:index");
-        vsetany(V, t, b, 0, (int)n, v);
+        vsetany(V, t, b, 0, (int)n, stored);
       }
       vgoto(V, pc + 1, 0);
       vtakeway(V, &w, 0);
