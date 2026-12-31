@@ -1088,20 +1088,21 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 
 /* Is the innermost loop around 'pc', or 'p' if there is none, longer than LUAJ_MAXBODY, and
    has each turn or call to run more than an eighth of that?  Counted are the instructions that
-   no jump within it passes over, up to the first way out */
+   no jump within it passes over, up to the first way out.  Or has it a way out for every four
+   instructions of LUAJ_MAXBODY?  Then many are tried each time */
 static int longbody (const Proto *p, int pc) {
-  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0;
+  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0, out = 0;
   if (n < LUAJ_MAXBODY) return 0;
   while (end < n && ((t = luaJ_target(p->code, end)) < 0 || t > pc)) end++;
   from = far = end < n ? t : 0;
   for (pc = from; pc < end; pc++) {
     OpCode op = GET_OPCODE(p->code[pc]);
     t = luaJ_target(p->code, pc);
-    if ((op >= OP_TAILCALL && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) break;
-    run += (pc >= far);
-    if (t > far) far = t;
+    run += (out == 0 && pc >= far);
+    if ((op >= OP_RETURN && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) out++;
+    else if (t > far) far = t;
   }
-  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8;
+  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 }
 
 
