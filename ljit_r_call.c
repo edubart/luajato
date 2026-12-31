@@ -161,7 +161,8 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                     (n % 2 ? CIST_TAIL : 0) |
                     (cast_uint(n / 2 % 2) << CIST_CCMT);
   fci->top.p = (StkId)((char *)(func + 1) + fsize);
-  L->ci = fci;
+  *(CallInfo *volatile *)&L->ci = fci;
+  if (L->hookmask != 0) fci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
 }
 
 /* the rest of what 'pcall' called, from the frame 'ci' on ('luaV_execute' leaves

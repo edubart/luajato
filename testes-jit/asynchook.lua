@@ -814,6 +814,44 @@ do
   end))
 end
 
+-- a hook set in a region that then leaves in an inlined function, whose frame is made there: a
+-- loop of that sees it at once ('TR_PUSH').  Under 'pcall', too
+do
+  local source = [[
+    local S, T, W, fired = ...
+    local function f (i, s)
+      S[2] = s:sub(i % 200 + 1, 5200)
+      local v = T[i] + 1
+      if v == 0.5 then
+        local k = 0
+        while k < 300 do k = k + 1; W[k] = fired(); W.k = k end
+        return k
+      end
+      return v
+    end
+    return function (n, s)
+      local r = 0
+      for i = 1, n do CALL end
+      return r
+    end]]
+  local s = ("a"):rep(6000)
+  for name, call in ipairs{"r = r + f(i, s)", "local _, x = pcall(f, i, s) r = r + x"} do
+    for i = 90, 99 do
+      local T, W, seen = {1.5, 2.5}, {k = 0}, nil  -- (numbers of both kinds: no check before
+      for j = 3, 3000 do T[j] = j end              -- the loop sees them all)
+      local run = load((source:gsub("CALL", call)))({0}, T, W, fired)
+      for _ = 1, 20 do run(3000, s) end
+      function onhook () debug.sethook(); seen = W.k end
+      local n = fired()
+      T[i] = -0.5
+      arm(32 + 5200 - i + 1, "l")
+      local r = run(100, s)
+      debug.sethook()
+      print("exit" .. name, i, r, fired() - n, seen and seen < 5)
+    end
+  end
+end
+
 -- a yield in a thread without 'lua_resume' (ljit_r_call.c): stock jumps to
 -- the handler of the main thread, the 'dofile' that runs this file, which
 -- ends without an error: this must stay last

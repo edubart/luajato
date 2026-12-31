@@ -1598,17 +1598,22 @@
 -  T2_X0IF(t == NULL)
 +  T2_X0IF(t == NULL, "t2.class.nomt")
    TR_AT(n, t, B, C, index, ctb(LUA_VTABLE))
-@@ -741,3 +750,3 @@
+@@ -724,3 +733,3 @@
+   TR_FRAME(h, (StkId)((char *)base + JIT_U32(RB)), (void *)JIT_U64(PC1))  \
+-  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;
++  if (jit_unlikely(L->hookmask != 0) && !JIT_MUTATED("t2.push.trap")) ci->u.l.trap = 1;
+ #define TR_FRAME(h,newbase,ret)  \
+@@ -742,3 +751,3 @@
    TR_PUSH(CALLST)
 -  ci->u.l.nextraargs = (int)JIT_U32(B);
 +  if (!JIT_MUTATED("t2.varg.count")) ci->u.l.nextraargs = (int)JIT_U32(B);
    JIT_NEXT();
-@@ -748,3 +757,3 @@
+@@ -749,3 +758,3 @@
    ci->u2.nres = (int)JIT_U32(CALLST);
 -  L->nCcalls++;
 +  if (!JIT_MUTATED("t2.mm.count")) L->nCcalls++;
    TR_PUSH(B)
-@@ -778,3 +787,3 @@
+@@ -779,3 +788,3 @@
  TR_CALL(tr_call,
 -  L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
 +  if (!JIT_MUTATED("t2.call.top")) L->top.p = (StkId)((char *)ra + JIT_U32(RB)),

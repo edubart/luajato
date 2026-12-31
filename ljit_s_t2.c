@@ -719,9 +719,10 @@ JIT_STENCIL(tr_moreroom) {
 /* frames of inlined calls, made real for a bridge or an exit in the
    callee: RB: its R[0] from the caller's (bytes), A: its frame size in
    bytes, CALLST: callstatus, PC0: the caller's savedpc, PC1: where the CALL
-   returns to in tier 1 */
+   returns to in tier 1.  (A hook that a signal set before that looks at no such frame) */
 #define TR_PUSH(h)  \
-  TR_FRAME(h, (StkId)((char *)base + JIT_U32(RB)), (void *)JIT_U64(PC1))
+  TR_FRAME(h, (StkId)((char *)base + JIT_U32(RB)), (void *)JIT_U64(PC1))  \
+  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;
 #define TR_FRAME(h,newbase,ret)  \
   CallInfo *nci = ci->next;  \
   lua_assert(nci != NULL);  /* (tr_room; frames in use are not freed) */  \
@@ -731,7 +732,7 @@ JIT_STENCIL(tr_moreroom) {
   nci->func.p = base - 1;  \
   JIT_SETU32(nci->callstatus, h);  \
   nci->top.p = (StkId)((char *)base + JIT_U32(A));  \
-  L->ci = nci; ci = nci;
+  *(CallInfo *volatile *)&L->ci = nci; ci = nci;  /* (first, then 'hookmask') */
 /* 'ci' again in its register, for code of tier 1 */
 JIT_STENCIL(tr_ci) { ci = L->ci; JIT_NEXT(); }
 JIT_STENCIL(tr_push) { TR_PUSH(CALLST) JIT_NEXT(); }
