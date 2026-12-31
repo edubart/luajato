@@ -52,10 +52,11 @@ static void *tmem (TR *R, size_t n) {
 
 /* a function whose code is in the region: it lives as long as that */
 static int usesfn (TR *R, const Proto *p) {
+  T2Fns *F = &R->ver->fns;
   int k;
-  for (k = 0; k < R->nfn; k++) if (R->fn[k] == p) return 1;
-  if (R->nfn == TR_MAXFN) return fail(R, "too many functions");
-  R->fn[R->nfn++] = p;
+  for (k = 0; k < F->n; k++) if (F->p[k] == p) return 1;
+  if (F->n == TR_MAXFN) return fail(R, "too many functions");
+  F->p[F->n++] = p;
   return 1;
 }
 
@@ -167,7 +168,6 @@ static unsigned char *vregion (TR *R) {
 int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) {
   Proto *p = r->owner->p;
   TR R_, *R = &R_;
-  int k;
   unsigned char *code = NULL;
   void **kept = &luaJ_t2_stats(G(L)->jit)->mem;
   memset(R, 0, sizeof(*R));
@@ -192,8 +192,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
       code = vregion(R);
       if (code || R->again) settle(R);
     } while (R->again);  /* (before it had any code) */
-    for (k = 0; code != NULL && k < R->nfn; k++)
-      if (!luaJ_t2_adddep(L, r, (Proto *)(uintptr_t)R->fn[k])) code = NULL;
+    if (code != NULL && !luaJ_t2_adddeps(L, r, &R->ver->fns)) code = NULL;
   }
   if (luaJ_statson(L)) {
     const char *what = r->fun ? "function" : "loop";
@@ -204,7 +203,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     else
       fprintf(stderr, "[jit] tier2: compiled %s at pc %d-%d (line %d): "
               "%d bytes, %d inlined, version %d\n", what, r->head + 1,
-              r->end + 1, line, (int)R->ver->size, R->nfn, r->nver + 1);
+              r->end + 1, line, (int)R->ver->size, R->ver->fns.n, r->nver + 1);
   }
   if (code == NULL) freever(G(L)->jit, R->ver);
   else {
@@ -212,7 +211,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
     costadd(2, R->ver->size);
     t->code += R->ver->size;
-    t->ncompiled++; t->ninlcomp += (R->nfn > 0);
+    t->ncompiled++; t->ninlcomp += (R->ver->fns.n > 0);
     r->entry = code;
     if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, code);  /* (else the probe goes there) */
   }

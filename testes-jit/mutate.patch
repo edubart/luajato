@@ -24,12 +24,12 @@
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1249,3 +1252,3 @@
+@@ -1276,3 +1279,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1334,3 +1337,3 @@
+@@ -1361,3 +1364,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
@@ -818,22 +818,22 @@
 +#endif
 --- a/ljit_r_t2.c
 +++ b/ljit_r_t2.c
-@@ -113,3 +113,3 @@
+@@ -114,3 +114,3 @@
      const JitT2Ref *r = &tp->r[i];
 -    if (r->head == pc && GET_OPCODE(p->code[r->end]) == OP_JMP && r->probe.code != NULL)
 +    if (r->head == pc && !luaJ_mutated("t2.loops.turnaddr") && GET_OPCODE(p->code[r->end]) == OP_JMP && r->probe.code != NULL)
        return r->probe.at;
-@@ -154,3 +154,3 @@
+@@ -173,3 +173,3 @@
      next = d->pnext;
 -    luaJ_t2_unprobe(d->r);
 +    if (!luaJ_mutated("t2.inl.inval")) luaJ_t2_unprobe(d->r);
-     d->pnext = NULL; d->pprev = NULL;
-@@ -212,3 +212,3 @@
+     *d->at = NULL;
+@@ -218,3 +218,3 @@
    return GET_OPCODE(i) == OP_FORLOOP && ttisinteger(s2v(ra + 1)) &&
 -         l_castS2U(ivalue(s2v(ra))) >= n && l_castS2U(ivalue(s2v(ra))) >> 31 == 0;
 +         l_castS2U(ivalue(s2v(ra))) >= n && (l_castS2U(ivalue(s2v(ra))) >> 31 == 0 || luaJ_mutated("t2.wait.endless"));
  }
-@@ -220,9 +220,9 @@
+@@ -226,9 +226,9 @@
    size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
 -  size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
 +  size_t k = luaJ_mutated("t2.wait.code") ? 1 : *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
@@ -847,7 +847,12 @@
 -    *code -= paid < *code ? paid : *code;
 +    if (!luaJ_mutated("t2.wait.paid")) *code -= paid < *code ? paid : *code;
      return 0;
-@@ -350,3 +350,3 @@
+@@ -349,3 +349,3 @@
+   L->top.p = base + d->top;  /* (an emergency collection) */
+-  (void)luaJ_t2_hold(L, d->fns);
++  if (!luaJ_mutated("t2.inl.hold")) (void)luaJ_t2_hold(L, d->fns);
+   if (d->fn != NULL) {
+@@ -356,3 +356,3 @@
    if (copy) { sethvalue2s(L, ra, t); }
 -  else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
 +  else if (d->tpl == NULL || isdummy(&d->tpl->t) || luaJ_mutated("t2.obj.realdue")) {
@@ -2221,17 +2226,17 @@
  /* what FCALLK leaves in the float registers from 'k' on: nothing */
 --- a/ljit_v.c
 +++ b/ljit_v.c
-@@ -70,3 +70,3 @@
+@@ -71,3 +71,3 @@
      for (j = 0; j < p->p[k]->sizeupvalues; j++)
 -      if (p->p[k]->upvalues[j].instack) return 1;
 +      if (p->p[k]->upvalues[j].instack) return !luaJ_mutated("t2.upv.alias");
    return 0;
-@@ -95,3 +95,3 @@
+@@ -96,3 +96,3 @@
          if (r != R->ref && !r->fun && r->state == T2S_ON && r->head <= pc && pc <= r->end &&
 -            r->ver->nt1 == 0)
 +            r->ver->nt1 == 0 && !luaJ_mutated("t2.val.worse"))
            return !fail(R, "v:worse");
-@@ -132,3 +132,3 @@
+@@ -133,3 +133,3 @@
        !(V->tier1 = (unsigned char *)tmem(R, (size_t)(end - R->head + 1)))) return 0;
 -  if (F->scan->self) V->written = VSBIT(R->p->numparams) - 1;
 +  if (F->scan->self && !luaJ_mutated("t2.val.selfargs")) V->written = VSBIT(R->p->numparams) - 1;
@@ -2243,7 +2248,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -754,3 +754,3 @@
+@@ -753,3 +753,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2993,7 +2998,7 @@
 -                     held->n[VI(v)->k] == 1)) && vsameob(V, L->start, h, V->st.s, v);
 +                     (held->n[VI(v)->k] == 1 || luaJ_mutated("t2.obj.shared")))) && vsameob(V, L->start, h, V->st.s, v);
  }
-@@ -706,3 +711,3 @@
+@@ -707,3 +712,3 @@
    }
 -  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)
 +  if ((c = vlatetpl(V, o, on, j)) == NULL && (!o->bare || luaJ_mutated("t2.obj.bare")))
@@ -3175,7 +3180,7 @@
    }
 --- a/ljit_v_test.c
 +++ b/ljit_v_test.c
-@@ -756,3 +756,4 @@
+@@ -758,3 +758,4 @@
        !ISK(i->b) && VHASREG(i->a) && VHASREG(i->b) && V->loc[i->b] == V->loc[r] &&
 -      V->loc[i->a] != V->loc[r] && V->end[i->a] <= V->pos[r])
 +      V->loc[i->a] != V->loc[r] &&

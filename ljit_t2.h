@@ -122,6 +122,10 @@ typedef struct JitT2Stats {
   unsigned nfree;  /* another number each time that code is freed, never 0 */
 } JitT2Stats;
 
+/* the functions whose code is in a version of a region; NULL: freed since then */
+#define TR_MAXFN	40
+typedef struct T2Fns { int n; const Proto *p[TR_MAXFN]; } T2Fns;
+
 /* how a table that was not made (ljit_v_obj.c) is made after all, or a closure (ljit_v_fn.c) */
 #define VMAXKEYS	8
 #define VMAXUPS		VMAXKEYS
@@ -140,6 +144,7 @@ typedef struct VTpl {
                                 fields at offsets 'at' of its nodes: */
   int whole;            /* all are there */
   struct Proto *fn;     /* of a closure, whose upvalues 'f' has; or NULL */
+  const T2Fns *fns;     /* one of these, or the region's own, has all that */
 } VTpl;
 
 /* ljit_v.c, for ljit_r_t2.c */
@@ -149,10 +154,11 @@ T2_FUNC int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r,
 T2_FUNC void luaJ_tr_free (struct JitState *js, JitT2Ref *r);
 /* ljit_r_t2.c, for ljit_v.c */
 T2_FUNC int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g);
-T2_FUNC int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p);
 T2_FUNC const void *luaJ_t2_turnaddr (const Proto *p, int pc);
 LUAJ_FUNC void luaJ_keepfn (lua_State *L, LClosure *cl);
 LUAJ_FUNC LClosure *luaJ_keptfn (lua_State *L, const Proto *p);
+T2_FUNC int luaJ_t2_hold (lua_State *L, const T2Fns *f);
+T2_FUNC int luaJ_t2_adddeps (lua_State *L, JitT2Ref *r, T2Fns *f);
 
 /* ljit_r_t2.c, for ljit.c */
 T2_FUNC void *luaJ_t2_select (struct JitCtx *J);
