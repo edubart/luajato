@@ -24,6 +24,7 @@ local cases = {
   float = {1.5, 2}, empty = {}, strings = {"a", "b", {} and "c"}, mixed = {1, 2.5, "x", true},
   long = (function() local t = {} for i = 1, 300 do t[i] = i end return t end)(),
   hash = {[1] = 1, [2] = 2, [3] = 3}, both = {1, 2, k = 3}, hole = hole(),
+  holeother = setmetatable(hole(), {}),
   holeindex = setmetatable(hole(), {__index = function(_, k) return -k end}),
   index = setmetatable({7, 8}, {__index = function(_, k) return -k end}),
   len = setmetatable({7, 8, 9}, {__len = function() return 2 end}),
@@ -88,6 +89,9 @@ for i = 1, 90 do local z = twice(i, list); if i > 84 then print(i, z) end end
 -- copies kept while the collector runs
 local kept = {}
 for i = 1, 20000 do kept[i % 100 + 1] = {unpack(kept[i % 7 + 1] or list)} end
+print(show(kept[1]), show(kept[100]))
+local more = table.move(cases.long, 1, 300, 301, {unpack(cases.long)})  -- (over 4,096 bytes)
+for i = 1, 3000 do kept[i % 7 + 1] = {unpack(more)} end
 print(show(kept[1]), show(kept[100]))
 -- a call that refuses, on a way that comes late in a function called in place
 local function late(t, far)
