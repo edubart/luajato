@@ -299,6 +299,42 @@ static __attribute__((noinline)) int concatitems (lua_State *L,
 }
 
 
+/* a list of strings: with the length known ahead, each is copied once, into the result.
+   0: something else is there, or the result is short */
+static int concatstrings (lua_State *L, const Table *h, const char *sep, size_t lsep,
+                          lua_Unsigned i, lua_Unsigned last) {
+  lua_Unsigned k;
+  size_t l, size = 0;
+  TString *ts;
+  char *b;
+  if (i - 1u >= last || last > h->asize) return 0;
+  for (k = i; k <= last; k++) {
+    if (novariant(itemtag(k)) != LUA_TSTRING) return 0;
+    l = tsslen(gco2ts(item(k).gc)) + lsep;
+    if (l >= MAX_SIZE - size) return 0;
+    size += l;
+  }
+  size -= lsep;
+  if (size < LUAL_BUFFERSIZE) return 0;
+  lua_lock(L);
+  ts = luaS_createlngstrobj(L, size);
+  setsvalue2s(L, L->top.p, ts);  /* (there is room: LUA_MINSTACK) */
+  L->top.p++;
+  b = getlngstr(ts);
+  for (k = i; ; k++) {
+    const char *s = getlstr(gco2ts(item(k).gc), l);
+    memcpy(b, s, l);
+    b += l;
+    if (k == last) break;
+    memcpy(b, sep, lsep);
+    b += lsep;
+  }
+  luaC_checkGC(L);
+  lua_unlock(L);
+  return 1;
+}
+
+
 static int fast_concat (lua_State *L) {
   size_t lsep;
   const char *sep;
@@ -308,6 +344,8 @@ static int fast_concat (lua_State *L) {
   sep = luaL_optlstring(L, 2, "", &lsep);
   i = luaL_optinteger(L, 3, 1);
   last = luaL_optinteger(L, 4, last);
+  if (concatstrings(L, hvalue(s2v(L->ci->func.p + 1)), sep, lsep, l_castS2U(i),
+                    l_castS2U(last))) return 1;
   return concatitems(L, sep, lsep, i, last);
 }
 

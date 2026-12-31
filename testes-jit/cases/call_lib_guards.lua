@@ -130,9 +130,10 @@ for i = 1, 3 do
 end
 bigs, bytes = nil, nil
 
--- the memory of a string at the buffer's limit (over it, a box)
+-- the memory of a string below the buffer's limit (over it, stock Lua does not count it:
+-- DIFFERENCES.md)
 do
-  local a, b, c = ("a"):rep(500), ("b"):rep(523), ("c"):rep(524)
+  local a, b, c = ("a"):rep(500), ("b"):rep(523), ("c"):rep(522)
   b, c = {b, a}, {c, a}
   local function f (x) local s = concat(x, "-") return s end
   for i = 1, 100 do f(b); f(c) end

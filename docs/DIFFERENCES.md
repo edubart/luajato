@@ -8,7 +8,7 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 
 ## You may notice
 
-- **Collections come at other moments**, usually later, and with them finalizers and weak tables. Compiled code does not make tables, closures, strings and buffers that nothing needs, so `collectgarbage("count")` grows less.
+- **Collections come at other moments**, usually later, and with them finalizers and weak tables. Compiled code does not make tables, closures, strings and buffers that nothing needs, so `collectgarbage("count")` grows less. It does count the result of `table.concat` over 1 KB, which stock Lua leaves out.
 - **The JIT needs memory** that `collectgarbage("count")` does not show: up to 64 MB of machine code per state (`LUA_JIT_MAXCODE`), and its tables. When that room is full, a full collection runs.
 - **Small programs can take 512 KB more.** In generational mode, a minor collection waits for that much, unless there are finalizers or changed parameters. After a change to major collections in a heap over 1 MB, the first cycle waits for 2.5 MB. **(always)**
 - **Ctrl-C can come late**: in a short counted loop after up to 65,536 turns. This holds for all hooks set from a signal handler.
