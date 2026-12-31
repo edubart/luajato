@@ -41,6 +41,8 @@
 #define JIT_STENCIL_TABLES
 #include "ljit_stencils.h"
 
+_Static_assert(LUA_FLOORN2I == F2Ieq, "the JIT needs another LUA_FLOORN2I (build with JIT=0)");
+
 /* trampoline into compiled code (backend) */
 #if !defined(luaJ_enter_asm)
 extern JIT_HIDDEN JIT_ENTERABI uintptr_t luaJ_enter_asm (lua_State *L,

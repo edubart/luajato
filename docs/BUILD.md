@@ -60,7 +60,7 @@ gcc host.c liblua.a -lm -ldl
 
 - C modules built for Lua 5.5 work.
 - If the linker asks for `-fPIC`, or for a shared library: `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
-- Lua compiled as C++, or with `LUA_32BITS`, needs `JIT=0`.
+- Lua compiled as C++, or with `LUA_32BITS` or another `LUA_FLOORN2I`, needs `JIT=0`.
 - Each thread can have its own state, as in stock Lua.
 - Where a process may not make memory executable, Lua runs in the interpreter. No page is writable and executable at the same time.
 

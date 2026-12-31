@@ -180,6 +180,8 @@ unsigned luaJ_num2str (const TValue *o, char *buff) {
     neg = (ivalue(o) < 0);
     b = digits(e, neg ? 0u - l_castS2U(ivalue(o)) : l_castS2U(ivalue(o)));
   }
+  else if (strcmp(LUA_NUMBER_FMT, "%.15g") != 0 || strcmp(LUA_NUMBER_FMT_N, "%.17g") != 0)
+    return luaO_tostringbuff(o, buff);  /* (another luaconf.h) */
   else {
     const lua_Number n = fltvalue(o), a = l_mathop(fabs)(n);
     lua_Unsigned u = 0;
