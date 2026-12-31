@@ -1172,7 +1172,7 @@ static int valone (const VC *V, int pc) {
   for (l = VLOOP; l; l = V->loops[l].outer)
     if (V->loops[l].frame > 0 && V->loops[l].frame <= V->frame) return 0;
   for (g = V->frame; g > 0; g = V->frames[g].parent)
-    if (V->frames[g].mm || V->frames[g].way) return 0;
+    if (V->frames[g].mm || V->frames[g].pcall || V->frames[g].way) return 0;
   return vsimple(VF->code[pc]);
 }
 
@@ -1198,8 +1198,8 @@ static int vraises (VC *V, int pc) {
 }
 
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
-   function, as when it is in a loop of that, or in a metamethod: what is called may
-   yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
+   function, as when it is in a loop of that, below a 'pcall' ('vtier1'), or in a metamethod:
+   what is called may yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
 static int vrefused (VC *V, int pc) {
   int l, g, q, p = -1, out = -1, f = V->frame;
   int real = f == 0 && V->alt == VREAL;  /* (its short way is in) */

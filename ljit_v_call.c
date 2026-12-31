@@ -423,7 +423,7 @@ typedef struct VCall {
   int pc;              /* of the instruction */
   VR fn;               /* the function */
   int a, b;            /* that is in register a, and b - 1 arguments after it */
-  int tail, mm, cm, pcall, res, want;  /* see 'VFrame' */
+  int tail, mm, cm, pcall, str, res, want;  /* see 'VFrame' */
   int known;           /* CALLEE_... */
 } VCall;
 
@@ -516,6 +516,7 @@ static int venter (VC *V, const VCall *C) {
   vframeroom(V);
   if (R->why || !vframe(V, cl, off + va)) return 0;
   N->nextra = va; N->tail = C->tail; N->mm = C->mm; N->cm = C->cm; N->pcall = C->pcall;
+  N->str = C->str;
   N->result = C->res; N->want = C->want;
   N->back = N->parent = V->frame; N->backpc = N->callpc = C->pc;
   N->depth = F->depth + 1 + (C->pcall == 1);
@@ -682,6 +683,33 @@ static int vispcall (VC *V, VCall *C) {
 }
 
 /* the call at 'pc'; if it is one of a Lua function, the walk goes on in that */
+static VR vmetafield (VC *V, VR x, const TString *key);
+
+/* 'tostring(x)', the call 'C': it becomes one of the '__tostring' of x, if that is a Lua function
+   that can be inlined.  0: it is something else, or 'why' is set */
+static int visstrcall (VC *V, VCall *C) {
+  const VFrame *F = VF;
+  VR x, f, *s = &V->st.s[F->off + C->a];
+  VCall Q = *C;
+  if (VI(C->fn)->ty != TY_CFN || C->b != 2 || C->mm || C->pcall ||
+      (lua_CFunction)V->example[C->fn] != luaJ_libfn('b', "tostring")) return 0;
+  x = RD(C->a + 1);
+  if (V->R->why || (f = vmetafield(V, x, luaJ_name(V->R->L, NM_TOSTRING))) == 0 ||
+      VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
+  Q.pcall = Q.str = 1; Q.fn = f; Q.a++;
+  if (Q.tail) { Q.tail = 0; Q.want = -1; Q.res = F->off + C->a; }  /* (a C function's frame does not
+                                                                       take the place of this one) */
+  if (Q.known) Q.known = CALLEE_LAST;
+  if (vnoinline(V, &Q, ((const LClosure *)V->example[f])->p) != NULL ||
+      !vtop(V, F->off + C->a + 3)) return 0;
+  (void)vconstfn(V, C->fn);
+  vframes(V, F->off + C->a + 3 + LUA_MINSTACK, 0);
+  s[1] = f; s[2] = x;
+  *C = Q;
+  V->mm = 1;
+  return 1;
+}
+
 static int vcall (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
@@ -696,6 +724,7 @@ static int vcall (VC *V, int pc) {
   C.res = F->off + C.a;
   if (GET_OPCODE(i) == OP_TAILCALL) {  /* (it returns where this function does) */
     C.tail = 1; C.mm = F->mm; C.want = F->want; C.res = F->result; C.pcall = F->pcall;
+    C.str = F->str;
   }
   C.fn = C.mm ? RD(C.a) : vfnkind(V, pc);
   if (V->R->why) return 0;
@@ -706,7 +735,7 @@ static int vcall (VC *V, int pc) {
   if (C.b == 0) C.b = vtakeopen(V, C.a);
   if (C.tail && !isvararg(F->scan->p) && vselfturn(V, &C)) return 1;
   if (V->R->why) return 0;
-  if (!vispcall(V, &C)) {
+  if (!vispcall(V, &C) && !visstrcall(V, &C)) {
     int ty = VI(C.fn)->ty;
     if (V->R->why) return 0;
     if (ty == TY_CFN || ty == TY_CCL) return vlibcall(V, pc, C.b - 1);
@@ -718,21 +747,22 @@ static int vcall (VC *V, int pc) {
   return venter(V, &C);
 }
 
-/* the metamethod 'e' of the value 'x', a table that has one; or 0 */
-VR vevent (VC *V, VR x, TMS e) {
+/* the field 'key', a metamethod, of the metatable of 'x', a table that has one; or 0 */
+static VR vmetafield (VC *V, VR x, const TString *key) {
   const Table *h = NULL, *mt;
   uint32_t nc;
   VR m = 0, guard = 0;
   if (VISOBJ(x)) mt = (m = vobmeta(V, x)) != 0 ? vtable(V, m) : NULL;
   else mt = VI(x)->ty == TY_TAB && (h = vtable(V, x)) != NULL ? h->metatable : NULL;
-  if (mt == NULL || nodeof(mt, VEVENT(V, e), &nc) == NULL) return 0;
+  if (mt == NULL || nodeof(mt, key, &nc) == NULL) return 0;
   if (h) {
     m = METAOF(x);
     vexis(V, m, mt);
     guard = PURE(VO_IS, TY_INT, m, vconstint(V, 0), 1);
   }
-  return vnamed(V, m, VEVENT(V, e), 0, guard);
+  return vnamed(V, m, key, 0, guard);
 }
+VR vevent (VC *V, VR x, TMS e) { return vmetafield(V, x, VEVENT(V, e)); }
 
 /* a check that table 't' has a layout without 'key', as the one seen; or 0, if that is too
    large for a layout, or has it with nil.  '*guard': as in 'vlayout' */
@@ -943,7 +973,13 @@ static int vreturn (VC *V, int pc) {
   int a = GETARG_A(i), n = (op == OP_RETURN0) ? 0 : (op == OP_RETURN1) ? 1 : GETARG_B(i) - 1;
   int k, f = V->frame, at = V->pc, func = VFUNC(F), to = F->result, want = F->want;
   if (n < 0) n = vtakeopen(V, a);
-  if (F->pcall == 1 && want > 0) { V->st.s[to++] = vkbool(V, 1); want--; }
+  if (F->str) {
+    VR r = n > 0 ? RD(a) : 0;
+    if (r) { vwant(V, r, TY_STR); VDECIDED(r); }  /* (else an error) */
+    if (r == 0 || VI(r)->ty != TY_STR) return fail(V->R, "v:string");
+    n = 1;
+  }
+  else if (F->pcall == 1 && want > 0) { V->st.s[to++] = vkbool(V, 1); want--; }
   if (want < 0) {
     want = n;
     if (!vopened(V, V->frames[F->parent].off, to, n)) return 0;
@@ -974,7 +1010,8 @@ static int vpushto (VC *V, int f, int end) {
   t->cs = (uint32_t)(F->want + 1) | (F->tail ? (uint32_t)CIST_TAIL : 0) |
           ((uint32_t)F->cm << CIST_CCMT);
   t->pc0 = ADDR(p->code + F->callpc + 1);
-  t->pc1 = ADDR(luaJ_postaddr(p, F->callpc));
+  t->pc1 = ADDR(GET_OPCODE(p->code[F->callpc]) == OP_TAILCALL ?  /* ('visstrcall') */
+                luaJ_pcaddr(p, F->callpc + 1) : luaJ_postaddr(p, F->callpc));
   if (F->mm) {  /* as 'mmframe' does it */
     t->st = JIT_ST_tr_pushmm;
     t->bn[0].off = t->cs;
@@ -984,7 +1021,7 @@ static int vpushto (VC *V, int f, int end) {
   else if (F->pcall == 1) {  /* and that of 'pcall'; 'to': the innermost one */
     t->st = JIT_ST_tr_pushpc;
     t->bn[0].off = 0;
-    t->bn[0].lsz = (uint32_t)(4 * (end - F->off + 1) + 2 * F->cm + F->tail);
+    t->bn[0].lsz = (uint32_t)(8 * (end - F->off + 1) + 4 * F->str + 2 * F->cm + F->tail);
     t->cs = (uint32_t)(F->want + 1) | (uint32_t)CIST_C;
   }
   else if (F->nextra) {

@@ -590,6 +590,7 @@ typedef struct VFrame {
   int mm;              /* called by an instruction that is no call */
   int cm;              /* a '__call' of what is called, which is its first argument */
   int pcall;           /* 1: 'pcall' calls it, 2: something in what that calls */
+  int str;             /* it is a '__tostring', and for 'pcall' read 'tostring' */
   int self;            /* its function is the region's own closure */
   int result, want;    /* the slot for its results, and how many, or -1: all */
   int nextra;          /* of one with '...': so many slots before it have its function
