@@ -606,7 +606,7 @@ static VR vformat (VC *V, VLibCall *c) {
   const char *s = ISK(f) ? getstr((TString *)V->example[f]) : "";
   while ((s = strchr(s, '%')) != NULL) {
     s += 1 + strspn(s + 1, "-0123456789.");
-    if (*s == '\0' || strchr("%sdxXfg", *s) == NULL) return vresults(V, c);
+    if (*s == '\0' || strchr("%sdxXefg", *s) == NULL) return vresults(V, c);
     s++;
   }
   return vnewstr(V, c);

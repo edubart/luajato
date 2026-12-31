@@ -136,17 +136,26 @@ static lua_Unsigned scaled (lua_Number n, int k) {
 }
 
 /*
+** The place of the first digit of 1e-4 <= a < 1e22: a is at least 10 to that power, and less
+** than to the next one.  (The floats 1e-1 to 1e-4 are above these numbers, so that the
+** comparisons are exact.)
+*/
+static int firstdigit (lua_Number a) {
+  static const lua_Number low[] = {1, 1e-1, 1e-2, 1e-3, 1e-4};
+  int i = 0;
+  if (a < 1) { while (i > -4 && a < low[-i]) i--; }
+  else while (a >= p10[i + 1]) i++;
+  return i;
+}
+
+/*
 ** The digits '*u' that '%.<p>g' writes for a > 0, p <= 18, and how many of them
 ** are after the point; or -1 when it writes an exponent (or k is too large).
-** (The floats 1e-1 to 1e-4 are above these numbers, so that the comparisons
-** find the exact place of the first digit.)
 */
 static int shortest (lua_Number a, int p, lua_Unsigned *u) {
-  static const lua_Number low[] = {1, 1e-1, 1e-2, 1e-3, 1e-4};
-  int i = 0, k = p - 1;
+  int k;
   if (!(a >= 1e-4) || !(a < p10[p])) return -1;
-  if (a < 1) { while (i < 4 && a < low[i]) i++; k += i; }
-  else while (a >= p10[++i]) k--;
+  k = p - 1 - firstdigit(a);
   if (k > 19) return -1;
   *u = scaled(a, k);
   if (k == 0 && *u >= (lua_Unsigned)p10[p]) return -1;
@@ -884,12 +893,31 @@ static const char *intdigits (char *e, lua_Integer v, int conv) {
   return e;
 }
 
-/* The same of |x| for '[.digits]f' or 'g' at '*f', which goes on to that letter; or NULL */
+/* the same of |x| for '%.<k>e', or NULL */
+static const char *expdigits (char *e, lua_Number x, int k) {
+  const lua_Number a = l_mathop(fabs)(x);
+  int i = 0;
+  lua_Unsigned u = 0;
+  if (k > 17 || !(a < 1e19)) return NULL;
+  if (a != 0) {
+    if (a < 1e-4) return NULL;
+    i = firstdigit(a);
+    if (k - i < 0 || k - i > 19) return NULL;
+    u = scaled(a, k - i);
+    if (u == (lua_Unsigned)p10[k + 1]) { u /= 10; i++; }  /* (rounded up) */
+  }
+  *--e = cast_char('0' + abs(i) % 10); *--e = cast_char('0' + abs(i) / 10);
+  *--e = (i < 0) ? '-' : '+'; *--e = 'e';
+  return pointdigits(e, u, k, k > 0 ? '.' : 0);
+}
+
+/* The same for '[.digits]' and 'e', 'f' or 'g' at '*f', which goes on to that letter; or NULL */
 static const char *fltdigits (char *e, lua_Number x, const char **f) {
   int k = 6;  /* precision */
   lua_Unsigned u = 0;
   if (**f == '.') { ++*f; k = twodigits(f); }
   if (decimalpoint() != '.') return NULL;
+  if (**f == 'e') return expdigits(e, x, k);
   if (**f == 'f') {
     if (k > 19 || (u = scaled(x, k)) == NOROOM) return NULL;
   }
@@ -901,7 +929,7 @@ static const char *fltdigits (char *e, lua_Number x, const char **f) {
 
 /*
 ** string.format (f, ...): '%%'; '%[-][width]s' of no object but a string;
-** '%[-|0][width]' and 'd', 'x' or 'X' of an integer, '[.digits]f' or 'g' of a number.
+** '%[-|0][width]' and 'd', 'x' or 'X' of an integer, '[.digits]' and 'e', 'f' or 'g' of a number.
 ** The library makes a string of a number for '%s', and a box for '%f' but
 ** at the start of the result (it asks for a whole buffer); this does not.
 */
