@@ -18,18 +18,18 @@
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1104,3 +1106,4 @@
+@@ -1109,3 +1111,4 @@
    }
 -  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1222,3 +1225,3 @@
+@@ -1227,3 +1230,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1307,3 +1310,3 @@
+@@ -1312,3 +1315,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
@@ -2436,6 +2436,11 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
+@@ -275,3 +275,3 @@
+     if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
+-    if (op == OP_JMP || VISCMP(op) || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP ||
++    if (op == OP_JMP || VISCMP(op) || (op == OP_FORPREP && !luaJ_mutated("t2.for.saw")) || op == OP_FORLOOP || op == OP_TFORLOOP ||
+         op == OP_TFORCALL || op == OP_LOADNIL) return 0;
 @@ -287,3 +287,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
@@ -2659,43 +2664,53 @@
 +  if (L->kill && !luaJ_mutated("t2.val.stored")) {  /* (what was stored may be the
 +                                                      index, too) */
      VR mk = vmarker(V);
-@@ -731,3 +736,3 @@
+@@ -697,3 +702,3 @@
+ static VR vlimit (VC *V, int pc, VR lim, int down) {
+-  const lua_Number most = -(lua_Number)LUA_MININTEGER;
++  const lua_Number most = luaJ_mutated("t2.for.most") ? 0x1p60 : -(lua_Number)LUA_MININTEGER;
+   VR end = vconstint(V, down ? LUA_MININTEGER : LUA_MAXINTEGER);
+@@ -705,3 +710,3 @@
+   }
+-  if (VFACT != NULL && !vfactat(V, siteof(VF->code + pc, AT_WAY))) {
++  if (VFACT != NULL && !luaJ_mutated("t2.for.huge") && !vfactat(V, siteof(VF->code + pc, AT_WAY))) {
+     VR m = vconstflt(V, down ? -most : most);
+@@ -747,3 +752,3 @@
      if (!ISK(c)) PURE(VO_GE, 0, c, vconstint(V, 0), 0);
 -    else if (KINT(c) < 0)
 +    else if (KINT(c) < 0 && !luaJ_mutated("t2.val.forfar"))
        return fail(V->R, "v:for");  /* (more than 2^63 - 1 steps of 1) */
-@@ -799,3 +804,4 @@
+@@ -815,3 +820,4 @@
    else guard = WORLD(VO_BOUND, 0, t, i, -1);
 -  vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
 +  if (nvars == 2 || !luaJ_mutated("t2.val.iter1"))
 +    vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
    vitems(V, &VF->seen[row], vrun(V, t, i, ty), ty);
-@@ -809,3 +815,4 @@
+@@ -825,3 +831,4 @@
    int o;
 -  while ((o = V->loops[l].outer) != 0 && bad < V->loops[o].was.nir) l = o;
 +  while ((o = V->loops[l].outer) != 0 && bad < V->loops[o].was.nir &&
 +         !luaJ_mutated("t2.obj.outermost")) l = o;
    return l;
-@@ -890,3 +897,3 @@
+@@ -906,3 +913,3 @@
      V->st.snap = 0;
 -    if (run)  /* (the new item is no value yet) */
 +    if (run && !luaJ_mutated("t2.val.runsnap"))  /* (the new item is no value yet) */
        vblock(V, no)->snap = vsnap(V, pc, &V->st);
-@@ -1064,2 +1071,3 @@
+@@ -1080,2 +1087,3 @@
      guard = PUREG(VO_NZ, 0, RD(a + 2), 0, 0, guard);
 +    if (!luaJ_mutated("t2.val.nextmoved"))
      PURE(VO_IS, ty[0], vnodekey(V, RD(a + 2), ty[0], &o[0], guard), RD(a + 3), 0);
-@@ -1074,3 +1082,3 @@
+@@ -1090,3 +1098,3 @@
    no = vmore(V, q, vconstint(V, 0), a, call, first, whole && !first);
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
-@@ -1194,3 +1202,3 @@
+@@ -1210,3 +1218,3 @@
         ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
 -  if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
 +  if (V->R->why == NULL && ty != LUA_TNONE && (G(V->R->L)->mt[ty] == NULL || luaJ_mutated("t2.val.raisesmt"))) return 1;
    vcut(V, VTHISINSTR); vforgive(V);
-@@ -1208,3 +1216,3 @@
+@@ -1224,3 +1232,3 @@
    if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
 -  else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
 +  else if (V->cure == CURE_T1 && f == 0 && !luaJ_mutated("t2.val.raises") && vraises(V, pc)) out = EX_T1;

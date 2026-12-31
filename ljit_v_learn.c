@@ -224,8 +224,8 @@ static int vnolearn (const TRFact *f) {
     default: break;
   }
   if (f->level > LEVEL_SEEN) return 1;
-  return (f->failed & FAILED_NUM) &&
-         !(isval && GET_OPCODE(*f->at.pc) == OP_CALL);  /* (table.remove) */
+  return (f->failed & FAILED_NUM) && !(isval &&  /* (table.remove, 'vlimit') */
+         (GET_OPCODE(*f->at.pc) == OP_CALL || GET_OPCODE(*f->at.pc) == OP_FORPREP));
 }
 
 /* the type that a slot has if it is no nil, when it had the types 'seen' and one of the
@@ -273,7 +273,7 @@ static int vslotsaw (const VC *V, int sn, int s) {
       return op == OP_CLOSURE ? 1 << TY_FN : vtier1saw(F->scan->p, k);
     if (op == OP_CALL && s > GETARG_A(i)) return 0;
     if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
-    if (op == OP_JMP || VISCMP(op) || op == OP_FORLOOP || op == OP_TFORLOOP ||
+    if (op == OP_JMP || VISCMP(op) || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP ||
         op == OP_TFORCALL || op == OP_LOADNIL) return 0;
   }
   return 0;

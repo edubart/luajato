@@ -692,6 +692,27 @@ static int vclose (VC *V, int pc) {
   return R->why == NULL;
 }
 
+/* the float limit 'lim' of the loop from 'pc' on, which counts in integers, as one of them.  It
+   is beyond them all, as 'math.huge' is, if a check of this instruction failed before.  Or 0 */
+static VR vlimit (VC *V, int pc, VR lim, int down) {
+  const lua_Number most = -(lua_Number)LUA_MININTEGER;
+  VR end = vconstint(V, down ? LUA_MININTEGER : LUA_MAXINTEGER);
+  if (ISK(lim)) {
+    lua_Number f = knum(V, lim);
+    if (down ? f < -most : f >= most) return end;
+    if (!(f >= -1e15 && f <= 1e15)) return 0;
+    return vconstint(V, (lua_Integer)(down ? l_mathop(ceil)(f) : l_floor(f)));
+  }
+  if (VFACT != NULL && !vfactat(V, siteof(VF->code + pc, AT_WAY))) {
+    VR m = vconstflt(V, down ? -most : most);
+    VWays w;
+    vbranch(V, VC_LE, down ? lim : m, down ? m : lim, &w);
+    if (vtakeway(V, &w, 0)) vexit(V, pc, EX_GUARD);
+    return vtakeway(V, &w, 1) ? end : 0;
+  }
+  return PURE(VO_LIBX, TY_INT, vtoexact(V, lim), 0, down ? VL_CEIL : VL_FLOOR);
+}
+
 /* the start of a counted loop at 'pc': its count, and the way without a turn */
 static int vforprep (VC *V, int pc) {
   Instruction i = VF->code[pc];
@@ -712,13 +733,8 @@ static int vforprep (VC *V, int pc) {
   if (down) by = vintarith(V, VO_SUB, vconstint(V, 0), step);
   if (!ISK(by)) PURE(VO_GE, 0, by, vconstint(V, 1), 0);
   else if (KINT(by) <= 0) return fail(V->R, "v:step");
-  if (VI(lim)->ty != TY_INT) {
-    lua_Number f = ISK(lim) ? knum(V, lim) : 0;
-    if (!(f >= -1e15 && f <= 1e15)) return fail(V->R, "v:for");
-    lim = ISK(lim) ? vconstint(V, (lua_Integer)(down ? l_mathop(ceil)(f) : l_floor(f)))
-        : PURE(VO_LIBX, TY_INT, vtoexact(V, lim), 0, down ? VL_CEIL : VL_FLOOR);
-  }
   vsnapnow(V);
+  if (VI(lim)->ty != TY_INT && (lim = vlimit(V, pc, lim, down)) == 0) return fail(V->R, "v:for");
   vbranch(V, VC_LE, down ? lim : init, down ? init : lim, &w);
   if (vtakeway(V, &w, 0)) {
     V->st.s[s] = V->st.s[s + 1] = V->st.s[s + 2] = VDEAD;
