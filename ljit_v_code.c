@@ -239,7 +239,7 @@ static int vdeoptcode (VC *V, const VSnap *s, const Instruction *u) {
   g->r = R->ref; g->v = R->ver; g->next = R->ver->guards; R->ver->guards = g;
   g->pc = u;
   for (F = &V->frames[s->frame]; F->parent > 0; F = &V->frames[F->parent]) ;
-  g->call = F->parent < 0 ? VFLD : VFUNC(F) - (F->pcall == 1);
+  g->call = F->parent < 0 ? VFLD : VCFUNC(F);
   g->slot = V->frames[s->frame].off;
   if (!(t = item(R, JIT_ST_tr_deopt))) return 0;
   t->pc1 = ADDR(g);

@@ -162,40 +162,54 @@
 -  if (!ttislcf(f) || getCcalls(L) + 1 >= LUAI_MAXCCALLS ||
 +  if (!ttislcf(f) || !ok("next.ccalls", getCcalls(L) + 1 < LUAI_MAXCCALLS) ||
        !luaJ_libcall(L, L->ci, func, fvalue(f), nresults))
-@@ -120,3 +125,3 @@
+@@ -108,3 +113,3 @@
+   if (l_unlikely(luaD_pcall(L, f, ud, savestack(L, func + (x ? 4 : 2)),
+-                            x ? savestack(L, func + 2) : 0) != LUA_OK)) {
++                            x && !luaJ_mutated("t2.xpcall.handler") ? savestack(L, func + 2) : 0) != LUA_OK)) {
+     setbfvalue(s2v(L->top.p));  /* false and the message, as 'finishpcall' */
+@@ -121,3 +126,3 @@
    int n;
 -  if (yieldable(L) || o <= func)
 +  if (!ok("pcall.ny", !yieldable(L)) || !ok("pcall.arg", o > func))
      return luaJ_pcall(L);
-@@ -155,4 +160,4 @@
-   fci->callstatus = cast_uint((str ? 1 : LUA_MULTRET) + 1) | CIST_FRESH |
+@@ -162,4 +167,4 @@
+   fci->callstatus = cast_uint((by == BY_TOSTRING ? 1 : LUA_MULTRET) + 1) | CIST_FRESH |
 -                    (n % 2 ? CIST_TAIL : 0) |
 -                    (cast_uint(n / 2 % 2) << CIST_CCMT);
 +                    (n % 2 && !luaJ_mutated("t2.pcall.tail") ? CIST_TAIL : 0) |
 +                    (luaJ_mutated("t2.pcall.cm") ? 0 : cast_uint(n / 2 % 2) << CIST_CCMT);
-   fci->top.p = (StkId)((char *)(func + 2) + fsize);
-@@ -167,3 +172,3 @@
+   fci->top.p = (StkId)((char *)(func + 1) + fsize);
+@@ -174,3 +179,3 @@
    L->ci = r.ci;
 -  L->nCcalls += r.inc;
 +  if (!luaJ_mutated("t2.pcall.count")) L->nCcalls += r.inc;
    luaJ_testtop(L, r.ci);
-@@ -199,3 +204,3 @@
+@@ -190,6 +195,6 @@
+   pci->u.c.k = luaJ_finishpcall;
+-  pci->u.c.ctx = x ? 2 : 0;  /* (what 'finishpcall' leaves out) */
++  pci->u.c.ctx = x && !luaJ_mutated("t2.xpcall.ctx") ? 2 : 0;  /* (what 'finishpcall' leaves out) */
+   pci->u2.funcidx = cast_int(savestack(L, pci->func.p + (x ? 4 : 2)));
+   pci->u.c.old_errfunc = L->errfunc;
+-  L->errfunc = x ? savestack(L, pci->func.p + 2) : 0;
++  L->errfunc = x && !luaJ_mutated("t2.xpcall.cohandler") ? savestack(L, pci->func.p + 2) : 0;
+   setoah(pci, L->allowhook);
+@@ -207,3 +212,3 @@
    Rest r;
 -  r.ci = ci; r.inc = nyci + mm;
 +  r.ci = ci; r.inc = (luaJ_mutated("t2.tostring.yield") ? 1 : nyci) + mm;
    callrest(L, &r);
-@@ -203,3 +208,3 @@
+@@ -211,3 +216,3 @@
    lua_unlock(L);
 -  if (!lua_isstring(L, -1))  /* (as 'luaL_tolstring') */
 +  if (!lua_isstring(L, -1) && !luaJ_mutated("t2.tostring.result"))  /* (as 'luaL_tolstring') */
      luaL_error(L, "'__tostring' must return a string");
-@@ -222,3 +227,4 @@
+@@ -230,3 +235,4 @@
    for (; isLua(pci); pci = pci->previous)
 -    mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost);
 +    mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost &&
 +           !luaJ_mutated("t2.pcall.mm"));
    old = L->nCcalls -= mm;
-@@ -228,6 +234,6 @@
+@@ -236,6 +242,6 @@
    ci = pci->previous;
 -  if (luaJ_trapped(L, ci))
 +  if (!luaJ_mutated("t2.pcall.poll") && luaJ_trapped(L, ci))
@@ -204,18 +218,18 @@
 -  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL)
 +  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL && !luaJ_mutated("t2.tostring.tail"))
      base = ci->func.p + 1;  /* (there is nothing after such a call but the next instruction) */
-@@ -258,3 +264,4 @@
+@@ -266,3 +272,4 @@
    api_checknelems(L, n);
 -  if (L->hookmask != 0 || (nci->callstatus & CIST_TBC))
 +  if (!ok("ccall.hook", L->hookmask == 0) ||
 +      !ok("ccall.tbc", !(nci->callstatus & CIST_TBC)))
      luaD_poscall(L, nci, n);
-@@ -299,3 +306,3 @@
+@@ -307,3 +314,3 @@
       stub X1 would do) */
 -  if (luaJ_trapped(L, ci))
 +  if (!luaJ_mutated("t1.call.cpoll") && luaJ_trapped(L, ci))
      return (uintptr_t)ci | J_INTERP;
-@@ -317,3 +324,3 @@
+@@ -325,3 +332,3 @@
    base = ci->func.p + 1; ci = ci->previous; \
 -  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
 +  if (l_unlikely(L->hookmask) && !luaJ_mutated("t1.tail.hook")) luaJ_mmreturned(L, ci); \
@@ -2207,7 +2221,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -739,3 +739,3 @@
+@@ -741,3 +741,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2274,39 +2288,39 @@
    }
 -  if (Q->known) Q->known = CALLEE_LAST;  /* (it was the C function) */
 +  if (Q->known && !luaJ_mutated("t2.call.pcallfn")) Q->known = CALLEE_LAST;  /* (it was the C function) */
-   if ((C->tail || C->want < 0 || Q->str) &&
-@@ -796,3 +797,3 @@
+   if ((C->tail || C->want < 0 || Q->by == BY_TOSTRING) &&
+@@ -809,3 +810,3 @@
    const VFrame *F = VF;
 -  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT;
 +  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT && !luaJ_mutated("t2.val.catplace");
    int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
-@@ -865,3 +866,3 @@
+@@ -878,3 +879,3 @@
      VR guard = 0;
 -    if (!vlacks(V, *t, key, &guard)) return 0;
 +    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, &guard)) return 0;
      m = vevent(V, *t, e);
-@@ -924,4 +925,4 @@
+@@ -937,4 +938,4 @@
    if (!learned && h->asize == 0 && isdummy(h)) {  /* it has nothing at all */
 -    if (!vlayout(V, t, &guard)) return 0;
 -    PURE(VO_IS, 0, ARRAYOF(t), vconstint(V, 0), 0);
 +    if (!luaJ_mutated("t2.val.keynodes") && !vlayout(V, t, &guard)) return 0;
 +    if (!luaJ_mutated("t2.val.keyarray")) PURE(VO_IS, 0, ARRAYOF(t), vconstint(V, 0), 0);
    }
-@@ -932,2 +933,3 @@
+@@ -945,2 +946,3 @@
      if ((is = vonetype(vtypesat(V, 1 << TY_NIL | 1 << is))) < TY_OPT) is = TY_WAYS;
 +    if (!learned && luaJ_mutated("t2.val.keyraw")) r = k; else
      r = vany(V, t, 0, k, VRAW, learned ? is : TY_NIL);
-@@ -949,3 +951,3 @@
+@@ -962,3 +964,3 @@
        V->st.snap = 0;
 -      if (f && f->level > LEVEL_SEEN) {  /* (tables of several classes) */
 +      if (f && f->level > LEVEL_SEEN && !luaJ_mutated("t2.val.keyclass")) {  /* (tables of several classes) */
          vexit(V, pc, EX_T1);
-@@ -1013,3 +1015,3 @@
+@@ -1026,3 +1028,3 @@
    t->cs = (uint32_t)(F->want + 1) | (F->tail ? (uint32_t)CIST_TAIL : 0) |
 -          ((uint32_t)F->cm << CIST_CCMT);
 +          (luaJ_mutated("t2.val.callcm") ? 0 : (uint32_t)F->cm << CIST_CCMT);
    t->pc0 = ADDR(p->code + F->callpc + 1);
-@@ -1038,3 +1040,4 @@
+@@ -1051,3 +1053,4 @@
    int end = V->frames[f].off + V->frames[f].scan->p->maxstacksize;
 -  return vpushto(V, f, open > end ? open : end);  /* (open results may lie above it) */
 +  return vpushto(V, f, open > end && !luaJ_mutated("t2.pcall.open") ? open : end);  /* (open
@@ -2992,6 +3006,11 @@
 -      if (VISLAST(op) && op != OP_TAILCALL)
 +      if (VISLAST(op) && (op != OP_TAILCALL || luaJ_mutated("t2.val.tailvars")))
          *live = u;  /* (variables end here, but C functions called so still see them) */
+@@ -420,3 +422,3 @@
+     memset(on + f, 1, (size_t)(F->off - f));  /* (its function, and the extra arguments) */
+-    if (f > VCFUNC(F) + 1) on[f - 1] = 1;  /* (the handler of 'xpcall') */
++    if (f > VCFUNC(F) + 1 && !luaJ_mutated("t2.xpcall.live")) on[f - 1] = 1;  /* (the handler of 'xpcall') */
+   }
 --- a/ljit_v_table.c
 +++ b/ljit_v_table.c
 @@ -133,3 +133,3 @@
