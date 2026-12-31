@@ -34,7 +34,8 @@ enum {S_INT = LUA_VNUMINT, S_FLT = LUA_VNUMFLT, S_STR = LUA_TSTRING, S_COLL,
 /* do strings have the order of their bytes? */
 #if defined(__GLIBC__)
 #include <langinfo.h>
-#define bytesorder()	(nl_langinfo(_NL_COLLATE_NRULES) == NULL)
+/* (a number: only the lower half of the pointer is set) */
+#define bytesorder()	((uint32_t)(uintptr_t)nl_langinfo(_NL_COLLATE_NRULES) == 0)
 #else
 #define bytesorder()	0
 #endif
