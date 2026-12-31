@@ -171,7 +171,6 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   unsigned char *code = NULL;
   void **kept = &luaJ_t2_stats(G(L)->jit)->mem;
   memset(R, 0, sizeof(*R));
-  if (g == NULL) luaJ_keepfn(L, NULL);
   if ((R->ver = newver(L, r, g)) == NULL) return 0;
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
   R->early = r->fun && g == NULL;

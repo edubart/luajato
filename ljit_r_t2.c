@@ -186,6 +186,7 @@ int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGua
   JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
   int ok;
   if (r->full == t->nfree) return 0;
+  if (g == NULL) luaJ_keepfn(L, NULL);  /* (may collect, as 'luaJ_makeroom') */
   do {
     t->full = 0;
     JIT_QUIET(ok = costof(2, luaJ_tr_compile(L, ci, r, g)))
