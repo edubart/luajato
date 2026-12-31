@@ -316,8 +316,6 @@ static int vobset (VC *V, VR r, const TString *key, lua_Integer i, VR v) {
       }
     }
     else {
-      /* (an exit that has no memory for it would raise the error around the 'pcall') */
-      if (isnew && !place && VF->pcall) return 0;
       if (isnew || !place || o->bare)
         VDECIDED(v);  /* (nil or not: the order of the keys depends on it) */
       if (isnew && VI(v)->ty == TY_NIL) {  /* no new key */
