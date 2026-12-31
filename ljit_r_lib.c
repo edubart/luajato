@@ -388,7 +388,8 @@ static Table *listarg (lua_State *L, StkId a, int n) {
 static void slide (void *to, const void *from, size_t n) {
   char *t = (char *)to;
   const char *f = (const char *)from;
-  if (t < f) for (; n > 1024; t += 1024, f += 1024, n -= 1024) memmove(t, f, 1024);
+  if ((uintptr_t)t < (uintptr_t)f)  /* (maybe of two tables) */
+    for (; n > 1024; t += 1024, f += 1024, n -= 1024) memmove(t, f, 1024);
   memmove(t, f, n);
 }
 

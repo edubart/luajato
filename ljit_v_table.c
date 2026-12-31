@@ -1016,7 +1016,8 @@ static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
   const TValue *base = s2v(V->R->base);
   const VFrame *F = VF;
-  int i = 0, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
+  int i = 0, s = ((uintptr_t)o >= (uintptr_t)base &&  /* ('o' may be anywhere) */
+                  (uintptr_t)o < (uintptr_t)s2v(V->R->base + p->maxstacksize)) ?
                 (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }

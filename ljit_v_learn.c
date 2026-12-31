@@ -10,7 +10,7 @@
 
 /* the value in slot 's' of the live frame, or NULL */
 static const TValue *frameval (TR *R, int s) {
-  return R->base + s < R->L->stack_last.p ? s2v(R->base + s) : NULL;
+  return s < R->L->stack_last.p - R->base ? s2v(R->base + s) : NULL;
 }
 
 void freever (struct JitState *js, TRVer *v) {
@@ -113,7 +113,8 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
     if (o->r[i].ver == NULL) continue;
     for (f = o->r[i].ver->fact, e = f + o->r[i].ver->nfact; f < e; f++) {
       const Instruction *at = f->at.pc;
-      if (f->at.part != AT_VALUE || at < code + r->head || at > code + r->end) continue;
+      if (f->at.part != AT_VALUE || (uintptr_t)at < (uintptr_t)(code + r->head) ||
+          (uintptr_t)at > (uintptr_t)(code + r->end)) continue;  /* (or of an inlined function) */
       if (GET_OPCODE(*at) != OP_GETTABLE && GET_OPCODE(*at) != OP_GETI &&
           GET_OPCODE(*at) != OP_SETTABLE && GET_OPCODE(*at) != OP_SETI &&
           GET_OPCODE(*at) != OP_CLOSURE) continue;
