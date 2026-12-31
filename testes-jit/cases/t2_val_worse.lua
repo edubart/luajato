@@ -1,7 +1,7 @@
 -- A region that would run instructions of a loop as in tier 1, which the loop's own region
 -- does not, is not kept ('vworse').
 -- threshold: 50
--- decide: rejected 2;
+-- decide: rejected 1;
 
 -- what the field has was made by the function: it is not known which function it is
 local function calls (n)

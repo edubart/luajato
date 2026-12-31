@@ -5,7 +5,7 @@
 -- LUA_JIT_THRESHOLD=0 LUA_JIT_STATS=1 the tier-2 statistics line must
 -- contain each of them; how many regions depends on the path of the binary).
 -- Every value is printed.
--- decide: inlined: compiled 3,
+-- decide: inlined: compiled 11,
 collectgarbage("stop")  -- (when the collector runs changes how much is compiled)
 local case = dofile((arg[0]:match(".*/") or "") .. "_harness.lua")
 

@@ -2270,43 +2270,43 @@
 -  return next ? CALLEE_KNOWN : CALLEE_LAST;
 +  return next || luaJ_mutated("t2.val.callee") ? CALLEE_KNOWN : CALLEE_LAST;
  }
-@@ -679,3 +680,3 @@
-   C->fn = f; C->a++; C->b--; C->pcall = 1;
--  if (C->known) C->known = CALLEE_LAST;  /* (it was 'pcall') */
-+  if (C->known && !luaJ_mutated("t2.call.pcallfn")) C->known = CALLEE_LAST;  /* (it was 'pcall') */
-   V->mm = 1;
-@@ -793,3 +794,3 @@
+@@ -673,3 +674,3 @@
+   }
+-  if (Q->known) Q->known = CALLEE_LAST;  /* (it was the C function) */
++  if (Q->known && !luaJ_mutated("t2.call.pcallfn")) Q->known = CALLEE_LAST;  /* (it was the C function) */
+   if ((C->tail || C->want < 0 || Q->str) &&
+@@ -796,3 +797,3 @@
    const VFrame *F = VF;
 -  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT;
 +  int cat = GET_OPCODE(F->code[pc]) == OP_CONCAT && !luaJ_mutated("t2.val.catplace");
    int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
-@@ -862,3 +863,3 @@
+@@ -865,3 +866,3 @@
      VR guard = 0;
 -    if (!vlacks(V, *t, key, &guard)) return 0;
 +    if (!luaJ_mutated("t2.val.indexlacks") && !vlacks(V, *t, key, &guard)) return 0;
      m = vevent(V, *t, e);
-@@ -921,4 +922,4 @@
+@@ -924,4 +925,4 @@
    if (!learned && h->asize == 0 && isdummy(h)) {  /* it has nothing at all */
 -    if (!vlayout(V, t, &guard)) return 0;
 -    PURE(VO_IS, 0, ARRAYOF(t), vconstint(V, 0), 0);
 +    if (!luaJ_mutated("t2.val.keynodes") && !vlayout(V, t, &guard)) return 0;
 +    if (!luaJ_mutated("t2.val.keyarray")) PURE(VO_IS, 0, ARRAYOF(t), vconstint(V, 0), 0);
    }
-@@ -929,2 +930,3 @@
+@@ -932,2 +933,3 @@
      if ((is = vonetype(vtypesat(V, 1 << TY_NIL | 1 << is))) < TY_OPT) is = TY_WAYS;
 +    if (!learned && luaJ_mutated("t2.val.keyraw")) r = k; else
      r = vany(V, t, 0, k, VRAW, learned ? is : TY_NIL);
-@@ -946,3 +948,3 @@
+@@ -949,3 +951,3 @@
        V->st.snap = 0;
 -      if (f && f->level > LEVEL_SEEN) {  /* (tables of several classes) */
 +      if (f && f->level > LEVEL_SEEN && !luaJ_mutated("t2.val.keyclass")) {  /* (tables of several classes) */
          vexit(V, pc, EX_T1);
-@@ -1010,3 +1012,3 @@
+@@ -1013,3 +1015,3 @@
    t->cs = (uint32_t)(F->want + 1) | (F->tail ? (uint32_t)CIST_TAIL : 0) |
 -          ((uint32_t)F->cm << CIST_CCMT);
 +          (luaJ_mutated("t2.val.callcm") ? 0 : (uint32_t)F->cm << CIST_CCMT);
    t->pc0 = ADDR(p->code + F->callpc + 1);
-@@ -1035,3 +1037,4 @@
+@@ -1038,3 +1040,4 @@
    int end = V->frames[f].off + V->frames[f].scan->p->maxstacksize;
 -  return vpushto(V, f, open > end ? open : end);  /* (open results may lie above it) */
 +  return vpushto(V, f, open > end && !luaJ_mutated("t2.pcall.open") ? open : end);  /* (open
