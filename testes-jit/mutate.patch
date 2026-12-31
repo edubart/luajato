@@ -2793,11 +2793,16 @@
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
 @@ -1239,3 +1250,3 @@
+   ty = VI(r = RD(s))->ty;
+-  if (V->R->why == NULL && ty == TY_TAB && GET_OPCODE(i) == OP_CALL &&
++  if (V->R->why == NULL && ty == TY_TAB && GET_OPCODE(i) == OP_CALL && !luaJ_mutated("t2.val.raisescall") &&
+       vmeta(V, r, &guard) == 0 && V->R->why == NULL) return 1;
+@@ -1243,3 +1254,3 @@
         ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
 -  if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
 +  if (V->R->why == NULL && ty != LUA_TNONE && (G(V->R->L)->mt[ty] == NULL || luaJ_mutated("t2.val.raisesmt"))) return 1;
    vcut(V, VTHISINSTR); vforgive(V);
-@@ -1253,3 +1264,3 @@
+@@ -1257,3 +1268,3 @@
    if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
 -  else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
 +  else if (V->cure == CURE_T1 && f == 0 && !luaJ_mutated("t2.val.raises") && vraises(V, pc)) out = EX_T1;
