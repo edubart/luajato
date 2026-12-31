@@ -713,8 +713,8 @@ static int vobmake (VC *V, VR r, int s, const VSlot *f, int n, int top) {
     for (; l > 0 && on[l - 1] > k; l--) on[l] = on[l - 1];  /* (in their order) */
     on[l] = (unsigned char)k; j++;
   }
-  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)
-    c = o->tpl;  /* ('luaJ_h_real' adds them) */
+  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)  /* too large, or no memory */
+    return fail(V->R, "v:late key");
   memset(&y, 0, sizeof(y));
   y.na = o->tpl->t.asize;  /* (without a template it grows step by step) */
   y.nh = isdummy(&o->tpl->t) ? 0 : sizenode(&o->tpl->t);

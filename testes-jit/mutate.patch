@@ -212,37 +212,41 @@
 -  if (!lua_isstring(L, -1))  /* (as 'luaL_tolstring') */
 +  if (!lua_isstring(L, -1) && !luaJ_mutated("t2.tostring.result"))  /* (as 'luaL_tolstring') */
      luaL_error(L, "'__tostring' must return a string");
-@@ -228,3 +233,4 @@
+@@ -226,3 +231,3 @@
+   base = ci->func.p + 1; ci = ci->previous; \
+-  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
++  if (l_unlikely(L->hookmask) && !luaJ_mutated("t1.tail.hook")) luaJ_mmreturned(L, ci); \
+   else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
+@@ -244,3 +249,4 @@
    for (; isLua(pci); pci = pci->previous)
 -    mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost);
 +    mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost &&
 +           !luaJ_mutated("t2.pcall.mm"));
    old = L->nCcalls -= mm;
-@@ -234,6 +240,6 @@
+@@ -250,5 +256,5 @@
    ci = pci->previous;
--  if (luaJ_trapped(L, ci))
-+  if (!luaJ_mutated("t2.pcall.poll") && luaJ_trapped(L, ci))
-     return (uintptr_t)ci | J_INTERP;
+-  if (luaJ_trapped(L, ci)) {
++  if (!luaJ_mutated("t2.pcall.poll") && luaJ_trapped(L, ci)) {
+     Instruction i = ci->u.l.savedpc[-1];
+-    if (GET_OPCODE(i) != OP_TAILCALL) return (uintptr_t)ci | J_INTERP;
++    if (GET_OPCODE(i) != OP_TAILCALL || luaJ_mutated("t2.pcall.tailhook")) return (uintptr_t)ci | J_INTERP;
+     if (TESTARG_k(i)) luaF_closeupval(L, ci->func.p + 1);
+@@ -259,3 +265,3 @@
    base = pci->func.p + 1;  /* (its results are from 'func' on) */
 -  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL)
 +  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL && !luaJ_mutated("t2.tostring.tail"))
      base = ci->func.p + 1;  /* (there is nothing after such a call but the next instruction) */
-@@ -264,3 +270,4 @@
+@@ -286,3 +292,4 @@
    api_checknelems(L, n);
 -  if (L->hookmask != 0 || (nci->callstatus & CIST_TBC))
 +  if (!ok("ccall.hook", L->hookmask == 0) ||
 +      !ok("ccall.tbc", !(nci->callstatus & CIST_TBC)))
      luaD_poscall(L, nci, n);
-@@ -305,3 +312,3 @@
+@@ -327,3 +334,3 @@
       stub X1 would do) */
 -  if (luaJ_trapped(L, ci))
 +  if (!luaJ_mutated("t1.call.cpoll") && luaJ_trapped(L, ci))
      return (uintptr_t)ci | J_INTERP;
-@@ -323,3 +330,3 @@
-   base = ci->func.p + 1; ci = ci->previous; \
--  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
-+  if (l_unlikely(L->hookmask) && !luaJ_mutated("t1.tail.hook")) luaJ_mmreturned(L, ci); \
-   else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
 --- a/ljit_r_lib.c
 +++ b/ljit_r_lib.c
 @@ -56,2 +56,4 @@
@@ -2546,22 +2550,27 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
-@@ -276,3 +276,3 @@
+@@ -15,3 +15,3 @@
+   if (o && ttisLclosure(o) && clLvalue(o)->nupvalues > 0 &&
+-      clLvalue(o)->upvals[clLvalue(o)->nupvalues - 1] == NULL) return &G(R->L)->nilvalue;
++      clLvalue(o)->upvals[clLvalue(o)->nupvalues - 1] == NULL && !luaJ_mutated("t2.val.halfmade")) return &G(R->L)->nilvalue;
+   return o;
+@@ -280,3 +280,3 @@
      if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
 -    if (op == OP_JMP || VISCMP(op) || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP ||
 +    if (op == OP_JMP || VISCMP(op) || (op == OP_FORPREP && !luaJ_mutated("t2.for.saw")) || op == OP_FORLOOP || op == OP_TFORLOOP ||
          op == OP_TFORCALL || op == OP_LOADNIL) return 0;
-@@ -288,3 +288,3 @@
+@@ -292,3 +292,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -447,3 +447,3 @@
+@@ -451,3 +451,3 @@
    g->turn = l_castS2U(ivalue(o));
 -  return last > g->turn ? last - g->turn : endsearly(r) ? 0 : last;
 +  return last > g->turn ? last - g->turn : endsearly(r) && !luaJ_mutated("t2.ver.endsearly") ? 0 : last;
  }
-@@ -461,4 +461,4 @@
+@@ -465,4 +465,4 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
 -  if (!often && g->nturn / 32 >= g->n) {  /* rare: what helps would slow all turns down */
@@ -3052,11 +3061,16 @@
 -                     held->n[VI(v)->k] == 1)) && vsameob(V, L->start, h, V->st.s, v);
 +                     (held->n[VI(v)->k] == 1 || luaJ_mutated("t2.obj.shared")))) && vsameob(V, L->start, h, V->st.s, v);
  }
-@@ -715,3 +720,3 @@
+@@ -715,4 +720,8 @@
    }
--  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)
-+  if ((c = vlatetpl(V, o, on, j)) == NULL && (!o->bare || luaJ_mutated("t2.obj.bare")))
-     c = o->tpl;  /* ('luaJ_h_real' adds them) */
+-  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)  /* too large, or no memory */
++  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare) {  /* too large, or no memory */
++    if (luaJ_mutated("t2.obj.many")) c = o->tpl;
++    else
+     return fail(V->R, "v:late key");
++  }
++  if (c == NULL && luaJ_mutated("t2.obj.bare")) c = o->tpl;
+   memset(&y, 0, sizeof(y));
 --- a/ljit_v_regs.c
 +++ b/ljit_v_regs.c
 @@ -76,2 +76,3 @@
