@@ -530,6 +530,7 @@ void vprove (VC *V, VR r, VR guard) {
   if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
   if (r < V->mark.nir) vkeep(V, Q, sizeof(*Q));
   Q->guard = guard ? guard : VF->guard; Q->a = i->a; Q->early = 0;
+  Q->here = guard && VI(guard)->op == VO_NOP;
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
     VR fn;
@@ -561,8 +562,10 @@ static int vbefore (const VC *V, VR u, VR r) {
 /* is 'r' behind 'by' because of the guards that it and its operands name? */
 static int vnames (const VC *V, VR r, VR by) {
   const VProof *Q = &V->proof[r];
+  int here;
   if (r == 0 || ISK(r)) return 0;
-  return r == by || (Q->guard && vbefore(V, by, Q->guard) && vbefore(V, Q->guard, r)) ||
+  here = Q->here && VI(by)->block == VI(Q->guard)->block;
+  return r == by || (Q->guard && (here || vbefore(V, by, Q->guard)) && vbefore(V, Q->guard, r)) ||
          (Q->a && vnames(V, Q->a, by)) || VI(r)->b == by;
 }
 

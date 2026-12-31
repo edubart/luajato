@@ -1105,6 +1105,7 @@ V_FUNC void vlintnamed (const VC *V, VR v);
 typedef struct VProof {  /* of a value, see 'vprove' */
   VR by, obj;          /* what says that it is safe, and that 'a' is an object; or 0 */
   VR guard, a;         /* the guard and 'a' that it was made with */
+  int here;            /* the guard is one of 'vhere': it stands for all of its block */
   VR world, tags[VK_UPTAG - VK_TAGINT + 1];  /* the versions of memory then, ... */
   VR before[VK_UPTAG - VK_TAGINT + 1];  /* ... and where it stands, maybe before loops */
   VR fn;               /* what says which function this value is */
