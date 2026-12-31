@@ -928,6 +928,19 @@ static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
   if (ty == 0 || (ty == TY_NIL) != (VI(v)->ty == TY_NIL)) vclobber(V, VBIT(VK_KEYS));
 }
 
+/* The type to expect of field 'key' of 't', which has nil in the table that was seen.  If that is
+   the model of a table made here, the nil is what it was made with, and what was stored there
+   since then is not known, but its type is probably that of the other fields of this name */
+static int vstoredty (VC *V, VR t, const TString *key) {
+  const Table *h = vtable(V, t);
+  int ty;
+  VR r;
+  if (ISFRESH(t)) return TY_NIL;
+  for (r = V->chain[VO_NEW]; r && V->example[r] != h; r = VI(r)->prev) ;
+  ty = r ? vonetype(vnametypes(V, key, 0) & ~(1 << TY_NIL)) : 0;
+  return ty != 0 && ty < TY_OPT ? ty : TY_NIL;
+}
+
 /* field 'key' of table 't': loaded, or 'v' is stored.  'guard': what 't' needs */
 VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
   const TRFact *f = VFACT;
@@ -950,6 +963,7 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
   seen = f && ISNUMTY(ty) && (f->failed & FAILED_INT) ? nums : 1 << ty;
   seen = vnametypes(V, key, seen);  /* (integers at first, and then floats: most often in
                                        the fields of this name everywhere) */
+  if (ty == TY_NIL && !meta) ty = vstoredty(V, t, key);
   if (!ISFRESH(t)) {
     if (v && f && ((f->failed & FAILED_OTHER) || f->level > LEVEL_SEEN))
       ty = 0;  /* (it was another each time) */
@@ -962,7 +976,11 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
       P.guard = vemit(V, VO_TAG, TY_STR, P.base, 0, 0, P.off + (int)offsetof(Node, u.key_tt),
                       VK_TAGS, P.guard);
   }
-  if (v) { vputfield(V, t, &P, v, ty); return 0; }
+  if (v) {
+    (void)vnametypes(V, key, VI(v)->ty == TY_MIX ? nums : 1 << VI(v)->ty);
+    vputfield(V, t, &P, v, ty);
+    return 0;
+  }
   if (ty != TY_NIL) return vreadat(V, &P, ty);
   if (!meta) return vinherit(V, t, key);
   V->R->why = "v:field"; return 1;  /* (metamethods are not inherited) */
