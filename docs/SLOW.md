@@ -10,6 +10,7 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 | Thousands of small functions with short loops, or coroutines, all called about equally often | 2 to 4 times | `LUA_JIT=0` |
 | With the collector stopped, making unused tables in an inner loop or a function until `collectgarbage("count")` has grown | 100 times and more | count turns |
 | A `while` with thousands of short `if`s | 1.5 to 2 times | |
+| A chain of thousands of `elseif`s whose arms assign, when most of them are tried each time | 3 times | a table of functions |
 
 ## Slower than need be
 
