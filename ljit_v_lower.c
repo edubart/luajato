@@ -46,9 +46,9 @@ void vgoto (VC *V, int pc, int cold) {
   vheld(V, &V->st, VAT(S, pc), &h);
   /* values of loops that it leaves */
   for (s = V->nloops ? 0 : V->nobnames; s < V->nobnames; s = VNEXT(s)) {
-    VR r = V->st.s[s];
+    VR r = V->st.s[s].raw;
     if (r == VDEAD || !(r & VLAZY) || !vleaves(V, r & 0xff, pc)) continue;
-    V->st.s[s] = h.on[s] ? RDSLOT(s) : VDEAD;
+    WRSLOT(s, h.on[s] ? RDSLOT(s) : VDEAD);
   }
   vpend(V, V->frame, pc, cold);
 }
@@ -123,9 +123,9 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
   int s;
   vlive(V, q, pc, on);
   for (s = 0; s < V->top; s++)  /* (first: it may leave) */
-    if (on[s] && VOBNAME(q->s[s])) vrealinstate(V, q, q->s[s]);
+    if (on[s] && VOBNAME(q->s[s].raw)) vrealinstate(V, q, q->s[s].raw);
   for (s = 0; s < V->top; s++) {
-    VR r = q->s[s];
+    VR r = q->s[s].raw;
     int any = VKNOWN(r) && VI(r)->op == VO_SLOT && VI(r)->guess == 0;
     if (r == 0 || r == VDEAD) continue;
     if (!on[s] && !(all && VKNOWN(r) && (any || (ISPTR(VI(r)->ty) && !VISFNEW(r))))) continue;
@@ -134,14 +134,14 @@ void vstoreall (VC *V, VState *q, int pc, int all) {
       if (VI(r)->k == s) continue;
       r = append(V, VO_COPY, 0, 0, 0, 0, s, q->block);
       vstored(V, r, q->snap);
-      VNEW(r)->d = (VR)VI(q->s[s])->k;
+      VNEW(r)->d = (VR)VI(q->s[s].raw)->k;
       if (s < VSETBITS) set |= VSBIT(s);
       continue;
     }
     r = vread(V, q, s);
     if (VISFNEW(r)) {  /* and all that come after */
       for (vfnreal(V, r); s < V->top; s++)
-        if (on[s] && VKNOWN(q->s[s]) && VISFNEW(q->s[s])) vfnreal(V, q->s[s]);
+        if (on[s] && VKNOWN(q->s[s].raw) && VISFNEW(q->s[s].raw)) vfnreal(V, q->s[s].raw);
       return;
     }
     if (vinslot(V, r, s)) continue;
@@ -172,11 +172,11 @@ int vnewera (VC *V, int b, int pc, int call, VSet set) {
   E->up = VERA(q); E->from = (VR)V->nir; E->call = call; E->depth = VF->depth;
   for (s = 0; s < V->top; s++) {
     int isnew = s >= VF->off && s < VF->off + VSLOTS && (set >> (s - VF->off) & 1);
-    E->old[s] = isnew ? VDEAD : q->s[s];
-    if (isnew) q->s[s] = 0;
+    E->old[s] = isnew ? VDEAD : q->s[s].raw;
+    if (isnew) q->s[s] = NAMED(0);
   }
   vlive(V, q, pc, on);
-  for (s = 0; s < V->top; s++) q->s[s] = on[s] ? 0 : VDEAD;
+  for (s = 0; s < V->top; s++) q->s[s] = NAMED(on[s] ? 0 : VDEAD);
   for (; s < VFLD; s++) E->old[s] = VDEAD;
   memset(&q->s[VFLD], 0, (VNAMES - VFLD) * sizeof(VR));  /* (no objects) */
   vblock(V, b)->era = (VR)V->neras;
@@ -242,7 +242,7 @@ static int viterates (VC *V, VR r) {
 /* is a Lua function, a table that calls one, or the iterator of 'pairs' or 'ipairs', expected in
    register 'a' of the region's function? */
 static int visfn (VC *V, int a) {
-  VR r = V->st.s[a];
+  VR r = V->st.s[a].raw;
   const void *ex = NULL;
   const TRFact *f;
   int ty, opt;
@@ -295,7 +295,7 @@ int vtier1 (VC *V, int pc) {
   kind = op == OP_CALL ? vdirect(V, pc, &q) : 0;
   if (kind == 2) {  /* (it stores the function) */
     if (V->nobjs) vsnapnow(V);  /* (an argument that becomes a table now needs an exit) */
-    V->st.s[VF->off + GETARG_A(i)] = VDEAD;
+    WR(GETARG_A(i), VDEAD);
   }
   vexis(V, vputt1(V, pc, kind), q);
   V->st.open = 0;
@@ -374,7 +374,7 @@ int vtest (VC *V, int pc, VR x, VR y, int cond) {
     if (b == 0) continue;
     if (opt) v = vsettle(V, opt, w == none);
     if (GET_OPCODE(i) == OP_TESTSET && w != k)  /* (it may jump to the next one) */
-      V->st.s[F->off + GETARG_A(i)] = VI(v)->ty == TY_BOOL ? vkbool(V, !w) : v;
+      WR(GETARG_A(i), VI(v)->ty == TY_BOOL ? vkbool(V, !w) : v);
     if (t == pc + 2) V->blocks[V->blocks[b].pred[0]].likely = (unsigned char)w;
     vgoto(V, vahead(V, t, pc), 0);
   }
@@ -691,7 +691,6 @@ static int vlower (VC *V, int pc) {
   TR *R = V->R;
   Instruction i = VF->code[pc];
   const TValue *k = VF->scan->p->k;
-  VR *ra = &V->st.s[VF->off];
   VR t;
   int a = GETARG_A(i), b = getarg(i, POS_B, SIZE_B), c = getarg(i, POS_C, SIZE_C);
   VR r = 0;
@@ -711,12 +710,12 @@ static int vlower (VC *V, int pc) {
     case OP_LOADFALSE: r = vkbool(V, 0); break;
     case OP_LOADTRUE: r = vkbool(V, 1); break;
     case OP_LFALSESKIP:
-      ra[a] = vkbool(V, 0);
+      WR(a, vkbool(V, 0));
       vgoto(V, pc + 2, 0);
       return R->why == NULL;
     case OP_LOADNIL:
       r = vconstbits(V, TY_NIL, 0);
-      while (b-- > 0) ra[a + b + 1] = r;
+      while (b-- > 0) WR(a + b + 1, r);
       break;
     case OP_NOT:
       r = RDOPT(b); VDECIDED(r);
@@ -741,7 +740,7 @@ static int vlower (VC *V, int pc) {
       t = RD(b); VDECIDED(t);
       r = vmethod(V, vliketable(V, t, b), tsvalue(&k[c]));
       if (R->why) return 0;
-      ra[a + 1] = t; break;
+      WR(a + 1, t); break;
     case OP_GETTABUP: r = vgetfield(V, vupval(V, b, 0), tsvalue(&k[c])); break;
     case OP_CLOSURE: r = vnewfn(V, pc); break;
     case OP_LEN:
@@ -754,7 +753,7 @@ static int vlower (VC *V, int pc) {
     default: r = varithop(V, i);
   }
   if (R->why) return 0;
-  ra[a] = r;
+  WR(a, r);
   return 1;
 }
 
@@ -823,14 +822,14 @@ static int vforcall (VC *V, int pc) {
 static int vforin (VC *V, int pc) {
   Instruction i = VF->code[pc];
   int a = GETARG_A(i), call;
-  VR c, *ra = &V->st.s[VF->off + a];
+  VR c;
   if (VI(RD(a))->ty == TY_CFN) {
     if (RD(a) == vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) return vlistturn(V, pc, a, 1);
     return vnextturn(V, pc, a, 1);
   }
   if ((V->frame == 0 && !visfn(V, a)) || !viterates(V, RD(a)) ||
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
-  ra[3] = RD(a + 2); ra[2] = c;
+  WR(a + 3, RD(a + 2)); WR(a + 2, c);
   if (V->R->why) return vrefuse(V, NULL);
   if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end) {  /* ('break' always ends its turn) */
     vgoto(V, call, 0);
@@ -866,7 +865,7 @@ static int vwhile (VC *V, int pc) {
     vbranchnil(V, r, &w);
     if (vtakeway(V, &w, 0)) vgoto(V, pc + 1, 0);
     if (!vtakeway(V, &w, 1)) return V->R->why ? -1 : pc + 1;
-    if (VI(r)->ty == TY_OPT) V->st.s[VF->off + s] = vsettle(V, r, 1);
+    if (VI(r)->ty == TY_OPT) WR(s, vsettle(V, r, 1));
   }
   return vback(V, pc, vrowof(VF->scan, luaJ_target(VF->code, pc), 1), -1, 0);
 }
@@ -897,7 +896,7 @@ static int vfieldcall (VC *V, int pc) {
   v = set ? voperandc(V, i) : 0;
   if (V->R->why) return 0;
   if ((fn = vindexer(V, &h, (const TString *)V->example[key], v)) == 0) return -1;
-  if (op == OP_SELF) V->st.s[VF->off + a + 1] = t;
+  if (op == OP_SELF) WR(a + 1, t);
   return vevcall(V, pc, fn, h, key, v, a);
 }
 
@@ -1103,7 +1102,7 @@ int vbuild (VC *V) {
   V->nir = 2; V->nsnaps = 1; V->nblocks = 0;  /* (1: given after a failure) */
   memset(&V->eras[0], 0, sizeof(VEra)); V->eras[0].snap = V->eras[0].from = 1;
   memset(V->ir, 0, 2 * sizeof(VIns)); vexis(V, 0, NULL); vexis(V, 1, NULL);
-  for (s = V->top; s < VFLD; s++) V->st.s[s] = VDEAD;
+  for (s = V->top; s < VFLD; s++) WRSLOT(s, VDEAD);
   V->nobnames = VFLD;
   (void)newblock(V, 0, 0);
   (void)vsnap(V, pc, &V->st);  /* (number 1: at the entry) */

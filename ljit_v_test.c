@@ -478,7 +478,7 @@ static VR vframefn (const VC *V, VR f) {
   int s = VFUNC(VF);
   VR r;
   if (V->frame == 0) return 0;
-  r = V->st.s[s];
+  r = V->st.s[s].raw;
   if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
   return r == f || vinslot(V, f, s) ? V->callee[V->frame] : 0;
 }
@@ -842,7 +842,7 @@ void vmust (const VC *V, int ok, VR r, const char *what) {
 void vlintnames (const VC *V) {
   int s;
   for (s = 0; s < V->nobnames; s++) {
-    VR r = V->st.s[s], t = VOBNAME(r) ? OB(r)->real : 0;
+    VR r = V->st.s[s].raw, t = VOBNAME(r) ? OB(r)->real : 0;
     vmust(V, t == 0 || !vdom(V, VI(t)->block, V->st.block), r, "is an old name of a table");
   }
 }
@@ -1006,8 +1006,8 @@ int vchancepeel (const VC *V, int pc) { return vchance(V, V->frame, pc, 2, 8); }
 int vchancereal (VC *V, int pc) {
   int s;
   for (s = 0; s < V->nobnames; s++)
-    if (VISOBJ(V->st.s[s]) && vchance(V, V->frame, pc + s, 3, 32)) {
-      vreal(V, V->st.s[s]);
+    if (VISOBJ(V->st.s[s].raw) && vchance(V, V->frame, pc + s, 3, 32)) {
+      vreal(V, V->st.s[s].raw);
       if (V->R->why && V->cure != CURE_FULL) { vcut(V, VTHISINSTR); vforgive(V); }
       break;
     }
@@ -1020,7 +1020,7 @@ void vchancetype (VC *V, int pc) {
   static const unsigned char other[] = {TY_INT, TY_FLT, TY_STR, TY_TAB, TY_BOOL, TY_NIL, TY_FN};
   int s;
   for (s = 0; s < V->top; s++) {
-    VR r = V->st.s[s];
+    VR r = V->st.s[s].raw;
     if (!VKNOWN(r) || !VGUESSED(r) || VI(r)->guess != 0 ||
         !vchance(V, V->frame, pc + s * 8, 3, 8) || vforslot(V, s)) continue;
     vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);

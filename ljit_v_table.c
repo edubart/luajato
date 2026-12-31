@@ -1030,7 +1030,7 @@ static VR vslotvar (VC *V, int s, VR v) {
   if (v == 0) return RDSLOT(s);
   vchanges(V, 1, VSBIT(s));
   V->written |= VSBIT(s);
-  V->st.s[s] = v; V->st.snap = 0;
+  WRSLOT(s, v); V->st.snap = 0;
   return 0;
 }
 

@@ -408,13 +408,13 @@ static void vlive (const VC *V, const VState *q, int pc, unsigned char *on) {
   memset(on, 0, (size_t)V->top);
   vmarks(on + F->off, vliveat(F->scan, pc) & (VSBIT(end) - 1));
   if (pc < F->scan->head || pc > F->scan->end)
-    for (s = F->off; s < F->off + end; s++) if (q->s[s] == VDEAD) on[s] = 0;
+    for (s = F->off; s < F->off + end; s++) if (q->s[s].raw == VDEAD) on[s] = 0;
   for (; F->parent >= 0; F = &V->frames[F->parent]) {  /* and those around it, after the call */
     const VFrame *P = &V->frames[F->parent];
     int f = VFUNC(F);
     vmarks(on + P->off, (vliveat(P->scan, F->callpc + 1) | vlocals(P->scan, F->callpc)) &
                         ~VSFROM(f - P->off));
-    if (F->result < f && q->s[F->result] == VDEAD) on[F->result] = 0;
+    if (F->result < f && q->s[F->result].raw == VDEAD) on[F->result] = 0;
     memset(on + f, 1, (size_t)(F->off - f));  /* (its function, and the extra arguments) */
     if (f > VCFUNC(F) + 1) on[f - 1] = 1;  /* (the handler of 'xpcall') */
   }

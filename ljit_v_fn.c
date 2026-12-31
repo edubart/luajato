@@ -140,8 +140,8 @@ static void vfnsclosed (VC *V, int pc, int s) {
   if (V->nfns == 0) return;
   vheld(V, &V->st, pc + 1, &h);
   for (k = 0; k < V->nobnames; k++)
-    if (h.on[k] && vfnhas(V, V->st.s[k], s)) {
-      vfnreal(V, V->st.s[k]); return;
+    if (h.on[k] && vfnhas(V, V->st.s[k].raw, s)) {
+      vfnreal(V, V->st.s[k].raw); return;
     }
 }
 

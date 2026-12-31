@@ -426,8 +426,14 @@ typedef struct VBlock {
   int kept;            /* 'vblock' */
 } VBlock;
 
+/* What a name has: its value, or 0: it is still in its slot, VDEAD: none, or VLAZY | a loop: what
+   that had at its start.  A type of its own, as only 'vread' makes a value of all that */
+typedef struct VName { VR raw; } VName;
+#define NAMED(r)	((VName){r})
+
 typedef struct VState {
-  VR s[VNAMES], v[64]; /* values of names; versions of kinds of memory */
+  VName s[VNAMES];
+  VR v[64];            /* versions of kinds of memory */
   VR block, snap;      /* snap: an exit that is good from here on, or 0 */
   VR open;             /* VOPENTO(s): what an open call or '...' left ends before slot s, and
                           the next instruction takes it; 0: nothing is open; or VOPENMEM */
@@ -487,7 +493,7 @@ typedef struct VLoop {
   VSet set, up;        /* it writes: slots of its frame, of the region's
                               function by upvalues, kinds of memory */
   VState in;
-  VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
+  VR phiof[VNAMES]; VName start[VNAMES];  /* start: of its turns */
   VR slots[VNAMES]; int nphi;
   VSizes was; VHeads heads;  /* before it */
   uint64_t sum;        /* (check build) of all tables then: 'vcut' */
@@ -787,6 +793,9 @@ typedef struct VModel {
 #define RDANY(a)	RDSLOT(VF->off + (a))
 #define RDOPT(a)	vnotany(V, VF->off + (a))
 #define RD(a)	vsome(V, RDOPT(a))
+/* writing them: a slot, or a register of the frame */
+#define WRSLOT(name,r)	((void)(V->st.s[name] = NAMED(r)))
+#define WR(a,r)	WRSLOT(VF->off + (a), r)
 
 /* what a slot gets, instead of a value: */
 #define VTAGOF	0x1000	/* | slot: the tag of the number stored there before as a float */

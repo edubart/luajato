@@ -31,7 +31,7 @@ static int vknown (VC *V, int pc) {
   Instruction i = F->code[pc], t = P->code[F->callpc + 1];
   VR r;
   if (GET_OPCODE(i) != OP_RETURN1) return 0;
-  r = V->st.s[F->off + GETARG_A(i)];
+  r = V->st.s[F->off + GETARG_A(i)].raw;
   if (GET_OPCODE(t) == OP_TFORLOOP) return visnil(V, r);
   if (VISCMP(GET_OPCODE(P->code[F->callpc])))
     return VKNOWN(r) && vtruth(V, r) >= 0;
@@ -43,13 +43,13 @@ static int vknown (VC *V, int pc) {
 static int vthread (VC *V, int pc) {
   const VFrame *F = VF;
   if (pc <= F->scan->end && GET_OPCODE(F->code[pc]) == OP_TFORLOOP) {
-    VR r = V->st.s[F->off + GETARG_A(F->code[pc]) + 3];
+    VR r = V->st.s[F->off + GETARG_A(F->code[pc]) + 3].raw;
     return pc + visnil(V, r);
   }
   while (pc >= F->scan->head && pc < F->scan->end && GET_OPCODE(F->code[pc]) == OP_TEST &&
          !vbegins(F->scan, pc)) {
     Instruction i = F->code[pc];
-    VR r = V->st.s[F->off + GETARG_A(i)];
+    VR r = V->st.s[F->off + GETARG_A(i)].raw;
     int to = pc + 2;
     if (!VKNOWN(r) || !ISK(r)) break;
     if (vtruth(V, r) == GETARG_k(i)) to += GETARG_sJ(F->code[pc + 1]);
@@ -238,7 +238,7 @@ static int vdirect (VC *V, int pc, const Proto **q) {
   TR *R = V->R;
   Instruction i = VF->code[pc];
   int a = GETARG_A(i), b = GETARG_B(i), kind = 1;
-  VR fn = V->st.s[VF->off + a];
+  VR fn = V->st.s[VF->off + a].raw;
   const LClosure *cl;
   const TRFact *f = vfact(V, VF->code + pc);
   if ((f != NULL && vnolearn(f)) || b == 0 || !VKNOWN(fn) || VI(fn)->ty != TY_FN ||
@@ -327,7 +327,7 @@ static int vselect (VC *V, int pc) {
   vccall(V, a);
   if (GETARG_C(i[1]) == 0 || op == OP_TAILCALL)
     if (!vopened(V, F->off, to, want)) return 0;
-  for (j = 0; j < want; j++) V->st.s[to + j] = r[j];
+  for (j = 0; j < want; j++) WRSLOT(to + j, r[j]);
   return 1;
 }
 
@@ -340,7 +340,7 @@ static int vvarargs (VC *V, Instruction i) {
     n = VEXTRAS(F);
     if (!vopened(V, F->off, to, n)) return 0;
   }
-  for (k = 0; k < n; k++) V->st.s[to + k] = vextra(V, k + 1);
+  for (k = 0; k < n; k++) WRSLOT(to + k, vextra(V, k + 1));
   return V->R->why == NULL;
 }
 
@@ -356,7 +356,7 @@ static int vframe (VC *V, const LClosure *cl, int off) {
       (F->seen = (VSeen *)tmem(V->R, (size_t)(F->scan->nrows + 1) * sizeof(VSeen))) == NULL)
     return 0;
   F->code = p->code; F->off = off; F->cl = cl;
-  for (k = old; k < V->top; k++) V->st.s[k] = VDEAD;
+  for (k = old; k < V->top; k++) WRSLOT(k, VDEAD);
   V->nframes++;
   return 1;
 }
@@ -421,7 +421,7 @@ static void vnoway (VC *V) {
   int k, func = VFUNC(F);
   if (p == NULL) return;
   for (k = func; k < V->top; k++)
-    if (k - func >= F->nargs) p->st.s[k] = VDEAD;
+    if (k - func >= F->nargs) p->st.s[k] = NAMED(VDEAD);
   if (GETARG_B(P->code[F->callpc]) == 0)
     p->st.open = (VR)VOPENTO(func + F->nargs);
   p->st.alt = VREAL;
@@ -478,22 +478,21 @@ static int vshortcall (VC *V, const VCall *C, const Proto *p, VFrame *N) {
    there, or in 'args'.  One with '...' begins after them, as OP_VARARGPREP does it */
 static void vparams (VC *V, const VFrame *N, VR fn, const VR *args, int n) {
   int k, np = N->cl->p->numparams, off = N->off - N->nextra, end;
-  VR *s = V->st.s;
   if (args) {
-    memcpy(&s[off], args, (size_t)n * sizeof(VR));
-    s[off - 1] = fn;
+    for (k = 0; k < n; k++) WRSLOT(off + k, args[k]);
+    WRSLOT(off - 1, fn);
   }
-  for (k = n; k < np; k++) s[off + k] = vconstbits(V, TY_NIL, 0);
+  for (k = n; k < np; k++) WRSLOT(off + k, vconstbits(V, TY_NIL, 0));
   end = N->off + np;
   if (N->nextra) {
     for (k = 0; k < np; k++) {
-      s[N->off + k] = RDSLOT(off + k);
-      s[off + k] = vconstbits(V, TY_NIL, 0);
+      WRSLOT(N->off + k, RDSLOT(off + k));
+      WRSLOT(off + k, vconstbits(V, TY_NIL, 0));
     }
-    s[N->off - 1] = fn; s[end++] = vconstbits(V, TY_NIL, 0);
+    WRSLOT(N->off - 1, fn); WRSLOT(end++, vconstbits(V, TY_NIL, 0));
   }
   /* ('self' of a '__call' may have moved the last one above all slots) */
-  for (k = end; k < V->top || k < off + n; k++) s[k] = VDEAD;
+  for (k = end; k < V->top || k < off + n; k++) WRSLOT(k, VDEAD);
 }
 
 /* the call 'C' is inlined: the walk goes on in the function */
@@ -557,7 +556,7 @@ static int vselfturn (VC *V, const VCall *C) {
   if (V->R->why) return 0;
   append(V, VO_TAILED, 0, 0, 0, 0, 0, V->st.block);
   memcpy(V->st.s, args, (size_t)k * sizeof(VR));
-  for (k += (isvararg(p) != 0); k < p->maxstacksize; k++) V->st.s[k] = VDEAD;
+  for (k += (isvararg(p) != 0); k < p->maxstacksize; k++) WRSLOT(k, VDEAD);
   V->st.snap = V->st.open = 0;
   vgoto(V, F->scan->end + 1, 0);
   return V->R->why == NULL;
@@ -599,7 +598,7 @@ static int vcallees (VC *V, int pc, VR fn, void **c, int *isnew) {
 static void vnextfn (VC *V, int pc) {
   void *c[MAXCALLEE];
   int isnew;
-  VR fn = V->st.s[VF->off + GETARG_A(VF->code[pc])];
+  VR fn = V->st.s[VF->off + GETARG_A(VF->code[pc])].raw;
   int n = vcallees(V, pc, fn, c, &isnew);
   vmust(V, n >= V->alt, fn, "is not the function that the way came back for");
   if (n >= V->alt) vexis(V, fn, c[V->alt - 1]);
@@ -613,7 +612,8 @@ static VR vwhich (VC *V, VR fn) {
 /* the function at the CALL at 'pc' is 'fn' from here on, in its register, too: a second read
    of that must not give another value, of which something else is known */
 static VR vsetfn (VC *V, int pc, VR fn) {
-  return V->st.s[VF->off + GETARG_A(VF->code[pc])] = fn;
+  WR(GETARG_A(VF->code[pc]), fn);
+  return fn;
 }
 
 /* The CALL at 'pc' found functions of several Protos, or several C functions.  Each gets a
@@ -714,8 +714,7 @@ static int vispcall (VC *V, VCall *C) {
   Q.a += 1 + x; Q.b -= 1 + x; Q.pcall = 1; Q.by = x ? BY_XPCALL : BY_PCALL;
   if (!vinner(V, C, &Q)) return 0;
   if (x) {
-    VR *s = &V->st.s[VF->off + C->a];  /* ('C' is the call of f now) */
-    s[-1] = h; s[0] = C->fn;
+    WR(C->a - 1, h); WR(C->a, C->fn);  /* ('C' is the call of f now) */
   }
   return 1;
 }
@@ -725,7 +724,7 @@ static VR vmetafield (VC *V, VR x, const TString *key);
 /* 'tostring(x)', the call 'C': it becomes one of the '__tostring' of x, if that is a Lua function
    that can be inlined.  0: it is something else, or 'why' is set */
 static int visstrcall (VC *V, VCall *C) {
-  VR x, f, *s = &V->st.s[VF->off + C->a];
+  VR x, f;
   VCall Q = *C;
   if (VI(C->fn)->ty != TY_CFN || C->b != 2 || C->mm || C->pcall ||
       (lua_CFunction)V->example[C->fn] != luaJ_libfn('b', "tostring")) return 0;
@@ -734,7 +733,7 @@ static int visstrcall (VC *V, VCall *C) {
       VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
   Q.pcall = 1; Q.by = BY_TOSTRING; Q.fn = f; Q.a++;
   if (!vinner(V, C, &Q)) return 0;
-  s[1] = f; s[2] = x;
+  WR(C->a, f); WR(C->a + 1, x);  /* ('C' is the call of f now) */
   return 1;
 }
 
@@ -746,8 +745,7 @@ static int vcall (VC *V, int pc) {
              .pcall = F->pcall ? 2 : 0};
   if (V->nframes >= VMAXFR) return fail(V->R, "v:frames");
   if (GET_OPCODE(i) == OP_TFORCALL) {
-    VR *ra = &V->st.s[F->off + C.a];
-    ra[5] = RDOPT(C.a + 3); ra[4] = RDOPT(C.a + 1); ra[3] = RD(C.a);
+    WR(C.a + 5, RDOPT(C.a + 3)); WR(C.a + 4, RDOPT(C.a + 1)); WR(C.a + 3, RD(C.a));
     C.a += 3; C.b = 3; C.want++; C.mm = 1;
   }
   C.res = F->off + C.a;
@@ -824,11 +822,10 @@ static int vevcall (VC *V, int pc, VR fn, VR x, VR y, VR z, int res) {
   int a = cat ? res + 2 : F->scan->p->maxstacksize;  /* ('luaV_finishOp' looks at that place) */
   VCall C = {.pc = pc, .fn = fn, .a = a, .b = 3 + (z != 0), .mm = 1,
              .pcall = F->pcall ? 2 : 0, .res = F->off + res, .want = (z == 0)};
-  VR *s = &V->st.s[F->off + C.a];
   if (fn == 0) return fail(V->R, "v:operand");
   if (V->R->why || V->nframes >= VMAXFR || !vtop(V, F->off + C.a + 4))
     return fail(V->R, "v:frames");
-  s[0] = fn; s[1] = x; s[2] = y; s[3] = z ? z : VDEAD;
+  WR(C.a, fn); WR(C.a + 1, x); WR(C.a + 2, y); WR(C.a + 3, z ? z : VDEAD);
   return venter(V, &C);
 }
 
@@ -963,7 +960,7 @@ int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res) {
       if (!vbothways(V, &w)) return 0;
       vtakeway(V, &w, 1);
       stored = v && VISOBJ(v) ? vreal(V, v) : v;
-      if (v == 0) V->st.s[VF->off + res] = VI(r)->ty == TY_OPT ? vsettle(V, r, 1) : r;
+      if (v == 0) WR(res, VI(r)->ty == TY_OPT ? vsettle(V, r, 1) : r);
       else if (VI(k)->ty != TY_INT) vsetany(V, t, 0, k, 0, stored);
       else {
         lua_Integer n;
@@ -988,7 +985,7 @@ int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res) {
 /* the metamethod of a comparison returns 'r': its way goes on where that leads */
 static int vcompared (VC *V, VR r) {
   int k, f = V->frame, at = V->pc, ok;
-  for (k = VFUNC(VF); k < V->top; k++) V->st.s[k] = VDEAD;
+  for (k = VFUNC(VF); k < V->top; k++) WRSLOT(k, VDEAD);
   if (V->R->why) return 0;
   V->pc = VF->callpc; V->frame = VF->parent;
   ok = vtest(V, V->pc, r, vkbool(V, 1), VC_EQ);
@@ -1011,7 +1008,7 @@ static int vreturn (VC *V, int pc) {
     if (r == 0 || VI(r)->ty != TY_STR) return fail(V->R, "v:string");
     n = 1;
   }
-  else if (F->pcall == 1 && want != 0) { V->st.s[to++] = vkbool(V, 1); want -= want > 0; }
+  else if (F->pcall == 1 && want != 0) { WRSLOT(to++, vkbool(V, 1)); want -= want > 0; }
   if (want < 0) {
     want = n;
     if (!vopened(V, V->frames[F->parent].off, to, n)) return 0;
@@ -1019,9 +1016,9 @@ static int vreturn (VC *V, int pc) {
   if (VISCMP(GET_OPCODE(V->frames[F->parent].code[F->callpc])))
     return vcompared(V, n > 0 ? RDOPT(a) : vkbool(V, 0));
   for (k = 0; k < want; k++)  /* (each goes further down) */
-    V->st.s[to + k] = k < n ? RDANY(a + k) : vconstbits(V, TY_NIL, 0);
+    WRSLOT(to + k, k < n ? RDANY(a + k) : vconstbits(V, TY_NIL, 0));
   k = to + k > func ? to + k : func;
-  for (; k < V->top; k++) V->st.s[k] = VDEAD;
+  for (; k < V->top; k++) WRSLOT(k, VDEAD);
   if (V->R->why) return 0;
   V->pc = F->callpc; V->frame = F->parent;
   vgoto(V, V->pc + 1, 0);

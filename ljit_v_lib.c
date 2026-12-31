@@ -42,7 +42,7 @@ typedef void (*FltFn) (void);  /* a C function, whatever its type */
 /* a call of a library function */
 typedef struct VLibCall {
   int k, pc;  /* its row; its instruction */
-  int to, want;  /* its results go to V->st.s[to] and on; how many (-1: all) */
+  int to, want;  /* its results go to slot 'to' and on; how many (-1: all) */
   int n;
   VR fn, arg[9];  /* (as many as 'vargs' may fill up) */
 } VLibCall;
@@ -296,7 +296,7 @@ static VR vresult (VC *V, VLibCall *c, const VR *r, int n) {
   int want = c->want < 0 ? n : c->want, j;
   if (V->R->why || (c->want < 0 && !vopened(V, VF->off, c->to, want))) return 0;
   for (j = 0; j < want; j++)
-    V->st.s[c->to + j] = j < n ? r[j] : vconstbits(V, TY_NIL, 0);
+    WRSLOT(c->to + j, j < n ? r[j] : vconstbits(V, TY_NIL, 0));
   return 0;
 }
 
@@ -486,7 +486,7 @@ static VR vbytes (VC *V, VLibCall *c) {
   if (u != v || (u == 0 && (x < 1 || y < 1)) || want < 1 || want > 8 || n < (unsigned)want ||
       n > 100)  /* (too many are an error) */
     return (VR)fail(V->R, "v:arguments");
-  for (j = 0; j < want; j++) V->st.s[c->to + j] = vbyteopt(V, c, vaddk(V, c->arg[1], j));
+  for (j = 0; j < want; j++) WRSLOT(c->to + j, vbyteopt(V, c, vaddk(V, c->arg[1], j)));
   return 0;
 }
 
@@ -555,7 +555,7 @@ int vsubis (VC *V, VR *x, VR *y) {
   if (!VISSUB(i)) return 0;
   after = vliveat(VF->scan, V->pc + 1) | vliveat(VF->scan, V->pc + 2);
   for (s = 0; s < VF->scan->p->maxstacksize; s++)
-    if (V->st.s[VF->off + s] == *x && (after & VSBIT(s))) return 0;
+    if (V->st.s[VF->off + s].raw == *x && (after & VSBIT(s))) return 0;
   if (V->nargs < 1) V->nargs = 1;
   *x = vemit(V, VO_SUBIS, TY_BOOL, i->a, i->b, i->c, (int)*y, -1, 0); *y = vkbool(V, 1);
   return 1;
@@ -667,7 +667,7 @@ static VR vtointeger (VC *V, VLibCall *c) {
 /* the MOVEs from 'pc' to 'end' */
 static void vmoved (VC *V, int pc, int end) {
   for (; pc < end; pc++)  /* (a value that is still in its slot is read) */
-    V->st.s[VF->off + GETARG_A(VF->code[pc])] = RDSLOT(VF->off + GETARG_B(VF->code[pc]));
+    WR(GETARG_A(VF->code[pc]), RDSLOT(VF->off + GETARG_B(VF->code[pc])));
 }
 
 /* is 'p' a pattern with which string.match has one result? */
@@ -764,15 +764,15 @@ static VR vresults (VC *V, VLibCall *c) {
     vbranch(V, VC_EQ, r, vkbool(V, 1), &w);
     if (!vbothways(V, &w)) return 0;
     vtakeway(V, &w, 0);
-    for (j = 0; j < want; j++) V->st.s[to + j] = vconstbits(V, TY_NIL, 0);
+    for (j = 0; j < want; j++) WRSLOT(to + j, vconstbits(V, TY_NIL, 0));
     vmoved(V, c->pc + 1, test);
     vgoto(V, test, 0);
     vtakeway(V, &w, 1);
   }
   for (j = 0; j < want; j++) {
     if (nr > 0 && j >= nr)  /* (it gives no more) */
-      V->st.s[to + j] = vconstbits(V, TY_NIL, 0);
-    else V->st.s[to + j] = vresultat(V, c, r, j, *t, any, saw);
+      WRSLOT(to + j, vconstbits(V, TY_NIL, 0));
+    else WRSLOT(to + j, vresultat(V, c, r, j, *t, any, saw));
     if (V->R->why) return 0;
     if (t[1]) t++;
   }
@@ -887,7 +887,7 @@ static VR vcopylist (VC *V, VLibCall *c) {
   int s;
   if (c->want >= 0 || GET_OPCODE(i) != OP_SETLIST || GETARG_vC(i) != 0 || TESTARG_k(i) || VFACT ||
       GETARG_A(i) != GETARG_A(VF->code[c->pc]) - 1 ||  /* (there are items before the call) */
-      (o = V->st.s[c->to - 1], !VISOBJ(o)) || OB(o)->n > 0 ||
+      (o = V->st.s[c->to - 1].raw, !VISOBJ(o)) || OB(o)->n > 0 ||
       (d = OB(o)->tpl, d->t.asize > 0 || !isdummy(&d->t))) return (VR)fail(V->R, "v:list");
   if ((e = (VModel *)tmem(V->R, sizeof(*e))) == NULL) return 0;
   e->t = d->t;
@@ -901,7 +901,7 @@ static VR vcopylist (VC *V, VLibCall *c) {
   r = appendx(V, VO_FAST, TY_TAB, t, k, 0, c->k | 2 << 8, V->st.block, V->st.snap);
   vismodel(V, r, e);
   for (s = 0; s < V->nobnames; s++)
-    if (V->st.s[s] == o) V->st.s[s] = r;
+    if (V->st.s[s].raw == o) WRSLOT(s, r);
   vgoto(V, c->pc + 2, 0);
   return 0;
 }
@@ -1172,9 +1172,9 @@ static int vlibcall (VC *V, int pc, int n) {
     PURE(VO_FIT, TY_FLT, r, tag, 0);
     r = PURE(VO_NUM, TY_MIX, r, tag, 0);
   }
-  if (c.want < 0) { V->st.s[c.to] = r; V->st.open = (VR)VOPENTO(c.to + 1); }
+  if (c.want < 0) { WRSLOT(c.to, r); V->st.open = (VR)VOPENTO(c.to + 1); }
   for (j = 0; j < c.want; j++)
-    V->st.s[c.to + j] = j == 0 ? r : vconstbits(V, TY_NIL, 0);
+    WRSLOT(c.to + j, j == 0 ? r : vconstbits(V, TY_NIL, 0));
   return R->why == NULL;
 }
 

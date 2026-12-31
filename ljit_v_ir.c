@@ -327,9 +327,9 @@ static VR vsettle (VC *V, VR r, int is) {
     vexis(V, v, V->example[VI(r)->a]);
   }
   for (s = 0; s < V->top; s++) {
-    VR q = V->st.s[s];
+    VR q = V->st.s[s].raw;
     if (q == r || (q != VDEAD && (q & VLAZY) && V->loops[q & 0xff].phiof[s] == r))
-      V->st.s[s] = v;
+      WRSLOT(s, v);
   }
   return is ? v : vconstbits(V, TY_NIL, 0);
 }
@@ -489,7 +489,7 @@ static VR vslot (VC *V, int e, int s) {
 /* the value of slot 's' in the state 'q'.  Those of a loop are made here, when
    they are asked for the first time */
 VR vread (VC *V, VState *q, int s) {
-  VR r = q->s[s];
+  VR r = q->s[s].raw;
   if (r == VDEAD) return (VR)!vfull(V, "v:dead");
   if (r & VLAZY) {
     VLoop *L = &V->loops[r & 0xff];
@@ -512,7 +512,7 @@ VR vtyped (VC *V, VR any, int ty) {
   r = vtmp(V, any, 0, ty, sn, V->st.block);
   if (V->R->why) return 1;
   if (ty == V->itemty[any] && ISPTR(ty)) vexis(V, r, V->example[any]);
-  for (j = 0; j < V->top; j++) if (V->st.s[j] == any) V->st.s[j] = r;
+  for (j = 0; j < V->top; j++) if (V->st.s[j].raw == any) WRSLOT(j, r);
   return r;
 }
 
@@ -534,7 +534,7 @@ VR vnotany (VC *V, int s) {
 static void vsnapslots (VC *V, VState *q, const unsigned char *on) {
   int s;
   for (s = 0; s < V->top; s++) {
-    VR r = q->s[s];
+    VR r = q->s[s].raw;
     if (!on[s] || r == 0) continue;
     if (r == VDEAD) { vfull(V, "v:dead"); continue; }
     r = vread(V, q, s);
@@ -709,7 +709,7 @@ static int vnextval (const VC *V, VR r, VR x) {
   int s;
   if (VLOOP == 0) return 0;
   for (s = 0; s < V->top; s++)
-    if (V->st.s[s] == r && V->loops[VLOOP].phiof[s] == x) return 1;
+    if (V->st.s[s].raw == r && V->loops[VLOOP].phiof[s] == x) return 1;
   return 0;
 }
 
