@@ -75,7 +75,7 @@ modeenv() {
     # only builds with lua_assert or LUAJ_T2CHECK)
     r[0-9]*) echo "LUA_JIT=1 LUA_JIT_THRESHOLD=0 LUA_JIT_T2REGS=${1#r}" ;;
     # fN: checks of regions fail on purpose, by the seed N (the same builds)
-    f[0-9]*) echo "LUA_JIT=1 LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#f}" ;;
+    f[0-9]*) echo "LUA_JIT=1 LUA_JIT_THRESHOLD=0 $(forceenv "${1#f}")" ;;
     m[0-9]*) momentsenv "${1#m}" ;;  # (the same builds)
     *) return 1 ;;
   esac
