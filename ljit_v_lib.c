@@ -1018,8 +1018,8 @@ static VR vlistnext (VC *V, VLibCall *c) {
   r[0] = vaddk(V, c->arg[1], 1);
   r[1] = x = vitem(V, c->arg[0], r[0], 0);
   if (V->R->why) return 0;
+  if (visnil(V, x)) return vresult(V, c, &x, 1);
   ty = VI(x)->ty;
-  if (ty == TY_NIL) return vresult(V, c, &x, 1);
   if (ty == TY_OPT || ty == TY_WAYS) {
     VWays w;
     vbranchnil(V, x, &w);
