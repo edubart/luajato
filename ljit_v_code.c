@@ -854,7 +854,7 @@ static int vvaluecode (VC *V, VR r) {
       if (!(VISFLT(r) ? vfltop(V, i, d) : vintbinop(V, i, d))) return 0;
       break;
     case VO_LIB: case VO_LIBX: if (!vlibcode(V, r, d)) return 0; break;
-    case VO_FAST: case VO_CHANGE: if (!vfastcode(V, r, d)) return 0; break;
+    case VO_FAST: case VO_CHANGE: case VO_SUBIS: if (!vfastcode(V, r, d)) return 0; break;
     case VO_RAND: if (!vrandcode(V, i, d)) return 0; break;
     case VO_NEW: if (!vnewcode(V, r, d)) return 0; break;
     case VO_SOME: if (!vinreg(V, i->a, d)) return 0; break;

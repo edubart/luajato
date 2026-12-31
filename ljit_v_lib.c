@@ -540,6 +540,27 @@ static VR vsub (VC *V, VLibCall *c) {
   return vfaststr(V, c->k, a, 3);
 }
 
+/* the comparison of '*x' and '*y', the second a short constant string, becomes one that does not
+   need '*x', if 'string.sub' or 'string.char' made that; or 0.  A part that a variable holds
+   is likely compared more than once: made, that takes less time */
+int vsubis (VC *V, VR *x, VR *y) {
+  int s;
+  VSet after;
+  const VIns *i = VI(*x);
+  const TString *c = (const TString *)V->example[*y];
+  if (i->op == VO_LIBX && i->k == VL_CHAR && c->shrlen == 1) {
+    *x = i->a; *y = vconstint(V, (unsigned char)getshrstr(c)[0]);
+    return 1;
+  }
+  if (!VISSUB(i)) return 0;
+  after = vliveat(VF->scan, V->pc + 1) | vliveat(VF->scan, V->pc + 2);
+  for (s = 0; s < VF->scan->p->maxstacksize; s++)
+    if (V->st.s[VF->off + s] == *x && (after & VSBIT(s))) return 0;
+  if (V->nargs < 1) V->nargs = 1;
+  *x = vemit(V, VO_SUBIS, TY_BOOL, i->a, i->b, i->c, (int)*y, -1, 0); *y = vkbool(V, 1);
+  return 1;
+}
+
 /* the 'n' values from slot 'a' on, joined */
 static VR vconcat (VC *V, int a, int n) {
   VR arg[9];
@@ -1210,11 +1231,16 @@ static int vfastcode (VC *V, VR r, int d) {
   TR *R = V->R;
   const VIns *i = VI(r);
   int k = i->k & 0xff, n = i->k >> 8, to = V->top + V->nspill, it, a;
-  if (vlib[k].make == vsub) {  /* (it has a stencil) */
+  if (i->op == VO_SUBIS || vlib[k].make == vsub) {  /* (these have stencils) */
     if (!vinreg(V, i->c, ISCR) || newitem(R, JIT_ST_tm_vfbits_5) < 0) return 0;
     if (VHASSLOT(i->a)) to = vmemof(V, i->a);
     else if ((a = vintreg(V, i->a, ISCR)) < 0 || !storeslot(R, TY_INT, a, to)) return 0;
     if (!vinreg(V, i->b, ISCR)) return 0;
+    if (i->op == VO_SUBIS) {
+      if ((it = slotitem(R, JIT_ST_tm_vsubis_5, to)) < 0) return 0;
+      R->items[it].pc0 = ADDR(V->example[i->k]);
+      return movereg(R, TY_INT, d, ISCR);
+    }
     it = slotitem(R, stencilnamed("tm_vsub_5_%d", vfloats(V, r)), to);
     return exititem(R, it, vexitref(V, i->exit, EX_INTERP)) && movereg(R, TY_INT, d, ISCR);
   }

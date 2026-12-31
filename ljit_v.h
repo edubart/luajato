@@ -964,6 +964,7 @@ V_FUNC int vfnmake (VC *V, VR r, int s, const VSlot *e, int n, int top);
 
 /* ljit_v_lib.c */
 V_FUNC int vfloats (const VC *V, VR r);
+V_FUNC int vsubis (VC *V, VR *x, VR *y);
 
 
 /* ljit_v_call.c */
