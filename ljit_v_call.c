@@ -837,6 +837,92 @@ static VR vindexer (VC *V, VR *t, const TString *key, VR v) {
   }
 }
 
+/* is the event 'e' of the table 't' that was seen a Lua function? */
+int visindexed (const VC *V, VR t, TMS e) {
+  const Table *h = VI(t)->ty == TY_TAB ? vtable(V, t) : NULL;
+  const TValue *o;
+  uint32_t nc;
+  return h && h->metatable && (o = nodeof(h->metatable, VEVENT(V, e), &nc)) != NULL &&
+         ttisLclosure(o);
+}
+
+/* did the table 'h' that was seen have nothing at 'key'?  (Not for a key whose value then
+   is not known, in a table that has such keys) */
+static int vwasabsent (VC *V, const Table *h, VR key) {
+  GCObject *obj = vseenobj(V, key);
+  TValue k, o;
+  int n = isdummy(h) ? 0 : (int)sizenode(h), i;
+  setnilvalue(&k); setnilvalue(&o);
+  if (obj) { setgcovalue(V->R->L, &k, obj); }
+  else if (VI(key)->ty == TY_INT && ISK(key)) { setivalue(&k, KINT(key)); }
+  else {
+    if (h->asize > 0 && !tagisempty(*getArrTag(h, 0))) return 0;
+    for (i = 0; i < n; i++)
+      if (i == 64 || (!isempty(gval(gnode(h, i))) &&
+          (VI(key)->ty != TY_INT || keyisinteger(gnode(h, i))))) return 0;
+    return 1;
+  }
+  vrawget(h, &k, &o);
+  return ttisnil(&o);
+}
+
+/* The read of t[key] at 'pc', or the store of 'v' there, where '__index' or '__newindex' is a
+   function and the key was absent, or was that once: the call, and the other way if a check
+   failed.  -1: it is none of these */
+int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res) {
+  const TRFact *f = VFACT;
+  Table *h;
+  TMS e = v ? TM_NEWINDEX : TM_INDEX;
+  int learned = f && (f->failed & (FAILED_ABSENT | FAILED_OTHER | FAILED_PLACE)), is;
+  VR k = key, r, m, guard = 0;
+  VWays w;
+  TValue o;
+  if (VISOBJ(t)) {
+    if (ISK(key) || (m = vobmeta(V, t)) == 0 || (h = vtable(V, m)) == NULL ||
+        nodeof(h, VEVENT(V, e), (uint32_t *)&is) == NULL) return -1;
+    t = vreal(V, t);
+  }
+  if (V->R->why || !ISTAB(t)) return 0;
+  if (!visindexed(V, t, e))
+    return f && (f->failed & FAILED_ABSENT) ? fail(V->R, "v:__index") : -1;
+  h = vtable(V, t);
+  if (VISMADE(t) && !ISK(key)) learned = 1;  /* (it will have some) */
+  if (!learned && !vwasabsent(V, h, key)) return -1;
+  if (!learned && h->asize == 0 && isdummy(h)) {  /* it has nothing at all */
+    if (!vlayout(V, t, &guard)) return 0;
+    PURE(VO_IS, 0, ARRAYOF(t), vconstint(V, 0), 0);
+  }
+  else {
+    GCObject *s = VI(k)->ty == TY_STR ? vseenobj(V, k) : NULL;
+    if (VI(k)->ty != TY_INT && (s == NULL || s->tt != LUA_VSHRSTR)) k = vways(V, k);
+    is = vsuchitem(V, t, 0, &o);
+    if ((is = vonetype(vtypesat(V, 1 << TY_NIL | 1 << is))) < TY_OPT) is = TY_WAYS;
+    r = vany(V, t, 0, k, VRAW, learned ? is : TY_NIL);
+    if (V->R->why) return 0;
+    if (learned) {
+      vbranchnil(V, r, &w);
+      if (!vbothways(V, &w)) return 0;
+      vtakeway(V, &w, 1);
+      if (v == 0) V->st.s[VF->off + res] = VI(r)->ty == TY_OPT ? vsettle(V, r, 1) : r;
+      else if (VI(k)->ty != TY_INT) vsetany(V, t, 0, k, 0, v);
+      else {
+        lua_Integer n;
+        VR b = vbase(V, k, &n);
+        if (n > (1 << 27) || n < -(1 << 27)) return fail(V->R, "v:index");
+        vsetany(V, t, b, 0, (int)n, v);
+      }
+      vgoto(V, pc + 1, 0);
+      vtakeway(V, &w, 0);
+      V->st.snap = 0;
+      if (f && f->level > LEVEL_SEEN) {  /* (tables of several classes) */
+        vexit(V, pc, EX_T1);
+        return pc + 1;
+      }
+    }
+  }
+  return vevcall(V, pc, vevent(V, t, e), t, key, v, res);
+}
+
 /* the metamethod of a comparison returns 'r': its way goes on where that leads */
 static int vcompared (VC *V, VR r) {
   int k, f = V->frame, at = V->pc, ok;
