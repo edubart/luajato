@@ -459,7 +459,7 @@ JitTpl *luaJ_tplkey (lua_State *L, const JitTpl *tpl, TString *key) {
   if (key != NULL) setsvalue(L, &k, key);
   u.tpl = (JitTpl *)(uintptr_t)tpl; u.c = NULL; u.key = key != NULL ? &k : NULL;
   L->top.p = L->ci->top.p; g->gcstopem = 1;
-  luaD_rawrunprotected(L, tplkey, &u);  /* (no memory: no new one) */
+  JIT_NEWKEYS(L, luaD_rawrunprotected(L, tplkey, &u))  /* (no memory: no new one) */
   *L->ci->top.p = old;
   L->top.p = top; g->gcstopem = stop;
   return u.c;
@@ -560,7 +560,7 @@ __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
     return name && G(L)->GCdebt > (l_mem)NODEBYTES(t->lsizenode + 1) && newfield(L, t, key, v);
   if (hres == HOK) hres = luaH_pset(t, key, cast(TValue *, v));
   if (hres != HOK) {
-    luaH_finishset(L, t, key, cast(TValue *, v), hres);
+    JIT_NEWKEYS(L, luaH_finishset(L, t, key, cast(TValue *, v), hres))
     invalidateTMcache(t);
   }
   luaC_barrierback(L, obj2gco(t), v);
