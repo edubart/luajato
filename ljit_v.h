@@ -408,12 +408,14 @@ typedef struct VIns {
 } VIns;
 
 typedef struct VBlock {
-  VR idom, loop, depth, deep;  /* depth: of idom; deep: loops around it, one less
-                                  where not each turn comes */
+  VR idom, far, loop;  /* far: another block that dominates it, half the way up or so */
+  VR depth, deep;      /* depth: of idom; deep: loops around it, one less where not each
+                          turn comes */
   VR era;
   VR phi, last, first; /* its instructions */
   VR snap;             /* of what is put here later; VT_EXIT: its exit */
-  VR store, osnap;     /* its first store, and the exit that is good there, or 0 */
+  VR store, ahead;     /* its first store, and what is just before that, or 0 */
+  VR osnap;            /* the exit that is good there, or 0 */
   VR succ[2], pred[2];
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
@@ -466,6 +468,7 @@ typedef struct VHeads { VHEADS } VHeads;
 typedef struct VLoop {
   int row;             /* in 'VScan.rows' of its function */
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
+  int own;             /* the same, also of one that counts in floats */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
   int slow;            /* a turn may take long: it has a loop or a V_LONG.  (Loop 0: the
@@ -510,7 +513,8 @@ typedef struct VScan {
   const Proto *p; int head, end;
   VSet *live;          /* registers that are read later */
   unsigned char *nlocal;  /* 'vnlocal' */
-  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first */
+  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first (but one
+                             without an end last) */
   int *row;            /* the first one from here, or 'nrows' ('vrowof') */
   int self;            /* 1: calls of itself in the place of a return are one more loop, over all
                           of it; it ends at 'end' + 1, where no instruction is */

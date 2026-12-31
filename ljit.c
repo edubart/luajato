@@ -66,7 +66,7 @@ JIT_FINGERPRINT(JIT_FPCHK)
 #define ARENA_CODE	(js->maxcode)	/* code part */
 #define ARENA_SIZE	((ARENA_CODE + ARENA_CODE / 3 + 0xffffff) & ~(size_t)0xffffff)
 				/* and data part (RW); of 16 MB each, see 'mapnear' */
-#define ARENA_OWN	(2 * ARENA_PAGE + ARENA_CODE / 64)	/* before it: pages with one piece
+#define ARENA_OWN	(2 * ARENA_PAGE + ARENA_CODE / 16)	/* before it: pages with one piece
 				   of code each, but for the first two */
 #define ARENA_MANY	((size_t)12 << 20)	/* the code part when there are many */
 #define MAXREACH	((size_t)JIT_ARCH_NEAR - ((size_t)16 << 20))
@@ -108,7 +108,7 @@ typedef struct JitState {
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
-  size_t made;      /* bytes of tier-1 code so far */
+  size_t made;      /* bytes of tier-1 code so far, less what is freed and had 'paid' */
   unsigned nrare;   /* how often a function got hot by calls since then */
   const Proto *recent[NRECENT];  /* the last ones, by their addresses */
   void *helpers[JIT_NHELPERS + 1];
@@ -871,7 +871,20 @@ static void t2probed (Comp *C, JitProto *jp) {
 }
 
 
+/* did the code of a function run so often that making it paid? */
+static int paid (const JitState *js, const JitT2Proto *tp) {
+  int i;
+  for (i = 0; tp != NULL && i < tp->n; i++) {
+    const JitT2Ref *r = &tp->r[i];
+    if (r->state != T2S_NEW || r->waited ||
+        r->nhot + (unsigned)(LUAJ_PAYS * js->threshold) <= (unsigned)js->t2region) return 1;
+  }
+  return 0;
+}
+
 static void freejp (JitState *js, JitProto *jp) {
+  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
+    js->made -= jp->codesize < js->made ? jp->codesize : js->made;
   if (jp->codesize) luaJ_codefree(js, jp->code, jp->codesize);
   if (jp->datasize) heapfree(js, jp->dataoff, jp->datasize);
   luaJ_t2_free(js, jp->t2);
@@ -1075,20 +1088,21 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 
 /* Is the innermost loop around 'pc', or 'p' if there is none, longer than LUAJ_MAXBODY, and
    has each turn or call to run more than an eighth of that?  Counted are the instructions that
-   no jump within it passes over, up to the first way out */
+   no jump within it passes over, up to the first way out.  Or has it a way out for every four
+   instructions of LUAJ_MAXBODY?  Then many are tried each time */
 static int longbody (const Proto *p, int pc) {
-  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0;
+  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0, out = 0;
   if (n < LUAJ_MAXBODY) return 0;
   while (end < n && ((t = luaJ_target(p->code, end)) < 0 || t > pc)) end++;
   from = far = end < n ? t : 0;
   for (pc = from; pc < end; pc++) {
     OpCode op = GET_OPCODE(p->code[pc]);
     t = luaJ_target(p->code, pc);
-    if ((op >= OP_TAILCALL && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) break;
-    run += (pc >= far);
-    if (t > far) far = t;
+    run += (out == 0 && pc >= far);
+    if ((op >= OP_RETURN && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) out++;
+    else if (t > far) far = t;
   }
-  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8;
+  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 }
 
 

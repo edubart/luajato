@@ -827,32 +827,20 @@ int luaJ_f_tabeq (lua_State *L, Table *a, Table *b) {
 
 
 /* string.lower, string.upper (s) */
-l_sinline int mapcase (lua_State *L, StkId a, int n, int up) {
+l_sinline int mapcase (lua_State *L, StkId a, int n, int how) {
   char buf[LUAL_BUFFERSIZE];
   size_t l, i;
   const char *s = strarg(a, n, &l);
   if (s == NULL || l > sizeof(buf)) return REFUSE;
   for (i = 0; i < l; i++)
-    buf[i] = cast_char(up ? toupper(cast_uchar(s[i])) : tolower(cast_uchar(s[i])));
-  return pushresult(L, buf, l);
-}
-
-/* string.reverse (s), 8 characters at a time */
-static int f_reverse (lua_State *L, StkId a, int n) {
-  char buf[LUAL_BUFFERSIZE], *b = buf;
-  size_t l, i;
-  const char *s = strarg(a, n, &l);
-  if (s == NULL || l > sizeof(buf)) return REFUSE;
-  for (i = l; i >= 8; i -= 8, b += 8) {
-    unsigned long long w = __builtin_bswap64(load8(s + i - 8));
-    memcpy(b, &w, 8);
-  }
-  while (i > 0) *b++ = s[--i];
+    buf[i] = (how == 2) ? s[l - 1 - i] :
+             cast_char(how ? toupper(cast_uchar(s[i])) : tolower(cast_uchar(s[i])));
   return pushresult(L, buf, l);
 }
 
 FAST(f_lower, mapcase, 0)
 FAST(f_upper, mapcase, 1)
+FAST(f_reverse, mapcase, 2)
 
 
 /* does '%s' (luaL_tolstring) use the string itself? */

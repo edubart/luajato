@@ -189,7 +189,7 @@ static void vaddrow (VScan *S, int head, int end, int isfor) {
   S->rows[k].head = head; S->rows[k].end = end; S->rows[k].isfor = isfor;
 }
 
-/* finds the loops: 1.  0: they are not nested, or two begin at one instruction */
+/* finds the loops: 1.  0: they are not nested */
 static int vloops (VScan *S) {
   const Instruction *code = S->p->code;
   int pc, j, k, t[2];
@@ -197,11 +197,9 @@ static int vloops (VScan *S) {
     OpCode op = GET_OPCODE(code[pc]);
     int isfor = (op == OP_FORLOOP || op == OP_TFORLOOP);
     for (j = vsuccs(code, pc, t); j-- > 0; ) {
-      if (t[j] > pc) continue;
-      if (t[j] < S->head) return 0;
-      for (k = 0; k < S->nrows && S->rows[k].head != t[j]; k++) ;
+      if (t[j] > pc || t[j] < S->head) continue;  /* (one around the region) */
+      for (k = 0; k < S->nrows && (S->rows[k].head != t[j] || S->rows[k].isfor != isfor); k++) ;
       if (k == S->nrows) vaddrow(S, t[j], pc, isfor);
-      else if (S->rows[k].isfor || isfor) return 0;
     }
   }
   for (pc = S->head; S->nrows && pc <= S->end; pc++) {  /* does a 'goto' enter one in the

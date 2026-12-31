@@ -91,9 +91,6 @@ typedef struct JitT2Proto {
   int n;
   struct JitState *js;  /* (luaJ_t2_unprobe) */
   uint32_t work;        /* see LUAJ_MAXWORK */
-  JitT2Ref *later;      /* the loop in which the region of the function is compiled, or
-                           NULL, ... */
-  void *laterentry;     /* ... and the entry of its own region */
   JitT2Ref r[1];  /* [n] */
 } JitT2Proto;
 
@@ -153,6 +150,7 @@ T2_FUNC void luaJ_tr_free (struct JitState *js, JitT2Ref *r);
 /* ljit_r_t2.c, for ljit_v.c */
 T2_FUNC int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g);
 T2_FUNC int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p);
+T2_FUNC const void *luaJ_t2_turnaddr (const Proto *p, int pc);
 LUAJ_FUNC void luaJ_keepfn (lua_State *L, LClosure *cl);
 LUAJ_FUNC LClosure *luaJ_keptfn (lua_State *L, const Proto *p);
 

@@ -2,7 +2,7 @@
 -- entry looks at all items that are left, so that the loop took a time that grew with the square
 -- of its length.  After 1000 such turns tier 1 does that instruction.  A table that grows leaves
 -- its loop rarely, and teaches nothing
--- decide: entries 2128;
+-- decide: entries 2129;
 local a, out = {}, {}
 for i = 1, 9000 do a[i] = i * 10 end
 local F = setmetatable({}, {__index = rawequal})

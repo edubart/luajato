@@ -972,7 +972,7 @@ static int vupslot (const VC *V, int n, const TValue *o) {
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
   for (l = VLOOP; l; l = V->loops[l].outer) {
-    int a = V->loops[l].a;
+    int a = V->loops[l].own;
     if (a >= 0 && (s == a || s == a + 1)) return -1;
   }
   while (F->parent > 0) F = &V->frames[F->parent];

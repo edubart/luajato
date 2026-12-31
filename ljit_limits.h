@@ -69,6 +69,12 @@
 #define LUAJ_MUCHCODE	((size_t)512 << 10)
 #endif
 
+/* its code counts no more once it is freed if one of its loops had so many times LUAJ_HOT1
+   turns in it, or it so many calls: loading text again and again pays then */
+#if !defined(LUAJ_PAYS)
+#define LUAJ_PAYS	4
+#endif
+
 
 /*
 ** The code of a state
@@ -113,6 +119,12 @@
    other tables have room in proportion */
 #if !defined(LUAJ_MAXVALUES)
 #define LUAJ_MAXVALUES	32000
+#endif
+
+/* less than so many values and stores are looked at to find one that was made before: so
+   the time for a region grows only in proportion to its values, up to about 50 ms */
+#if !defined(LUAJ_MAXSEEN)
+#define LUAJ_MAXSEEN	256
 #endif
 
 /* loops, up to 200 */

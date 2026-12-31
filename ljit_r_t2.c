@@ -103,6 +103,20 @@ JitT2Ref *luaJ_t2_ref (void *t2, int pc) {
   return &tp->r[lo];
 }
 
+/* the address of 'pc', before a region that goes back there: from a loop at the end of a
+   'while' whose next turn that is.  Then it is that of the probe of the 'while', which counts
+   the turn or enters the region of all of it */
+const void *luaJ_t2_turnaddr (const Proto *p, int pc) {
+  const JitT2Proto *tp = luaJ_t2_of(p);
+  int i;
+  for (i = tp->n - 1; i >= tp->r[0].fun; i--) {  /* (the last one: a 'while' has one) */
+    const JitT2Ref *r = &tp->r[i];
+    if (r->head == pc && GET_OPCODE(p->code[r->end]) == OP_JMP && r->probe.code != NULL)
+      return r->probe.at;
+  }
+  return luaJ_pcaddr(p, pc);
+}
+
 /* }====================================================== */
 
 
@@ -160,30 +174,6 @@ static void freedeps (JitT2Ref *r) {
 /* }====================================================== */
 
 
-/* a function that has just begun has nothing in its slots that its region could be compiled
-   for.  If it has a loop with a region, the last such one tells the time: its next turn comes
-   to the probe again */
-#define LATERCALLS	64	/* (after so many calls that did not get there it is no more waited) */
-
-static int waitforloop (JitT2Proto *tp) {
-  JitT2Ref *r = &tp->r[tp->n - 1];
-  while (r > tp->r && !(r->state == T2S_ON && r->nentry)) r--;
-  if (r == tp->r) return 0;
-  tp->later = r; tp->laterentry = r->entry;
-  if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, r->probe.at);
-  r->entry = NULL; r->nhot = 1;
-  tp->r[0].nhot = LATERCALLS;
-  return 1;
-}
-
-/* the loop has its region again */
-static void endwait (JitT2Proto *tp) {
-  JitT2Ref *r = tp->later;
-  if (r->state == T2S_ON && r->entry == NULL) r->entry = tp->laterentry;
-  r->nhot = PROBES;
-  tp->later = NULL;
-}
-
 /* compile a version of 'r' ('luaJ_tr_compile').  If there was no room for the last one
    ('r->full'), it is not tried again before code is freed */
 int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g) {
@@ -236,22 +226,11 @@ static int waits (lua_State *L, JitT2Ref *r) {
 ** directly from now on.  Never throws, runs no Lua code.
 */
 void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
-  JitT2Proto *tp = r->owner;
-  if (r == tp->later) {
-    (void)enter(L, ci, &tp->r[0]);
-    endwait(tp);
-    return r->entry;
-  }
   if (r->state != T2S_NEW) {
     if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
     return r->entry;
   }
-  if (waits(L, r)) return NULL;
-  if (r->fun) {
-    if (tp->later != NULL) endwait(tp);
-    else if (waitforloop(tp)) return NULL;
-  }
-  return enter(L, ci, r);
+  return waits(L, r) ? NULL : enter(L, ci, r);
 }
 
 

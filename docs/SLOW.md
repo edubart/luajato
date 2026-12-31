@@ -15,8 +15,6 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 
 | what | time | instead |
 |:--|:--|:--|
-| `while` or `repeat` as the first statement of a `for`: both begin at the same instruction, so the outer loop is refused | 1.1 to 5 times | put a `local` before it |
-| `while` at the end of another `while`: the inner loop is refused (`v:loops`) | 1.2 to 2 times, sometimes 5 to 8 | |
 | A loop that calls a method, once it has met objects of another class for a while | 5 to 20 times for one to ten million turns, then as before; still faster than the interpreter | |
 | 40 objects made before a loop in which each may escape | 12 ms to compile; 20 take 2.3 ms | |
 

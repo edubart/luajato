@@ -275,6 +275,64 @@ static void vcounters (VC *V, VLoop *L, int a) {
   else { L->phiof[L->a] = L->counter; if (L->index) L->phiof[L->a + 2] = L->index; }
 }
 
+static int vback (VC *V, int pc, int row, int a, int run);
+
+/* both ways of the test whether a 'for' loop that counts in floats goes on with 'x', or has a
+   first turn */
+static void vfltgoes (VC *V, VR x, VR lim, VR step, int first, VWays *w) {
+  if (ISK(step) && knum(V, step) < 0) VSWAP(x, lim);
+  else if (!ISK(step)) {  /* up to its limit, or both times -1: down from -x to -lim */
+    VR one = vconstflt(V, 1), sign = PURE(VO_MUL, TY_FLT, step, vconstflt(V, HUGE_VAL), 0);
+    sign = first ? PURE(VO_LIB, TY_FLT, one, sign, VL_FMIN)  /* (1 if the step is a NaN) */
+                 : PURE(VO_LIB, TY_FLT, sign, one, VL_FMIN);  /* (-1 if it is 0 by now) */
+    sign = PURE(VO_LIB, TY_FLT, vconstflt(V, -1), sign, VL_FMAX);
+    x = PURE(VO_MUL, TY_FLT, x, sign, 0); lim = PURE(VO_MUL, TY_FLT, lim, sign, 0);
+  }
+  vbranch(V, VC_LE, x, lim, w);
+}
+
+/* the start of such a loop at 'pc': the way without a turn */
+static int vfltprep (VC *V, int pc) {
+  int a = GETARG_A(VF->code[pc]);
+  VR x = RD(a), lim = RD(a + 1), step = RD(a + 2), *s = &V->st.s[VF->off + a];
+  VWays w;
+  if (!vnumbers(V, x, lim) || !ISNUM(step)) return fail(V->R, "v:for");
+  x = vtoflt(V, x); lim = vtoflt(V, lim); step = vtoflt(V, step);
+  if (V->R->why || (ISK(step) && knum(V, step) == 0)) return fail(V->R, "v:step");
+  vsnapnow(V);
+  if (!ISK(step)) {
+    vbranch(V, VC_EQ, step, vconstflt(V, 0), &w);
+    if (vtakeway(V, &w, 1)) vexit(V, pc, EX_T1);  /* (an error) */
+    if (!vtakeway(V, &w, 0)) return 0;
+  }
+  vfltgoes(V, x, lim, step, 1, &w);
+  if (vtakeway(V, &w, 0)) {
+    s[0] = s[1] = s[2] = VDEAD;
+    vgoto(V, luaJ_target(VF->code, pc), 1);
+  }
+  if (!vtakeway(V, &w, 1)) return V->R->why == NULL;
+  s[0] = lim; s[1] = step; s[2] = x;
+  return V->R->why == NULL;
+}
+
+/* its end of a turn: it goes on as a loop without a counter */
+static int vfltturn (VC *V, int pc, int row) {
+  int a = GETARG_A(VF->code[pc]);
+  VR lim = RD(a), step = RD(a + 1), x = RD(a + 2), *s = &V->st.s[VF->off + a];
+  VWays w;
+  if (V->R->why) return -1;
+  if (VI(lim)->ty != TY_FLT || VI(x)->ty != TY_FLT) { V->R->why = "v:float loop"; return -1; }
+  x = varith(V, VO_ADD, x, step);
+  vfltgoes(V, x, lim, step, 0, &w);
+  if (vtakeway(V, &w, 0)) {
+    s[0] = s[1] = s[2] = VDEAD;
+    vgoto(V, pc + 1, 0);
+  }
+  if (!vtakeway(V, &w, 1)) return V->R->why ? -1 : pc + 1;
+  s[2] = x;
+  return vback(V, pc, row, -1, 0);
+}
+
 /* the loop 'row' begins with the current state; 'a': its slots, if it
    is a counted one, or one over 'ipairs' whose items have the type 'run'.  The
    exit of what is put before it is in the block */
@@ -282,8 +340,8 @@ static int vopen (VC *V, int row, int a, int run) {
   TR *R = V->R;
   VLoop *L;
   const VRow *S = &VF->scan->rows[row];
-  int s, l, pre = V->st.block, off = VF->off, head = S->head;
-  VSet set = S->set;
+  int s, l, pre = V->st.block, off = VF->off, head = S->head, k = a;
+  VSet set = S->set, up = S->up;
   VHeld h;
   unsigned char w[VNAMES];
   VR mk;
@@ -300,13 +358,20 @@ static int vopen (VC *V, int row, int a, int run) {
   else if (V->st.snap == 0) V->st.snap = V->blocks[pre].snap;  /* (a new item is no value yet) */
   if (run) { VR t = vlisttab(V, a); if (VISOBJ(t)) vreal(V, t); vlistindex(V, a); }
   else if (a >= 0) { RD(a); RD(a + 1); RD(a + 2); }
+  if (S->isfor && S->end != NOEND && GET_OPCODE(VF->code[S->end]) == OP_FORLOOP)
+    k = GETARG_A(VF->code[S->end]);
+  if (!mem && !run && k >= 0 && VI(RD(k + 1))->ty == TY_FLT) {
+    a = -1;  /* ('vfltturn'; its limit and step stay) */
+    set &= ~(VSBIT(k) | VSBIT(k + 1));
+    if (off + k + 1 < VSETBITS) up &= ~(VSBIT(off + k) | VSBIT(off + k + 1));
+  }
   l = V->nloops + 1; L = &V->loops[l];
   L->mem = mem;
   L->row = row; L->head = head; L->end = S->end;
-  L->a = a < 0 ? -1 : off + a; L->frame = V->frame;
+  L->a = a < 0 ? -1 : off + a; L->own = k < 0 ? -1 : off + k; L->frame = V->frame;
   L->pre = (VR)pre; L->outer = VLOOP; L->nphi = 0; L->last = 0;
   L->left = vleft(VF->code, L->head, L->end);
-  L->set = set; L->up = S->up; L->kill = S->kill;
+  L->set = set; L->up = up; L->kill = S->kill;
   memset(L->phiof, 0, sizeof(L->phiof));
   L->run = 0; L->index = 0;
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
@@ -355,6 +420,7 @@ static void vtophi (VC *V, const VLoop *L, VR r, VR a, VR b) {
   p = vprevious(V, B, r);
   if (p) VOLD(p)->next = i->next; else B->first = i->next;
   if (B->last == r) B->last = p;
+  if (B->ahead == r) B->ahead = p;
   for (p = 0, x = V->chain[VO_PHI]; x > r; x = VI(x)->prev) p = x;  /* (in order) */
   i->prev = x;
   if (p) VOLD(p)->prev = r; else V->chain[VO_PHI] = r;
@@ -634,6 +700,7 @@ static int vforprep (VC *V, int pc) {
   VWays w;
   int down;
   if (V->R->why) return 0;
+  if (VI(init)->ty == TY_FLT || VI(step)->ty == TY_FLT) return vfltprep(V, pc);
   vnumbers(V, init, lim);
   if (VI(step)->ty != TY_INT || VI(init)->ty != TY_INT || !ISNUM(lim))
     return fail(V->R, "v:for");
@@ -799,6 +866,7 @@ static int vturn (VC *V, int pc) {
   VSeen *seen = &F->seen[row];
   const VLoop *L = &V->loops[VLOOP];
   int mem = VLOOP && L->mem && L->row == row && L->frame == V->frame;
+  if (!run && VI(RD(a + 1))->ty == TY_FLT) return vfltturn(V, pc, row);
   if (seen->at.peel == PEEL_NOW || mem) {  /* here is what VO_LOOP does otherwise */
     VR iv = run ? vlistindex(V, a) : RD(a + 2);
     VR c = !run ? RD(a) : VTHISERA(seen->at.count) ? seen->at.count :
@@ -1108,6 +1176,27 @@ static int valone (const VC *V, int pc) {
   return vsimple(VF->code[pc]);
 }
 
+/* Does the refused instruction at 'pc' index or call a number, a boolean or nil that has no
+   metatable?  Only an error comes after that: the type was a guess ('it will tell') that a
+   check proves wrong, so this is no reason against the region */
+static int vraises (VC *V, int pc) {
+  Instruction i = VF->code[pc];
+  const char *why = V->R->why;
+  int ty, s = GETARG_A(i);
+  switch (GET_OPCODE(i)) {
+    case OP_GETFIELD: case OP_GETTABLE: case OP_GETI: case OP_SELF: s = GETARG_B(i); break;
+    case OP_SETFIELD: case OP_SETTABLE: case OP_SETI: case OP_CALL: break;
+    default: return 0;
+  }
+  vforgive(V);
+  ty = VI(RD(s))->ty;
+  ty = ISNUMTY(ty) || ty == TY_MIX ? LUA_TNUMBER : ty == TY_BOOL ? LUA_TBOOLEAN :
+       ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
+  if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
+  vcut(V, VTHISINSTR); vforgive(V);
+  return vrefuse(V, why) > 0;
+}
+
 /* The instruction at 'pc' was refused: it is a VO_T1; or else the call to its
    function, as when it is in a loop of that, or in a metamethod: what is called may
    yield, and that makes such a frame CIST_FRESH.  Where to go on, or -1 */
@@ -1117,6 +1206,7 @@ static int vrefused (VC *V, int pc) {
   if (V->cure == CURE_FULL || (f == 0 && V->cure == CURE_NONE)) return -1;
   vcut(V, VTHISINSTR);  /* (first: it may have ended a loop, or begun one) */
   if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
+  else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
   else if (f == 0 && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
   if (out >= 0) {

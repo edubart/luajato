@@ -173,7 +173,7 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
   if (g == NULL) luaJ_keepfn(L, NULL);
   if ((R->ver = newver(L, r, g)) == NULL) return 0;
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
-  R->early = r->fun && g == NULL && r->owner->later == NULL;
+  R->early = r->fun && g == NULL;
   R->call = g ? g->call : VFLD;  /* (none, in a first version) */
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }

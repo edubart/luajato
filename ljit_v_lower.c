@@ -30,7 +30,8 @@ int visnil (VC *V, VR r) {
 /* 'to', where the instruction at 'pc' goes; or if that is back, but not as the end of
    the loop there, the end of it */
 static int vahead (const VC *V, int to, int pc) {
-  int end = to > pc ? pc : VF->scan->rows[vrowof(VF->scan, to, 0)].end;
+  const VScan *S = VF->scan;
+  int end = (to > pc || to < S->head) ? pc : S->rows[vrowof(S, to, 0)].end;
   return end == pc ? to : end;
 }
 
@@ -973,7 +974,7 @@ static int vinstr (VC *V, int pc) {
   switch (op) {
     case OP_JMP:
       p = vahead(V, luaJ_target(F->code, pc), pc);
-      if (p <= pc) return vback(V, pc, vrowof(S, p, 0), -1, 0);
+      if (p <= pc && p >= S->head) return vback(V, pc, vrowof(S, p, 0), -1, 0);
       vgoto(V, p, 0);
       return pc + 1;
     case OP_LT: case OP_LE: case OP_EQ: case OP_EQK: case OP_EQI: case OP_LTI:
