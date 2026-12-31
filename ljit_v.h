@@ -591,7 +591,7 @@ typedef struct VFrame {
   int mm;              /* called by an instruction that is no call */
   int cm;              /* a '__call' of what is called, which is its first argument */
   int pcall;           /* 1: 'pcall' calls it, 2: something in what that calls */
-  int str;             /* it is a '__tostring', and for 'pcall' read 'tostring' */
+  int by;              /* then: which C function that really is (BY_...) */
   int self;            /* its function is the region's own closure */
   int result, want;    /* the slot for its results, and how many, or -1: all */
   int nextra;          /* of one with '...': so many slots before it have its function
@@ -710,6 +710,8 @@ typedef struct VC {
 #define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]
 				   are its extra arguments */
+/* the slot of what is called there: that, or before it the C function with its handler */
+#define VCFUNC(F)	(VFUNC(F) - ((F)->pcall != 1 ? 0 : (F)->by == BY_XPCALL ? 2 : 1))
 #define VISMMBIN(op)	((op) >= OP_MMBIN && (op) <= OP_MMBINK)
 #define VISCMP(op)	((op) >= OP_EQ && (op) <= OP_TESTSET)
 #define VISLAST(op)	((op) >= OP_TAILCALL && (op) <= OP_RETURN1)

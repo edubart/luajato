@@ -1,7 +1,7 @@
 -- testes-jit/fuzzgen_pcall.lua SEED: loops that call small functions by 'pcall';
 -- at some turns an operand is of another type, and its metamethods look around
 -- (traceback, depth of C calls), raise errors, yield, set hooks or change values.
-local TOSTR, OPEN = TOSTR, OPEN  -- (set by fuzzgen_tostr.lua and fuzzgen_pret.lua)
+local TOSTR, OPEN, XP = TOSTR, OPEN, XP  -- (set by fuzzgen_tostr.lua, fuzzgen_pret.lua and fuzzgen_xpcall.lua)
 local _, R, pick = dofile((arg[0]:match(".*/") or "") .. "_gen.lua")
 local out = {}
 local function w (...) out[#out + 1] = table.concat({ ... }) .. "\n" end
@@ -141,4 +141,11 @@ w [[
   while coroutine.status(co) == "suspended" and k < 900 do k = k + 1; x = table.pack(coroutine.resume(co, k)) end
   report(k, table.unpack(x, 1, x.n))
 end]]
-io.write(table.concat(out))
+out = table.concat(out)
+if XP then  -- (fuzzgen_xpcall.lua)
+  out = "local H\n" .. out:gsub("%f[%w]pcall(%([fF][%d.]f?), ", "xpcall%1, H, "):gsub("\nlocal cur = 1\n", "%0H = " .. pick {
+    "function (m) log[#log + 1] = show(m) return m end", "debug.traceback", "function (m) log[#log + 1] = debug.traceback('h') return {m} end",
+    "function (m) error(m) end", "function () return end", "function (m) acts[cur]() return m, 2 end", "function (m) return cur < 5 and tostring(up) or yield(m) end",
+  } .. "\n", 1)
+end
+io.write(out)
