@@ -893,15 +893,15 @@ Table *copytpl (lua_State *L, const JitTpl *tpl, unsigned asize, unsigned abytes
   t = (Table *)tplalloc(g, NULL, LUA_TTABLE, sizeof(Table));
   if (l_unlikely(t == NULL)) return NULL;
   *t = tpl->t;
-  t->asize = asize;
   if (abytes > 0) {
     a = (char *)tplalloc(g, NULL, 0, abytes);
     if (l_unlikely(a == NULL)) goto nomem;
     t->array = (Value *)a + asize;  /* between values and tags */
     *lenhint(t) = asize / 2u;
     tag = getArrTag(t, 0);
+    /* (the template's size, read each time, or GCC calls memset; 0 for 'luaJ_f_copylist') */
     NOVECTOR _Pragma("GCC unroll 1")
-    for (i = 0; i < asize; i++) tag[i] = LUA_VEMPTY;
+    for (i = 0; i < tpl->t.asize; i++) tag[i] = LUA_VEMPTY;
   }
   if (tpl->nbytes > 0) {
     n = (char *)tplalloc(g, NULL, 0, tpl->nbytes);
@@ -958,6 +958,7 @@ int luaJ_f_copylist (lua_State *L, StkId a, int n) {
     return -1;
   }
   if (size > 0) {
+    c->asize = size;
     memcpy(c->array - size, t->array - size, size * sizeof(Value));
     memcpy(getArrTag(c, 0), getArrTag(t, 0), size);
   }
