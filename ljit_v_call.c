@@ -666,30 +666,40 @@ static VR vfnkind (VC *V, int pc) {
   return vsetfn(V, pc, vtyped(V, fn, TY_CFN));
 }
 
-/* 'pcall(f, ...)', the call 'C': it becomes one of f, if that is a Lua function.  0: it is
-   none */
-static int vispcall (VC *V, VCall *C) {
-  VR f;
-  if (VI(C->fn)->ty != TY_CFN || V->example[C->fn] != (void *)(uintptr_t)luaJ_pcall ||
-      C->b < 2 || C->want < 0 || C->tail || C->mm || C->pcall) return 0;
-  f = RD(C->a + 1);
-  if (VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
+/* the call 'C' of a C function becomes 'Q', of the function that it calls: is that one inlined? */
+static int vinner (VC *V, VCall *C, VCall *Q) {
+  if (Q->tail) {  /* (a C function's frame does not take the place of this one) */
+    Q->tail = 0; Q->want = -1; Q->res = VF->off + C->a;
+  }
+  if (Q->known) Q->known = CALLEE_LAST;  /* (it was the C function) */
+  if ((C->tail || C->want < 0 || Q->str) &&
+      vnoinline(V, Q, ((const LClosure *)V->example[Q->fn])->p) != NULL) return 0;
+  if (!vtop(V, VF->off + C->a + 3)) return 0;
   (void)vconstfn(V, C->fn);
   vframes(V, VF->off + C->a + 3 + LUA_MINSTACK, 0);
-  C->fn = f; C->a++; C->b--; C->pcall = 1;
-  if (C->known) C->known = CALLEE_LAST;  /* (it was 'pcall') */
   V->mm = 1;
+  *C = *Q;
   return 1;
 }
 
-/* the call at 'pc'; if it is one of a Lua function, the walk goes on in that */
+/* 'pcall(f, ...)', the call 'C': it becomes one of f, if that is a Lua function.  0: it is
+   none */
+static int vispcall (VC *V, VCall *C) {
+  VCall Q = *C;
+  if (VI(C->fn)->ty != TY_CFN || V->example[C->fn] != (void *)(uintptr_t)luaJ_pcall ||
+      C->b < 2 || C->mm || C->pcall) return 0;
+  Q.fn = RD(C->a + 1);
+  if (VI(Q.fn)->ty != TY_FN || V->example[Q.fn] == NULL) return 0;
+  Q.a++; Q.b--; Q.pcall = 1;
+  return vinner(V, C, &Q);
+}
+
 static VR vmetafield (VC *V, VR x, const TString *key);
 
 /* 'tostring(x)', the call 'C': it becomes one of the '__tostring' of x, if that is a Lua function
    that can be inlined.  0: it is something else, or 'why' is set */
 static int visstrcall (VC *V, VCall *C) {
-  const VFrame *F = VF;
-  VR x, f, *s = &V->st.s[F->off + C->a];
+  VR x, f, *s = &V->st.s[VF->off + C->a];
   VCall Q = *C;
   if (VI(C->fn)->ty != TY_CFN || C->b != 2 || C->mm || C->pcall ||
       (lua_CFunction)V->example[C->fn] != luaJ_libfn('b', "tostring")) return 0;
@@ -697,19 +707,12 @@ static int visstrcall (VC *V, VCall *C) {
   if (V->R->why || (f = vmetafield(V, x, luaJ_name(V->R->L, NM_TOSTRING))) == 0 ||
       VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
   Q.pcall = Q.str = 1; Q.fn = f; Q.a++;
-  if (Q.tail) { Q.tail = 0; Q.want = -1; Q.res = F->off + C->a; }  /* (a C function's frame does not
-                                                                       take the place of this one) */
-  if (Q.known) Q.known = CALLEE_LAST;
-  if (vnoinline(V, &Q, ((const LClosure *)V->example[f])->p) != NULL ||
-      !vtop(V, F->off + C->a + 3)) return 0;
-  (void)vconstfn(V, C->fn);
-  vframes(V, F->off + C->a + 3 + LUA_MINSTACK, 0);
+  if (!vinner(V, C, &Q)) return 0;
   s[1] = f; s[2] = x;
-  *C = Q;
-  V->mm = 1;
   return 1;
 }
 
+/* the call at 'pc'; if it is one of a Lua function, the walk goes on in that */
 static int vcall (VC *V, int pc) {
   const VFrame *F = VF;
   Instruction i = F->code[pc];
@@ -979,7 +982,7 @@ static int vreturn (VC *V, int pc) {
     if (r == 0 || VI(r)->ty != TY_STR) return fail(V->R, "v:string");
     n = 1;
   }
-  else if (F->pcall == 1 && want > 0) { V->st.s[to++] = vkbool(V, 1); want--; }
+  else if (F->pcall == 1 && want != 0) { V->st.s[to++] = vkbool(V, 1); want -= want > 0; }
   if (want < 0) {
     want = n;
     if (!vopened(V, V->frames[F->parent].off, to, n)) return 0;
