@@ -509,7 +509,7 @@ VR vread (VC *V, VState *q, int s) {
 VR vtyped (VC *V, VR any, int ty) {
   VR sn = vsnapnow(V), r;
   int j = V->nir;
-  r = vtmp(V, any, 0, ty, sn);
+  r = vtmp(V, any, 0, ty, sn, V->st.block);
   if (V->R->why) return 1;
   if (ty == V->itemty[any] && ISPTR(ty)) vexis(V, r, V->example[any]);
   for (j = 0; j < V->top; j++) if (V->st.s[j] == any) V->st.s[j] = r;
@@ -614,8 +614,9 @@ static int vmayleave (const VC *V, const VLoop *L, int blk) {
   return 0;
 }
 
-/* the block for a new value or check: before the outermost loop that changes nothing of it */
-static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
+/* the block for a new value or check that reads the kinds 'mem' of memory: before the outermost
+   loop that changes nothing of it */
+static int vearliest (VC *V, int op, int a, int b, int c, uint64_t mem, VR guard) {
   int blk = V->st.block, l, from = 0, k;
   VR o[5];
   /* the blocks of all these and 'pre' come before here on each way: so of two of them the
@@ -627,7 +628,8 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
     int pre = V->loops[l].pre;
     if (from > pre ||
         (op == VO_LEN && vmayleave(V, &V->loops[l], blk)) ||  /* (it writes the table's hint) */
-        (mem >= 0 && (V->loops[l].kill >> mem & 1)) || V->loops[l].mem) break;
+        (op == VO_GET && blk != V->loops[l].first) ||  /* (long, and maybe not in each turn) */
+        (V->loops[l].kill & mem) || V->loops[l].mem) break;
     blk = pre;
   }
   return blk;
@@ -637,7 +639,8 @@ static int vearliest (VC *V, int op, int a, int b, int c, int mem, VR guard) {
    before, or a new one at its earliest place; not before 'guard', a check that makes it
    safe (or 0).  'mem': its kind of memory, or -1 (it never changes) */
 VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem, VR guard) {
-  int blk = V->st.block, isc = VISCHK(op), to = vearliest(V, op, a, b, c, mem, guard);
+  int blk = V->st.block, isc = VISCHK(op);
+  int to = vearliest(V, op, a, b, c, mem < 0 ? 0 : VBIT(mem), guard);
   int sk = (op != VO_LOAD && k >= VFIELD) ? k - VFIELD : k;  /* (as a store has it) */
   int early, most = LUAJ_MAXSEEN;
   VBlock *B = &V->blocks[blk];

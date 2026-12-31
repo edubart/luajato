@@ -931,7 +931,7 @@ V_FUNC VR vfloatof (VC *V, VR r, VState *q, int pc, VR *tag);
 
 /* ljit_v_table.c */
 V_FUNC int vistab (VC *V, VR r);
-V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn);
+V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn, int block);
 V_FUNC VR vtyped (VC *V, VR any, int ty);
 V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
 

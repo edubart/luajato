@@ -420,33 +420,45 @@ int vistab (VC *V, VR r) {
   return VI(r)->ty == TY_TAB || fail(V->R, "v:no table");
 }
 
-/* what is in slot 'at' (as k >> 2 of a VO_TMP), a 'ty', left there by 'g' */
-VR vtmp (VC *V, VR g, int at, int ty, VR sn) {
+/* what is in slot 'at' (as k >> 2 of a VO_TMP), a 'ty', left there by 'g': read in 'block' */
+VR vtmp (VC *V, VR g, int at, int ty, VR sn, int block) {
   VR r = appendx(V, VO_TMP, ty == TY_MIX ? TY_FLT : ty, g, 0, 0,
-                 at << 2 | (ty == TY_MIX), V->st.block, sn);
+                 at << 2 | (ty == TY_MIX), block, sn);
   if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
   if (ty != TY_MIX) return r;
-  g = append(V, VO_TMPI, TY_INT, g, 0, 0, at << 2, V->st.block);
-  return append(V, VO_NUM, TY_MIX, r, g, 0, 0, V->st.block);
+  g = append(V, VO_TMPI, TY_INT, g, 0, 0, at << 2, block);
+  return append(V, VO_NUM, TY_MIX, r, g, 0, 0, block);
+}
+
+/* the memory that tells what field 'key' of a table and all that it leads to is */
+static uint64_t vlookups (VC *V, const TString *key) {
+  const uint64_t ups = VBIT(VK_UPNUM) | VBIT(VK_UPTAG) | VBIT(VK_UPAT) | (uint64_t)7 << VK_UPV(1);
+  return ((VBIT(VK_FIELD0) - 1) & ~ups) | VBIT(vfieldkind(V, key)) |
+         VBIT(vfieldkind(V, VEVENT(V, TM_INDEX)));
 }
 
 /* the item b + k of 't' of type 'ty', or that with the key 'name', wherever it is: by
    way of a slot */
 static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
-  VR sn = vsnapnow(V), g = appendx(V, VO_GET, 0, t, b, name, k, V->st.block, sn), r;
+  const TString *key = name && ISK(name) && VI(name)->ty == TY_STR ?
+                       (const TString *)V->example[name] : NULL;
+  int at = key && strisshr(key) ?  /* (a long one may be there twice) */
+           vearliest(V, VO_GET, t, name, 0, vlookups(V, key), 0) : V->st.block;
+  VR sn = (at == V->st.block) ? vsnapnow(V) : V->blocks[at].snap;
+  VR g = appendx(V, VO_GET, 0, t, b, name, k, at, sn), r;
   vnewspare(V, 0);
   if (ty == TY_WAYS) {  /* (it stays, so in a slot of its own) */
     int to = vnewspare(V, 1);
     if (to == 0) return 1;
     VNEW(g)->d = (VR)to;
-    return vanyin(V, to, 0, V->st.block);
+    return vanyin(V, to, 0, V->st.block);  /* (here: checks of its type stay on their ways) */
   }
   if (ty >= TY_OPT) {  /* that, or a nil */
-    r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, V->st.block, sn);
-    g = appendx(V, VO_TMPIS, TY_INT, g, 0, 0, ty, V->st.block, sn);
-    return append(V, VO_OPT, TY_OPT, r, g, 0, 0, V->st.block);
+    r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, at, sn);
+    g = appendx(V, VO_TMPIS, TY_INT, g, 0, 0, ty, at, sn);
+    return append(V, VO_OPT, TY_OPT, r, g, 0, 0, at);
   }
-  return vtmp(V, g, 0, ty, sn);
+  return vtmp(V, g, 0, ty, sn, at);
 }
 
 /* any items may have changed by the last store to VK_ARR, to values of type 'ty' (0: any) */
