@@ -473,17 +473,14 @@ static VR vsaysfn (const VC *V, VR f, const Proto *p) {
   return by && VNOW(by) && (VI(by)->op != VO_CMP || vcameby(V, by, 0)) ? by : 0;
 }
 
-/* the same, if 'f' is the function of the current frame or of one around it, read again from its
-   slot */
+/* the same, if 'f' is the function of the current frame, read again from its slot */
 static VR vframefn (const VC *V, VR f) {
-  int g;
-  for (g = V->frame; g > 0; g = V->frames[g].parent) {
-    int s = VFUNC(&V->frames[g]);
-    VR r = V->st.s[s].raw;
-    if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
-    if (r == f || vinslot(V, f, s)) return V->callee[g];
-  }
-  return 0;
+  int s = VFUNC(VF);
+  VR r;
+  if (V->frame == 0) return 0;
+  r = V->st.s[s].raw;
+  if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
+  return r == f || vinslot(V, f, s) ? V->callee[V->frame] : 0;
 }
 
 /* the next frame, or a closure made here, takes 'f' for a function of 'p' */
@@ -542,6 +539,8 @@ void vprove (VC *V, VR r, VR guard) {
     Q->by = vsaysfn(V, i->a, NULL);
     /* (newer than what the call checked: read again in the function, so never before that) */
     if ((fn = vframefn(V, i->a)) != 0 && (Q->by == 0 || i->a > fn)) Q->guard = Q->by = fn;
+    else if (Q->by && Q->by == V->proof[i->a].fn && i->a > Q->by)  /* ('vnewfn') */
+      Q->guard = Q->by;
   }
   else if ((needs & N_VALUE) && i->k) Q->by = vsaysnot0(V, VI(i->k)->b, 0);
   else {
