@@ -2215,7 +2215,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -738,3 +738,3 @@
+@@ -739,3 +739,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))
@@ -2463,11 +2463,18 @@
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -430,3 +430,3 @@
+@@ -441,3 +441,3 @@
+   g->turn = l_castS2U(ivalue(o));
+-  return last > g->turn ? last - g->turn : endsearly(r) ? 0 : last;
++  return last > g->turn ? last - g->turn : endsearly(r) && !luaJ_mutated("t2.ver.endsearly") ? 0 : last;
+ }
+@@ -455,4 +455,4 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
+-  if (!often && g->nturn / 32 >= g->n) {  /* rare: what helps would slow all turns down */
 +      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
-   g->tried = 1;
++  if (!often && g->nturn / 32 >= g->n && !luaJ_mutated("t2.ver.rare")) {  /* rare: what helps would slow all turns down */
+     g->n = 0; g->nturn = 0;
 --- a/ljit_v_lib.c
 +++ b/ljit_v_lib.c
 @@ -341,3 +341,3 @@

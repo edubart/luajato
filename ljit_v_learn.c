@@ -418,17 +418,46 @@ static int everyturn (CallInfo *ci, TRGuard *g) {
   return g->nturn >= 1000;
 }
 
+/* may the loop of region 'r' end before its last turn, by a jump or a return? */
+static int endsearly (const JitT2Ref *r) {
+  const Instruction *code = r->owner->p->code;
+  int pc;
+  for (pc = r->head; pc < r->end; pc++) {
+    OpCode op = GET_OPCODE(code[pc]);
+    if (op == OP_RETURN || op == OP_RETURN0 || op == OP_RETURN1 || op == OP_TAILCALL ||
+        (op == OP_JMP && luaJ_target(code, pc) > r->end)) return 1;
+  }
+  return 0;
+}
+
+/* the turns since guard 'g' of a counted loop failed last, by the counter in the loop's register,
+   which falls; in another run of the loop at least those that were left then, if they came */
+static lua_Unsigned turnssince (CallInfo *ci, TRGuard *g) {
+  const JitT2Ref *r = g->r;
+  const TValue *o = s2v(ci->func.p + 1 + vturnsat(r));
+  lua_Unsigned last = g->turn;
+  if (vturnsat(r) < 0 || GET_OPCODE(r->owner->p->code[r->end]) != OP_FORLOOP ||
+      !ttisinteger(o)) return 0;  /* (a loop over floats has no counter) */
+  g->turn = l_castS2U(ivalue(o));
+  return last > g->turn ? last - g->turn : endsearly(r) ? 0 : last;
+}
+
 /* a check failed (all registers are in their slots); it goes on in tier 1.  When it keeps
    failing, the region gets a version for what was seen, which is entered from now on */
 void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   JitT2Ref *r = g->r;
+  int often = (g->v->checks[r->failed].expected == FAILED_TURNS);
   r->ndeopt++;
   VPROGRESS(ci, g);
-  if (g->tried || (g->v->checks[r->failed].expected == FAILED_TURNS && !everyturn(ci, g)))
-    return;
+  if (g->tried || (often && !everyturn(ci, g))) return;
   notefailed(ci, g);
+  if (!often && !g->v->looksahead) g->nturn += turnssince(ci, g);
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
       r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
+  if (!often && g->nturn / 32 >= g->n) {  /* rare: what helps would slow all turns down */
+    g->n = 0; g->nturn = 0;
+    return;
+  }
   g->tried = 1;
   if (!luaJ_t2_compile(L, ci, r, g) && r->full) {  /* (it was not tried) */
     g->tried = 0; g->n = 0;

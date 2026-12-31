@@ -213,6 +213,7 @@ typedef struct TRVer {
   struct { int check, tag, n; } failed[MAXFAILED];  /* which ones, with what tag last,
                                    and how often */
   int nt1;             /* instructions of loops that run as in tier 1 */
+  int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */
   TRCallee *callee; int ncallee;  /* behind 'fact' */
   int nfact, maxfact;
   TRFact fact[1];      /* [maxfact]: what it was compiled with, and for the next one the types
@@ -229,7 +230,8 @@ typedef struct TRGuard {
   int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
-  uint32_t nturn; lua_Unsigned turn;  /* of FAILED_TURNS: how many in a row, the last turn */
+  lua_Unsigned turn;   /* the turn of the region's loop that failed last, by its counter */
+  lua_Unsigned nturn;  /* turns between all failures; of FAILED_TURNS: how many in a row */
 #if defined(LUAJ_T2CHECK)
   uint64_t frame; uint32_t same;  /* 'vprogress' */
 #endif
@@ -301,7 +303,6 @@ typedef struct TR {
   int notabs;          /* no new table is one: the program asks how much memory is in use */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
-  int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
   Exit *exits; int nexits, maxexits;

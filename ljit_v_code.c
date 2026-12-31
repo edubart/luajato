@@ -646,7 +646,7 @@ static int vanycode (VC *V, const VIns *i) {
   t->ra = SLOTS(V->top + (int)i->d);
   c.expected = get && i->c ? FAILED_ALL : FAILED_TURNS;  /* (a metamethod or a new key) */
   *(get ? &t->x0 : &t->x1) = c.expected == FAILED_ALL ||
-                             (V->R->looksahead && vturnsat(V->R->ref) >= 0) ?
+                             (V->R->ver->looksahead && vturnsat(V->R->ref) >= 0) ?
                              vfailref(V, i->exit, c) : vexitref(V, i->exit, EX_T1);
   return 1;
 }
@@ -1111,7 +1111,7 @@ static int vblockcode (VC *V, int b, int *next) {
     int op = VI(r)->op;
     VCODEOF(V, r);
     if (V->need[r] < 2 || op >= VO_CMP || op == VO_NOP) continue;
-    if (op == VO_ALL || op == VO_RUN || op == VO_RUNM) R->looksahead = 1;
+    if (op == VO_ALL || op == VO_RUN || op == VO_RUNM) R->ver->looksahead = 1;
     if (!(vopinfo[op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
   }
   VCODEOF(V, 0);

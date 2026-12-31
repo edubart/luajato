@@ -27,6 +27,5 @@ The largest losses among the [benchmarks](https://github.com/edubart/luajato/blo
 | case | times slower | what it does |
 |:--|--:|:--|
 | `negative_lookup` | 8 | reads a field that the tables of an inheritance chain get and lose during the loop |
-| `late_metamethod` | 5 | numbers become tables with an `__add` in the middle of a loop |
 | `write_through` | 4 | writes through `__newindex` to a field that comes and goes |
 | `peg_log_records` | 4 | parses with the library LuLPeg |
