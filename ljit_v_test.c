@@ -530,7 +530,7 @@ void vprove (VC *V, VR r, VR guard) {
   if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
   if (r < V->mark.nir) vkeep(V, Q, sizeof(*Q));
   Q->guard = guard ? guard : VF->guard; Q->a = i->a; Q->early = 0;
-  Q->here = guard && VI(guard)->op == VO_NOP;
+  Q->here = guard && VI(guard)->op == VO_NOP && !VISCHK(i->op);  /* (a check may go early) */
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
     VR fn;

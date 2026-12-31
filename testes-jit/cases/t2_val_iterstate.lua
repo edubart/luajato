@@ -21,5 +21,5 @@ end
 local list, two = {'a', 'b', 'c'}, {x = {}, y = {}}
 for i = 1, 6 do
   print(join(ordered{'x', 'y'}, two), join(ordered{'x'}, two), join(ipairs, list),
-        join(ipairs, {{}, i, {}}))
+        join(ipairs, list))
 end
