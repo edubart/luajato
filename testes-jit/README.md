@@ -49,7 +49,7 @@ Steps (quick / `--full`):
 
 | step | what |
 |---|---|
-| gate | `gate.sh`: builds the configs release and ltests (`--full` adds asan and hardstack). Runs each upstream `testes/*.lua` file in its own process (`suite.lua`, the same environment as all.lua) in modes off, thr0 and exit. Runs `stencilcheck.lua` on every config and `stencilrefs.lua` once. |
+| gate | `gate.sh`: builds the configs release and ltests (`--full` adds asan, hardstack and hardmem). Runs each upstream `testes/*.lua` file in its own process (`suite.lua`, the same environment as all.lua) in modes off, thr0 and exit. Runs `stencilcheck.lua` on every config and `stencilrefs.lua` once. |
 | rpalloc | `rpalloctest.c`: stress test of `lrpalloc.c`, the allocator of the `lua` executable, on its own (seeds 1 and 2; `--full` adds rpalloc-san: seed 3 under ASan+UBSan) |
 | nojit | `make JIT=0` leaves `lrpalloc.c` out, which is for a single thread |
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
@@ -133,7 +133,7 @@ line prints its rerun command.
   `--build` only builds.
   It snapshots `*.c *.h *.lua makefile testes/*.lua` into `.build/<cfg>/` and rebuilds only when their hash changes.
   Each file runs in portable mode, with stdin a pipe, `ulimit -S -s 1100` and `timeout 60`.
-  Logs go to `.build/logs/`. SKIP_TABLE in gate.sh lists hardstack api/coroutine/cstack/errors (>60 s) and hardstack memerr (fails upstream).
+  Logs go to `.build/logs/`. SKIP_TABLE in gate.sh lists hardstack api/coroutine/cstack/errors (>60 s) and memerr (fails upstream), hardmem big/constructs/verybig (>60 s) and db/gengc/memerr (fail upstream).
   Stencil objects must stay uninstrumented: the makefile compiles them with STENCIL_CFLAGS plus only the `-D/-U/-I` flags of CFLAGS.
 - `run.sh [--mode ...] [--lua BIN] [--stock BIN | --self] [--out DIR] [FILE|DIRECTORY|NAME ...]`: see below. Both binaries run as `lua`, under `env -i` with `LC_ALL=C`.
   Known GC-timing-sensitive case: `t2_deopt_tables`, which prints a dead temporary register through debug.getlocal.

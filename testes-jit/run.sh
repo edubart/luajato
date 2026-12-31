@@ -85,7 +85,7 @@ run1() {       # MODE FILE -> $OUT/<name>.<mode>
   [[ $1 != [fm]* ]] || ! grep -q '^-- no hooks' "$2" || e=n$e
   [ "$1" = ref ] && dir=$OUT/ref
   { cd "$(dirname "$2")" && ulimit -S -s 1100 && ulimit -S -t "$TMO" && : | env -i PATH="$dir:$PATH" LC_ALL=C \
-     ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1 $(modeenv "$e") \
+     ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1:detect_invalid_pointer_pairs=2 $(modeenv "$e") \
      timeout -k 2 $((10 * TMO)) lua $STRIP "$(basename "$2")" > "$o" 2>&1
     printf '\nexit=%d\n' $? >> "$o"; } 2> /dev/null
   [ "$SELF" = 0 ] || sed -i 's/^==[0-9]*==/==PID==/' "$o"   # (asan reports)
