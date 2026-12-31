@@ -37,7 +37,6 @@ Tables:
 
 - If a function makes a table, sets a field to nil and then sets it again, `pairs` can list that field at another place (about one in 10,000 such tables).
 - `{table.unpack(t)}` can succeed at the very end of a deep recursion, where stock Lua raises "too many results to unpack".
-- A chain by `__index` of exactly 1,999 or 2,000 tables that ends in a string works, where stock Lua raises "'__index' chain too long".
 
 Memory and stack:
 
