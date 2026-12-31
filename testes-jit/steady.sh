@@ -18,8 +18,6 @@ while [ $# -gt 0 ]; do case "$1" in --lua) LUA=$(realpath "$2"); shift ;; -v) V=
 [ -x "$LUA" ] || { echo "steady: no $LUA"; exit 2; }
 # PATTERN:NAME:RESULT, each a pattern of the shell
 KNOWN=(
-  # what an exit in a function called by 'pcall' teaches is not used there
-  "call:[#-]x*:fails" "call:not x:fails" "call:concat*:fails" "call:new object:fails" "call:x?1 *:fails" "call:x//1 *:fails"
   "other:x?1 strings:enters" "other:x//1 strings:enters"  # strings to numbers: tier 1
   "*:pcall:enters" "*:xpcall:enters" "leave:call objects:enters"  # calls of functions with '...'
 )
