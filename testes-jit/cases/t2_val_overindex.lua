@@ -7,6 +7,7 @@ local cases = {
   function() local x; for i = 1, 5 do x = i / 3 end; return floor(x) end,
   function() local x; for i = 1, 5 do x = 7 / i end; return floor(x) end,
   function(n) local x; for i = 1, 5 do x = i / n end; return floor(x) end,
+  function(n) local x; for i = 1, 5 do x = n / i end; return floor(x) end,
   function() local x; for i = 5, 1, -2 do x = i / 3 end; return floor(x) end,
   function() local x; for i = 1, 5 do for j = 1, 4 do x = i / 3 end end; return floor(x) end,
   function() local s = 0; for i = 1, 5 do local x; for j = 1, 5 do x = j / 3 end
