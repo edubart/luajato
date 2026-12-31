@@ -473,14 +473,17 @@ static VR vsaysfn (const VC *V, VR f, const Proto *p) {
   return by && VNOW(by) && (VI(by)->op != VO_CMP || vcameby(V, by, 0)) ? by : 0;
 }
 
-/* the same, if 'f' is the function of the current frame, read again from its slot */
+/* the same, if 'f' is the function of the current frame or of one around it, read again from its
+   slot */
 static VR vframefn (const VC *V, VR f) {
-  int s = VFUNC(VF);
-  VR r;
-  if (V->frame == 0) return 0;
-  r = V->st.s[s].raw;
-  if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
-  return r == f || vinslot(V, f, s) ? V->callee[V->frame] : 0;
+  int g;
+  for (g = V->frame; g > 0; g = V->frames[g].parent) {
+    int s = VFUNC(&V->frames[g]);
+    VR r = V->st.s[s].raw;
+    if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
+    if (r == f || vinslot(V, f, s)) return V->callee[g];
+  }
+  return 0;
 }
 
 /* the next frame, or a closure made here, takes 'f' for a function of 'p' */
