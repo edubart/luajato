@@ -16,10 +16,15 @@ forceseeds() {
   done
 }
 
+# forceenv N [-]: checks of regions fail on purpose, by the seed N.  For a third of the seeds
+# (not with '-') the compiler's tables are small, too, so that each of them gets full
+forceenv() { echo "LUA_JIT_FORCE=$1${2:-}$([ -n "${2:-}" ] || smallenv "$1")"; }
+smallenv() { [ $(($1 / 2 % 3)) != 0 ] || echo " LUA_JIT_MAXVALUES=$((400 + $1 / 6 % 800))"; }
+
 # momentsenv N [-]: everything is compiled at a moment of its own, by chance; if N is odd,
 # checks of regions fail and the compiler decides by chance, too, as in mode fN (nfN)
-momentsenv() { echo "LUA_JIT_THRESHOLD=-$1$([ $(($1 % 2)) = 0 ] || echo " LUA_JIT_FORCE=$1${2:-}")"; }
-export -f momentsenv
+momentsenv() { echo "LUA_JIT_THRESHOLD=-$1$([ $(($1 % 2)) = 0 ] || echo " $(forceenv "$@")")"; }
+export -f forceenv smallenv momentsenv
 
 # pooljob CMD...: run CMD when a CPU is free.  Under check.sh all steps share
 # POOLFD, a pipe holding one byte per CPU of GATE_CPUS: a job takes a byte and

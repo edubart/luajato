@@ -69,8 +69,8 @@ modeenv() {
     small) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_MAXCODE=1 LUA_JIT_MAXREGION=100 LUA_JIT_MAXINLINE=60 LUA_JIT_MAXVALUES=600" ;;
     large) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_MAXCODE=256 LUA_JIT_MAXREGION=60000 LUA_JIT_MAXINLINE=20000 LUA_JIT_MAXVALUES=32000" ;;
     r[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_T2REGS=${1#r}" ;;
-    f[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#f}" ;;
-    nf[0-9]*) echo "LUA_JIT_THRESHOLD=0 LUA_JIT_FORCE=${1#nf}-" ;;  # (no hooks)
+    f[0-9]*) echo "LUA_JIT_THRESHOLD=0 $(forceenv "${1#f}")" ;;
+    nf[0-9]*) echo "LUA_JIT_THRESHOLD=0 $(forceenv "${1#nf}" -)" ;;  # (no hooks)
     m[0-9]*|nm[0-9]*) momentsenv "${1#*m}" $([[ $1 != n* ]] || echo -) ;;
     *) echo "run: unknown mode $1" >&2; return 1 ;;
   esac
