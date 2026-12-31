@@ -862,7 +862,12 @@ uint64_t vlintsum (const VC *V) {
     h = sumof(h, L, offsetof(VLoop, in)); h = sumof(h, L->phiof, sizeof(L->phiof));
     h = sumof(h, &L->nphi, sizeof(L->nphi));
   }
-  for (r = V->chain[VO_NEW]; r; r = VI(r)->prev) h = sumof(h, vmodel(V, r), sizeof(VModel));
+  for (r = V->chain[VO_NEW]; r; r = VI(r)->prev) {
+    VModel m;
+    memcpy(&m, vmodel(V, r), sizeof(m));
+    m.t.flags = 0;  /* ('fasttm' notes there what is absent, for itself) */
+    h = sumof(h, &m, sizeof(m));
+  }
 #if defined(LUAJ_T2CHECK)
   h = sumof(h, V->proof, n * sizeof(VProof));
 #endif
