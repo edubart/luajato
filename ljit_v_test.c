@@ -331,7 +331,7 @@ static VAt vplacein (const VC *V, VR r) {
     case VO_ITEM: k = -1; P.ty = 0; break;
     case VO_RUN: case VO_RUNM: P.ty = k; k = 0; break;
     case VO_ALL: k = (k & 255) - 127 - 1; break;
-    case VO_KEY: P.in = IN_NODES; P.at = (uint64_t)(k >> 8); P.ty = 0; return P;
+    case VO_KEY: P.in = IN_NODES; P.at = (uint32_t)k >> 8; P.ty = 0; return P;
     case VO_LID: P.in = IN_NODES; P.ty = 0; return P;
     case VO_ATIS: case VO_ATTAG: P.in = IN_FOUND; P.ty = k; return P;
     case VO_LOAD: case VO_STORE: case VO_TAG: case VO_STAG:
