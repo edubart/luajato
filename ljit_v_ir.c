@@ -704,11 +704,25 @@ static VR vaddk (VC *V, VR a, lua_Integer k) {
   return a == 0 ? vconstint(V, k) : k == 0 ? a : PURE(VO_ADD, TY_INT, a, vconstint(V, k), 0);
 }
 
+/* is 'r' the next value of a variable of the innermost loop, from the one 'x' that it had? */
+static int vnextval (const VC *V, VR r, VR x) {
+  int s;
+  if (VLOOP == 0) return 0;
+  for (s = 0; s < V->top; s++)
+    if (V->st.s[s] == r && V->loops[VLOOP].phiof[s] == x) return 1;
+  return 0;
+}
+
 static VR vintarith (VC *V, int op, VR a, VR b) {
   lua_Integer ka, kb;
   VR x, y;
   if (op == VO_ADD || op == VO_SUB) {  /* constants last */
     x = vbase(V, a, &ka); y = vbase(V, b, &kb);
+    if (x && y && x != y && VI(x)->op == VO_PHI && VI(y)->op == VO_PHI &&
+        VI(x)->block == VI(y)->block) {  /* (it is made anyway, and seldom part of an index) */
+      if (ka && vnextval(V, a, x)) { x = a; ka = 0; }
+      if (kb && vnextval(V, b, y)) { y = b; kb = 0; }
+    }
     ka = (op == VO_ADD) ? intop(+, ka, kb) : intop(-, ka, kb);
     if (y == 0) return x == 0 ? vconstint(V, ka) : vaddk(V, x, ka);
     if (x == 0) {
