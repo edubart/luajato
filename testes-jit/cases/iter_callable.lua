@@ -2,7 +2,6 @@
 -- by turns, a '__call' that changes, that is a C function, a table itself or none, that yields,
 -- raises an error or looks at the stack.
 -- threshold: 200
--- decide: compiled 16, rejected 0
 local setmetatable, getmetatable = setmetatable, getmetatable
 local function step (last, i)
   if i < last then return i + 1, i * 2 end
