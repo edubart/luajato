@@ -64,6 +64,18 @@ LUAJ_HELPER void luaJ_h_quiet (lua_State *L, int line);
 #define JIT_QUIET(call)	call;
 #endif
 
+/*
+** The statement 'call' may add a key to a table where no collection may run: stock Lua
+** collects there only if a request for memory fails, which cannot be or is held off
+** ('gcstopem'), but with HARDMEMTESTS at every new key
+*/
+#if defined(HARDMEMTESTS)
+#define JIT_NEWKEYS(L,call)  \
+	{ lu_byte stp_ = G(L)->gcstp; G(L)->gcstp |= GCSTPGC; call; G(L)->gcstp = stp_; }
+#else
+#define JIT_NEWKEYS(L,call)	{ call; }
+#endif
+
 /* 'return' of a call that must be a tail call.  GCC 14 has no word for it, but
    makes one of each when it optimizes (see the makefile) */
 #if __has_attribute(musttail)

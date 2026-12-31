@@ -261,7 +261,7 @@ void luaJ_initproto (lua_State *L, Proto *p) {
   if (js != NULL && !js->own) {
     lu_byte stop = G(L)->gcstopem;
     G(L)->gcstopem = 1;  /* (nothing refers to 'p' yet) */
-    (void)luaD_rawrunprotected(L, newown, js);
+    JIT_NEWKEYS(L, (void)luaD_rawrunprotected(L, newown, js))
     G(L)->gcstopem = stop;
   }
   p->jit = NULL;
