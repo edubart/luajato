@@ -661,16 +661,13 @@ static void vsnapob (VC *V, VState *q, VR r, unsigned char *done) {
   done[VI(r)->k] = 1;
   o = OB(r);
   for (j = 0; j < o->n; j++) vsnapob(V, q, q->s[o->f[j].name].raw, done);
-  if (V->nsnapslots >= VMAXSE - 2 * VMAXKEYS - 2) { vfull(V, "v:exits"); return; }
-  V->snapslots[V->nsnapslots].s = VS_OBJ; V->snapslots[V->nsnapslots++].v = r;
+  vsnapput(V, VS_OBJ, r);
   for (j = 0; j < o->n; j++)
     if (q->s[o->f[j].name].raw != 0) {
       VR v = vread(V, q, o->f[j].name);
       int two = VI(v)->ty == TY_MIX;
-      V->snapslots[V->nsnapslots].s = (VR)j; V->snapslots[V->nsnapslots++].v = two ? VI(v)->a : v;
-      if (two) {
-        V->snapslots[V->nsnapslots].s = VTAGOF; V->snapslots[V->nsnapslots++].v = VI(v)->b;
-      }
+      vsnapput(V, j, two ? VI(v)->a : v);
+      if (two) vsnapput(V, VTAGOF, VI(v)->b);
     }
 }
 

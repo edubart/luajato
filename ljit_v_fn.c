@@ -177,10 +177,8 @@ static void vsnapfn (VC *V, VState *q, VR r, unsigned char *done) {
     if (v[j]) vsnapob(V, q, v[j], done);
     else if (!there && f->up[j].frame >= 0) { vfnreal(V, r); return; }
   }
-  if (V->nsnapslots >= VMAXSE - VMAXUPS - 2) { vfull(V, "v:exits"); return; }
-  V->snapslots[V->nsnapslots].s = VS_OBJ; V->snapslots[V->nsnapslots++].v = r;
-  for (j = 0; j < f->n; j++)
-    if (v[j]) { V->snapslots[V->nsnapslots].s = (VR)j; V->snapslots[V->nsnapslots++].v = v[j]; }
+  vsnapput(V, VS_OBJ, r);
+  for (j = 0; j < f->n; j++) if (v[j]) vsnapput(V, j, v[j]);
 }
 
 /* the code that makes closure 'r' in slot 's'; the 'n' values 'e' are in those after it

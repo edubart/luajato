@@ -940,6 +940,7 @@ V_FUNC int vnewspare (VC *V, int n);
 V_FUNC VR vread (VC *V, VState *q, int s);
 V_FUNC VR vnotany (VC *V, int s);
 V_FUNC VR vsnapnow (VC *V);
+V_FUNC void vsnapput (VC *V, int s, VR v);
 V_FUNC VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem,
                 VR guard);
 V_FUNC VR vhere (VC *V, int b);

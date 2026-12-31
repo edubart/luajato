@@ -223,10 +223,13 @@ static VR appendx (VC *V, int op, int ty, int a, int b, int c, int k, int block,
   return r;
 }
 
-/* 'r' is a store, to a table or a slot: 'snap' is the exit that was good up to it, or 0 */
+/* 'r' is a store, to a table or a slot: 'snap' is the exit that was good up to it, or 0.
+   (It begins with its VO_ARG: nothing else may come between) */
 static void vstored (VC *V, VR r, VR snap) {
   VBlock *B = vblock(V, VI(r)->block);
-  if (B->store == 0) { B->store = r; B->ahead = vprevious(V, B, r); B->osnap = snap; }
+  if (B->store) return;
+  do { B->store = r; B->ahead = r = vprevious(V, B, r); } while (r && VI(r)->op == VO_ARG);
+  B->osnap = snap;
 }
 
 VR vconstbits (VC *V, int ty, uint64_t b) {
@@ -548,6 +551,14 @@ VR vnotany (VC *V, int s) {
   return vtyped(V, r, ty);
 }
 
+/* the exit that is being made has the value 'v' for 's': a slot, or a key of what comes after */
+void vsnapput (VC *V, int s, VR v) {
+  VSlot *e = &V->snapslots[V->nsnapslots];
+  if (V->nsnapslots >= VMAXSE) { vfull(V, "v:exits"); return; }
+  e->s = (VR)s; e->v = v;
+  V->nsnapslots++;
+}
+
 /* the slots in 'on' have in 'q' what they must have after an exit */
 static void vsnapslots (VC *V, VState *q, const unsigned char *on) {
   int s;
@@ -557,12 +568,8 @@ static void vsnapslots (VC *V, VState *q, const unsigned char *on) {
     if (r == VDEAD) { vfull(V, "v:dead"); continue; }
     r = vread(V, q, s);
     if (vinslot(V, r, s)) continue;
-    V->snapslots[V->nsnapslots].s = (VR)s;
-    V->snapslots[V->nsnapslots++].v = VPAIR(r) ? VI(r)->a : r;
-    if (VPAIR(r)) {
-      V->snapslots[V->nsnapslots].s = (VR)(VPAIR(r) | s);
-      V->snapslots[V->nsnapslots++].v = VI(r)->b;
-    }
+    vsnapput(V, s, VPAIR(r) ? VI(r)->a : r);
+    if (VPAIR(r)) vsnapput(V, VPAIR(r) | s, VI(r)->b);
   }
 }
 
@@ -570,7 +577,7 @@ static void vsnapslots (VC *V, VState *q, const unsigned char *on) {
 static VR vsnap (VC *V, int pc, VState *q) {
   int at = V->nsnapslots, n = V->nsnaps, open = q->open == VOPENMEM ? 0 : q->open;
   unsigned char on[VFLD];
-  if (n >= VMAXSN - 1 || at >= VMAXSE - 2 * VNAMES) return !vfull(V, "v:exits");
+  if (n >= VMAXSN - 1) return !vfull(V, "v:exits");
   vlive(V, q, pc, on);
   vsnapslots(V, q, on);
   if (V->nobjs || V->nfns) vsnapobs(V, q, at);

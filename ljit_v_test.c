@@ -578,6 +578,8 @@ static void vlintproof (VC *V, VR r) {
   const VIns *i = VI(r);
   int needs = vopinfo[i->op].memory, j, n;
   VR o[4];
+  vmust(V, i->op != VO_ARG || (i->next && (n = VI(i->next)->op, n == VO_ARG || n == VO_FAST ||
+           n == VO_CHANGE)), r, "is parted from what takes it");
   vmust(V, vbefore(V, Q->obj, r) && vbefore(V, Q->by, r), r, "comes before what makes it safe");
   vmust(V, i->ty != TY_POS || i->op == VO_NODE || i->op == VO_NEXT || i->op == VO_PHI ||
            i->op == VO_SLOT, r, "is no node of a table");
