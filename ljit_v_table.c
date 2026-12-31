@@ -615,6 +615,15 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
   return V->R->why ? 1 : vreadat(V, &P, ty);
 }
 
+/* may the key 'i', a number or a value of any type, be a float without an integer value? */
+static int vfltkey (VC *V, VR i) {
+  const TRFact *f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND));
+  lua_Integer n;
+  if (VI(i)->ty == TY_INT) return 0;
+  if (ISK(i)) return !luaV_flttointeger(knum(V, i), &n, F2Ieq);
+  return f != NULL && (f->failed & FAILED_KEY) != 0;
+}
+
 /* t[i], or 'v' is stored there */
 static VR vitem (VC *V, VR t, VR i, VR v) {
   TValue o;
@@ -622,7 +631,7 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
   VR b, r;
   int ty;
   if (!ISTAB(t)) return 1;
-  if (ISNUM(i)) i = vtoint(V, i);
+  if (ISNUM(i) && !vfltkey(V, i)) i = vtoint(V, i);
   if (V->R->why) return 1;
   if (VI(i)->ty != TY_INT) return vkeyed(V, t, i, v);
   b = vbase(V, i, &k);
