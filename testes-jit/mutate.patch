@@ -18,17 +18,18 @@
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1103,3 +1105,3 @@
+@@ -1104,3 +1106,4 @@
    }
--  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8;
-+  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8 && !luaJ_mutated("t1.maxbody");
+-  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
++  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
++    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1221,3 +1223,3 @@
+@@ -1222,3 +1225,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1306,3 +1308,3 @@
+@@ -1307,3 +1310,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
