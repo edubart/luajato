@@ -696,9 +696,11 @@ typedef struct VC {
   VR *hint;            /* [nir] a value that would like the same register */
   short *loc;          /* [nir] its register, or the slot in memory -1 - loc, or none */
   int usesflt;         /* a float is in a register */
+#if defined(TR_CHECK)
+  VR told;             /* the last change of memory that 'veffect' made */
+#endif
 #if defined(LUAJ_T2CHECK)
   VR now;              /* the instruction whose code is made, or 0: 'vlintnamed' */
-  VR told;             /* the last change of memory that 'veffect' made */
   struct VProof *proof;  /* [nir] see 'vprove' */
   VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
 #endif
