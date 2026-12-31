@@ -64,6 +64,7 @@ t1.mm.cmpjump no test is known in which an inlined comparison returns to a count
 t2.char.gc no test is known: other places in such loops do the collector's step
 t2.class.size only keeps a read inside of a smaller table: the key is compared next
 t2.pcall.inner needs a refused allocation, too (case t2_pcall_nomem)
+t2.val.pcallt1 nothing comes there: 'valone' refuses the frames of an inlined pcall
 t2.val.ownmeta 'vnow' gives the table that was made, also of setmetatable(t, t)
 t2.val.extype only the self checks of the check build show it for certain (t2_ver_dead, mm_depth, t2_audit_callouts)
 t2.val.item no test is known in which a region begins at an item that has just changed
@@ -72,7 +73,7 @@ t2.val.node a turn begins at a key that is there, and the next step refuses tabl
 # Decision mutants: points whose mutant changes what the JIT decides, not
 # how a program behaves; caught when decide.sh's pinned decisions change, or a
 # loop does not come back to its regions (recover.sh).
-DECIDE="t2.val.loopslot t2.val.iterslot t2.val.jmpfailed t2.val.testset t2.ver.cap t2.work t2.val.again t2.val.worse t2.val.raises t2.val.raisesmt t2.val.openways t2.val.openlist t2.val.foriter t2.val.stepway t2.val.callslots t2.steps t2.obj.outermost t1.maxbody t2.call.never t2.call.example t2.wait.fun t2.wait.code t2.wait.most t2.wait.paid t2.loops.start t2.loops.turnaddr t1.paid t1.maxouts t2.wait.turns t2.wait.endless t2.for.huge t2.for.saw t2.val.storedty t2.val.storedname t2.val.raisescall t2.ver.rare t2.ver.endsearly t2.val.rareaway t2.val.oftenaway t2.val.loopaway t2.val.longaway t2.val.itertable"
+DECIDE="t2.val.loopslot t2.val.iterslot t2.val.jmpfailed t2.val.testset t2.ver.cap t2.work t2.val.again t2.val.worse t2.val.raises t2.val.raisesmt t2.val.openways t2.val.openlist t2.val.foriter t2.val.stepway t2.val.callslots t2.steps t2.obj.outermost t1.maxbody t2.call.never t2.call.example t2.wait.fun t2.wait.code t2.wait.most t2.wait.paid t2.loops.start t2.loops.turnaddr t1.paid t1.maxouts t2.wait.turns t2.wait.endless t2.for.huge t2.for.saw t2.val.storedty t2.val.storedname t2.val.raisescall t2.ver.rare t2.ver.endsearly t2.val.rareaway t2.val.oftenaway t2.val.loopaway t2.val.longaway t2.val.itertable t2.val.absent t2.val.keyclass t2.val.selfway"
 T0=$(date +%s%N)
 case ${CC:-gcc} in   # (as in check.sh, which exports it and builds the second)
   gcc) STOCK=${STOCK:-$SRC/bench/.build/lua-stock} ;;

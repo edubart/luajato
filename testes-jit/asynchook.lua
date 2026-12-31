@@ -710,15 +710,19 @@ stopped("t2-builtin", function ()
   local floor, x = math.floor, 0
   while true do x = floor(x * 0.5 + 1.5) end
 end)
--- functions with '...', which are regions as a whole: loops, and calls without any
 -- nearly always while the call has a buffer to close: that runs a function, and so the hook,
--- whose error is not one of 'concat'
+-- whose error is not one of 'gsub' ('luaJ_f_calls', t2.calls.hook)
+stopped("t2-gsub", function ()
+  local t = ("abc"):rep(5000)
+  while true do local s = t:gsub("b", "xy") end
+end)
 stopped("t2-concat", function ()
   local t = {}
   for i = 1, 5000 do t[i] = "abc" end
   while true do local s = table.concat(t) end
 end)
 
+-- functions with '...', which are regions as a whole: loops, and calls without any
 stopped("t2-vararg-while", function (...)
   local x = select("#", ...)
   while true do x = x + 1 end
@@ -802,7 +806,7 @@ do
   -- run often enough, and its code would change ('luaJ_t2_unprobe', t1.code.refused)
   local big = load("local n, a = ... local s = 0 for i = 1, n do s = s + select('#', a" ..
                    (", a"):rep(243) .. ") end return s")
-  for i = 1, 100 do big(0, "x") end
+  for i = 1, 200 do big(0, "x") end
   print("sandbox", old[1](500), old[2](1))
   print("sandbox", sandbox(function ()
     print("sandbox", big(500, "x"), big(500, "x"))
