@@ -1222,19 +1222,23 @@ static int valone (const VC *V, int pc) {
 }
 
 /* Does the refused instruction at 'pc' index or call a number, a boolean or nil that has no
-   metatable?  Only an error comes after that: the type was a guess ('it will tell') that a
-   check proves wrong, so this is no reason against the region */
+   metatable, or call a table without one?  Only an error comes after that: the type, or that
+   there is no metatable, was a guess ('it will tell') that a check proves wrong, so this is no
+   reason against the region */
 static int vraises (VC *V, int pc) {
   Instruction i = VF->code[pc];
   const char *why = V->R->why;
   int ty, s = GETARG_A(i);
+  VR r, guard;
   switch (GET_OPCODE(i)) {
     case OP_GETFIELD: case OP_GETTABLE: case OP_GETI: case OP_SELF: s = GETARG_B(i); break;
     case OP_SETFIELD: case OP_SETTABLE: case OP_SETI: case OP_CALL: break;
     default: return 0;
   }
   vforgive(V);
-  ty = VI(RD(s))->ty;
+  ty = VI(r = RD(s))->ty;
+  if (V->R->why == NULL && ty == TY_TAB && GET_OPCODE(i) == OP_CALL &&
+      vmeta(V, r, &guard) == 0 && V->R->why == NULL) return 1;
   ty = ISNUMTY(ty) || ty == TY_MIX ? LUA_TNUMBER : ty == TY_BOOL ? LUA_TBOOLEAN :
        ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
   if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
