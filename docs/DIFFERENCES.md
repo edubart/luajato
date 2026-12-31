@@ -37,7 +37,7 @@ Debug library:
 
 Tables:
 
-- If a function makes a table, sets a field to nil and then sets it again, `pairs` can list that field at another place (about one in 10,000 such tables).
+- If a field is set to nil and later set again, `pairs` can list it at another place (about one in 10,000 such tables). That depends on whether the collector runs in between, with stock Lua, too, and compiled code also runs it in loops that allocate nothing.
 - `{table.unpack(t)}` can succeed at the very end of a deep recursion, where stock Lua raises "too many results to unpack".
 - `select(n, ...)` can succeed with so many extra arguments that stock Lua raises "stack overflow".
 
