@@ -1221,7 +1221,7 @@ static int valone (const VC *V, int pc) {
 /* Does the refused instruction at 'pc' index or call a number, a boolean or nil that has no
    metatable, or call a table without one?  Only an error comes after that: the type, or that
    there is no metatable, was a guess ('it will tell') that a check proves wrong, so this is no
-   reason against the region */
+   reason against the region.  (There may be no more room for what it reads: CURE_FULL) */
 static int vraises (VC *V, int pc) {
   Instruction i = VF->code[pc];
   const char *why = V->R->why;
@@ -1239,6 +1239,7 @@ static int vraises (VC *V, int pc) {
   ty = ISNUMTY(ty) || ty == TY_MIX ? LUA_TNUMBER : ty == TY_BOOL ? LUA_TBOOLEAN :
        ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
   if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
+  if (V->cure == CURE_FULL) return 0;
   vcut(V, VTHISINSTR); vforgive(V);
   return vrefuse(V, why) > 0;
 }
@@ -1255,6 +1256,7 @@ static int vrefused (VC *V, int pc) {
   else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
   else if (f == 0 && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
     out = EX_T1;  /* a last call of many: the rest is not worth a loop whose values are in slots */
+  if (V->cure == CURE_FULL) return -1;
   if (out >= 0) {
     vforgive(V);
     vexit(V, pc, out);

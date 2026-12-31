@@ -41,8 +41,9 @@ static int vagain (VC *V, int l) {
   return -1;
 }
 
-/* what was wrong is dealt with */
+/* what was wrong is dealt with.  (Never that a table is full: the log may lack something then) */
 static void vforgive (VC *V) {
+  vmust(V, V->cure != CURE_FULL, 0, "is maybe not in the log");
   V->R->why = NULL; V->cure = CURE_NONE; memset(&V->redo, 0, sizeof(V->redo));
 }
 
