@@ -507,6 +507,10 @@ void vmade (VC *V, VR r) {
     st = &V->loops[l].in; at = V->loops[l].pre;
   }
   memcpy(Q->before, &st->v[VK_TAGINT], sizeof(Q->before));
+  vmust(V, !(vopinfo[i->op].memory & (W_PLACE | W_ARRAY | W_ITEMS)) || V->told == r ||
+           VISMADE(i->a) || (x->op == VO_PTR && VISMADE(x->a)) ||
+           (i->op == VO_STAG && VI(r - 1)->op == VO_STORE && VI(r - 1)->a == i->a),
+        r, "changes memory, which has no new version");
   if (i->op == VO_LID) Q->nodes = sizenode(vtable(V, i->a));
   if (V->R->why || !(vopinfo[i->op].memory & N_OBJECT)) return;
   if (x->op == VO_PTR && x->ty == TY_TAB && VI(x->a)->ty == TY_TAB &&
@@ -571,7 +575,8 @@ static void vlintproof (VC *V, VR r) {
   vmust(V, vbefore(V, Q->obj, r) && vbefore(V, Q->by, r), r, "comes before what makes it safe");
   vmust(V, i->ty != TY_POS || i->op == VO_NODE || i->op == VO_NEXT || i->op == VO_PHI ||
            i->op == VO_SLOT, r, "is no node of a table");
-  if (Q->by && !VISEFF(i->op) && !(needs & N_VALUE))  /* (these stay where they are made) */
+  if (Q->by && (VISCHK(i->op) || !VISEFF(i->op)) && !(needs & N_VALUE))
+    /* (these stay where they are made) */
     vmust(V, vnames(V, r, Q->by), r, "has not the guard that it needs");
   if ((needs & N_PLACE) && Q->by == 0)
     vmust(V, ISK(i->a) || i->k == (int)offsetof(Table, metatable), r, "was not proved");

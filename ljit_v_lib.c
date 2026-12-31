@@ -1061,8 +1061,7 @@ static VR vchange (VC *V, VLibCall *c) {
   if ((how == 'i' && c->want != 0) || c->want < 0) return (VR)fail(V->R, "v:arguments");
   vargsof(V, a, n, n + 2);
   last = vargs(V, a, n);
-  vwrite(V, VO_CHANGE, 0, last[0], last[1], last[2], 0, c->k | n << 8, VK_ARR);
-  vitemsset(V, 0);
+  vwrite(V, VO_CHANGE, 0, last[0], last[1], last[2], 0, c->k | n << 8, -1);
   if (how == 'm') return a[n == 5 ? 4 : 0];
   if (how == 'i' || c->want == 0) return a[0];
   if (!vseen(V, a[0], 1, &o)) setnilvalue(&o);

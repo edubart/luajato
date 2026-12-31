@@ -367,8 +367,7 @@ enum {
   VO_MAX };
 
 /* what an operation is, which of its operands are values, and its template ('ljit_v_ops.h') */
-enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_WORLD = 16, V_PART = 32,
-  V_LONG = 64, V_RAND = V_VAL | V_WORLD };
+enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_PART = 16, V_LONG = 32 };
 enum { U_AB = 3, U_AC = 5, U_ABC = 7, U_ACD = 13, U_ABCD = 15 };
 enum { H_K = 1, H_SLOT = 2, H_TAG = 4, H_KTAG = 8, H_MEMA = 16, H_MEMB = 32, H_WHY = 64,
   H_T1 = 128, H_A5 = 256, H_B5 = 512, H_C5 = 1024, H_IN5 = 2048,
@@ -377,8 +376,9 @@ enum { N_OBJECT = 1, N_PLACE = 2, N_TYPE = 4, N_UPVALS = 8, N_VALUE = 16,  /* ne
   P_PLACE = 32, P_TYPE = 64,  /* says */
   M_OBJ = N_OBJECT, M_PTR = N_OBJECT | N_UPVALS, M_AT = N_PLACE, M_READ = N_PLACE | N_TYPE,
   M_SOME = N_VALUE, M_THERE = N_OBJECT | P_PLACE, M_ITEMS = M_THERE | P_TYPE,
-  M_TAG = N_PLACE | P_PLACE | P_TYPE, M_TYPE = P_TYPE };
-static const struct { const char *st; unsigned char what, uses; short holes; unsigned char memory; }
+  M_TAG = N_PLACE | P_PLACE | P_TYPE, M_TYPE = P_TYPE,
+  W_PLACE = 128, W_ARRAY = 256, W_ITEMS = 512, W_OTHER = 1024 };  /* changes */
+static const struct { const char *st; unsigned char what, uses; short holes, memory; }
   vopinfo[] = {
 #define OPINFO(what,uses,memory,st,holes,...)	{st, what, uses, holes, memory},
 #define OP(name,...)	OPINFO(__VA_ARGS__, NULL, 0, 0)
@@ -386,7 +386,7 @@ static const struct { const char *st; unsigned char what, uses; short holes; uns
 #undef OP
 };
 
-#define VISEFF(op)	(vopinfo[op].what & (V_PUT | V_WORLD))
+#define VISEFF(op)	(vopinfo[op].memory & (W_PLACE | W_ARRAY | W_ITEMS | W_OTHER))
 #define VISCHK(op)	(vopinfo[op].what & V_CHK)
 #define VHASX(op)	(vopinfo[op].what & (V_CHK | V_EXIT))  /* with an exit */
 enum { VC_LT, VC_LE, VC_EQ };
@@ -692,6 +692,7 @@ typedef struct VC {
   int usesflt;         /* a float is in a register */
 #if defined(LUAJ_T2CHECK)
   VR now;              /* the instruction whose code is made, or 0: 'vlintnamed' */
+  VR told;             /* the last change of memory that 'veffect' made */
   struct VProof *proof;  /* [nir] see 'vprove' */
   VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
 #endif
@@ -838,7 +839,7 @@ typedef struct VPlace {
   VR guard;            /* the check that what is there may be read, or 0 */
 } VPlace;
 
-enum { VP_ITEM = -1, VP_UPV = -2 };
+enum { VP_ITEM = -1, VP_UPV = -2, VP_ANY = -3 };  /* ANY: a field, by any name */
 
 #define VFIELD	(1 << 28)  /* k of a VO_ITEMN and so on: a field, and its offset (indices are
 			      smaller) */

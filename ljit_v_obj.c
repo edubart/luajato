@@ -126,7 +126,7 @@ static void vsetmeta (VC *V, VR t, VR m, int now) {
   else {
     int fresh = (VI(t)->mem == V->st.v[VK_TAGS]);
     vwrite(V, VO_STORE, TY_TAB, t, 0, m, 0, at, VK_WORLD);
-    vclobber(V, VBIT(VK_TAGS));  /* (lengths: '__len') */
+    vchangedby(V, VBIT(VK_TAGS), vmarker(V));  /* (lengths: '__len') */
     if (fresh) VOLD(t)->mem = V->st.v[VK_TAGS];
   }
   if (VI(t)->op == VO_NEW) VOLD(t)->d = V->st.v[VK_WORLD];

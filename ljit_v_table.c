@@ -13,7 +13,7 @@
 ** goes by way of a slot, with its tag ('vany', 'vsetany').
 **   Memory is of several kinds (VK_*), and the state has a version of each: a load of
 ** the same place in the same version is the same value.  A store makes a new version
-** of the kinds that it may change ('vwrite', 'vtagged').
+** of the kinds that it may change ('vwrite', 'vwriteat').
 */
 
 
@@ -41,35 +41,24 @@ static void vchanges (VC *V, int which, VSet m) {
 
 /* one that changes something: here, and no exit from before it is good after it */
 static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
-  VR r = append(V, op, ty, a, b, c, k, V->st.block);
+  VR r;
+  VCHECKSUM(V->told = (VR)V->nir);
+  r = append(V, op, ty, a, b, c, k, V->st.block);
   vstored(V, r, V->st.snap);
   V->st.snap = 0;
   return r;
 }
 
-static void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
-  VR r, sn = VHASX(op) ? vsnapnow(V) : 0;  /* (after it there is another one) */
-  vchanges(V, 0, VBIT(mem));
-  r = veffect(V, op, ty, a, b, c, k);
-  VNEW(r)->d = d; VNEW(r)->mem = V->st.v[mem]; VNEW(r)->exit = sn;
-  V->st.v[mem] = r;
-}
-
-/* 'r' changed memory of these kinds */
+/* memory of these kinds has changed: its version is 'r' now */
 static void vchangedby (VC *V, uint64_t kinds, VR r) {
   int k;
   vchanges(V, 0, kinds);
   for (k = 0; k < 64; k++) if (kinds >> k & 1) V->st.v[k] = r;
 }
 
-/* what was read of memory of these kinds does not hold any more */
-static void vclobber (VC *V, uint64_t kinds) {
-  int k;
-  for (k = 0; k < 64; k++) if (kinds >> k & 1) vchangedby(V, VBIT(k), vmarker(V));
-}
-
-/* A tag of type 'ty' (0: any; TY_MIX: a number) in a table became 'to' */
-static void vtagged (VC *V, int ty, int to, VR r) {
+/* the kinds that tell of a tag of type 'ty' (0: any; TY_MIX: a number) in a table, when it
+   becomes 'to' */
+static uint64_t vtagkinds (int ty, int to) {
   int num = ISNUMTY(ty) || ty == TY_MIX, tonum = ISNUMTY(to) || to == TY_MIX;
   uint64_t m = VBIT(VK_TAGS);
   if (ty == 0) m |= VBIT(VK_TAGINT) | VBIT(VK_TAGFLT) | VBIT(VK_NUM) | VBIT(VK_OTHER);
@@ -79,13 +68,31 @@ static void vtagged (VC *V, int ty, int to, VR r) {
     if (ty != TY_INT && to != TY_FLT) m |= VBIT(VK_TAG(TY_FLT));
     if (!tonum) m |= VBIT(VK_NUM) | VBIT(VK_OTHER);
   }
-  vchangedby(V, m, r);
+  return m;
+}
+
+/* An operation that changes memory.  'mem': the kind of the place that it writes to (W_PLACE:
+   'vwriteat' knows what else that changes), or -1: 'vopinfo' says what it changes */
+static VR vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
+  VR sn = VHASX(op) ? vsnapnow(V) : 0;  /* (after it there is another one) */
+  VR r = veffect(V, op, ty, a, b, c, k);
+  uint64_t kinds = mem >= 0 ? VBIT(mem) : VBIT(VK_ARR);
+  if (vopinfo[op].memory & W_ITEMS)
+    kinds |= vtagkinds(0, 0) | VBIT(VK_ITEM(TY_INT)) | VBIT(VK_ITEM(TY_FLT)) |
+             VBIT(VK_ITEM(TY_TAB)) | VBIT(VK_KEYS);
+  if (op == VO_SET && c) kinds |= VFROM(VK_FIELD0) | VBIT(VK_WORLD);  /* (it may move the nodes) */
+  vmust(V, (mem >= 0) == !!(vopinfo[op].memory & W_PLACE), r, "changes other memory");
+  VNEW(r)->d = d; VNEW(r)->exit = sn;
+  if (mem >= 0) VNEW(r)->mem = V->st.v[mem];
+  vchangedby(V, kinds, r);
+  return r;
 }
 
 /* the kind of memory of a 'ty' at 'P' */
 static int vplacemem (const VPlace *P, int ty) {
   return P->kind == VP_ITEM ? ty == TY_MIX ? VK_NUM : VK_ITEM(ty) :
-         P->kind == VP_UPV ? ty == TY_MIX ? VK_UPNUM : VK_UPV(ty) : P->kind;
+         P->kind == VP_UPV ? ty == TY_MIX ? VK_UPNUM : VK_UPV(ty) :
+         P->kind == VP_ANY ? VK_FIELD0 : P->kind;
 }
 
 /* where VO_ITEMN and VO_PUTNUM have the number at 'P' */
@@ -104,7 +111,7 @@ static VPlace vfieldat (VR a, int off, int kind, const TValue *seen) {
 
 static VR vputop (VC *V, int op, int ty, const VPlace *P, VR c, VR d, int k, int mem) {
   VR r;
-  if (mem >= 0) { vwrite(V, op, ty, P->base, P->index, c, d, k, mem); r = V->st.v[mem]; }
+  if (mem >= 0) r = vwrite(V, op, ty, P->base, P->index, c, d, k, mem);
   else {
     r = append(V, op, ty, P->base, P->index, c, k, V->st.block);
     VNEW(r)->d = d;
@@ -125,18 +132,19 @@ static VR vputat (VC *V, const VPlace *P, VR v, int ty, int mem) {
   return vputop(V, VO_STAG, to, P, v, 0, P->tagoff, -1);
 }
 
-/* 'v' becomes the value at 'P', where one of type 'ty' is ('vtagged') */
+/* 'v' becomes the value at 'P', where one of type 'ty' is (0: any) */
 static void vwriteat (VC *V, const VPlace *P, VR v, int ty) {
-  int to = VI(v)->ty;
+  int to = VI(v)->ty, up = (P->kind == VP_UPV), item = (P->kind == VP_ITEM);
+  uint64_t more = 0;
   VR r = vputat(V, P, v, ty, vplacemem(P, to));
-  if (to != ty || to == TY_MIX) {
-    if (P->kind != VP_UPV) vtagged(V, ty, to, r);
-    else vchangedby(V, VBIT(VK_UPTAG), r);
+  if (to != ty || to == TY_MIX) vchangedby(V, up ? VBIT(VK_UPTAG) : vtagkinds(ty, to), r);
+  if (up || item) {  /* a number may also be read as one of its type, and the reverse */
+    if (to == TY_MIX) more = VBIT(vplacemem(P, TY_INT)) | VBIT(vplacemem(P, TY_FLT));
+    else if (ISNUMTY(to) || up) more = VBIT(vplacemem(P, TY_MIX));
   }
-  if (P->kind != VP_ITEM && P->kind != VP_UPV) return;
-  if (to == TY_MIX)  /* a number may also be read as one of its type, and the reverse */
-    vclobber(V, VBIT(vplacemem(P, TY_INT)) | VBIT(vplacemem(P, TY_FLT)));
-  else if (ISNUMTY(to) || P->kind == VP_UPV) vclobber(V, VBIT(vplacemem(P, TY_MIX)));
+  else if (ty == 0 || (ty == TY_NIL) != (to == TY_NIL)) more = VBIT(VK_KEYS);
+  if (P->kind == VP_ANY) more |= VFROM(VK_FIELD0);
+  if (more) vchangedby(V, more, vmarker(V));
 }
 
 /* the type of the value at 'P', '*ty' being that of the one seen there: what was stored
@@ -390,10 +398,10 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
     vsetany(V, t, 0, i, 0, v);
     return 0;
   }
-  P = vfieldat(WORLD(VO_FIND, TY_TAB, t, i, 0), 0, VK_FIELD0, &o);
+  P = vfieldat(WORLD(VO_FIND, TY_TAB, t, i, 0), 0, VP_ANY, &o);
   vcheckat(V, &P, &ty);
   if (V->R->why) return 1;
-  if (v == 0) {  /* (any field may be this one: it stays here) */
+  if (v == 0) {  /* (it stays here) */
     if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
     r = append(V, VO_LOAD, ty, P.base, 0, 0, ty == TY_BOOL ? P.tagoff : 0, V->st.block);
     vprove(V, r, P.guard);
@@ -401,7 +409,6 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
     return r;
   }
   vwriteat(V, &P, v, ty);
-  vchangedby(V, VFROM(VK_FIELD0), vmarker(V));
   return 0;
 }
 
@@ -461,13 +468,6 @@ static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
   return vtmp(V, g, 0, ty, sn, at);
 }
 
-/* any items may have changed by the last store to VK_ARR, to values of type 'ty' (0: any) */
-static void vitemsset (VC *V, int ty) {
-  vtagged(V, 0, ty, V->st.v[VK_ARR]);
-  vclobber(V, VBIT(VK_ITEM(TY_INT)) | VBIT(VK_ITEM(TY_FLT)) | VBIT(VK_ITEM(TY_TAB)) |
-              VBIT(VK_KEYS));
-}
-
 /* that item becomes 'v', by way of a slot, too */
 static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   int mix = VI(v)->ty == TY_MIX;
@@ -475,10 +475,7 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   vnewspare(V, 0);
   append(V, VO_PUT, 0, mix ? VI(v)->a : v, 0, 0, VTMP, V->st.block);
   if (mix) append(V, VO_PUT, 0, VI(v)->b, 0, 0, VTAGOF | VTMP, V->st.block);
-  vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
-  vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
-  if (name)  /* (a new key may move the nodes) */
-    vclobber(V, VFROM(VK_FIELD0) | VBIT(VK_WORLD));
+  vwrite(V, VO_SET, 0, t, b, name, 0, k, -1);
 }
 
 /* the item b + k of 't' becomes 'v'; 'ty': what was there, TY_NIL: that or nil, or
@@ -495,7 +492,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
     if (vt == TY_NIL) { WORLD(VO_BOUND, 0, t, b, (int)k - 1); ty = 0; }
     else {
       vislike(V, t, vt);
-      vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, VK_ARR);
+      vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, -1);
       if (ISNUM(v)) ty = TY_MIX;
       else if (vt != TY_TAB && vt != TY_STR && vt != TY_BOOL) ty = 0;  /* (variants) */
     }
@@ -925,7 +922,6 @@ static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
   vbarrier(V, t, v, VB_TABLE);
   if (ty != TY_MIX || P->off >= VFIELD / 2) v = vonlyflt(V, v);
   vwriteat(V, P, v, ty);
-  if (ty == 0 || (ty == TY_NIL) != (VI(v)->ty == TY_NIL)) vclobber(V, VBIT(VK_KEYS));
 }
 
 /* The type to expect of field 'key' of 't', which has nil in the table that was seen.  If that is
