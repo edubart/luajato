@@ -117,7 +117,9 @@ static int vtables (VC *V) {
 #endif
   NEW(log, char, VMAXLOG);
 #undef NEW
-  return R->why == NULL;
+  if (R->why) return 0;
+  V->loops[0].a = -1; V->loops[0].run = 0;  /* (where the way is in no loop) */
+  return 1;
 }
 
 /* the frame of the region's function, what its bytecode writes, and which instructions need

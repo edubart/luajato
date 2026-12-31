@@ -147,7 +147,8 @@ void luaJ_mmunwind (lua_State *L) {
   for (; ci != &L->base_ci && !(ci->callstatus & CIST_MMSEEN);
        ci = ci->previous) {
     CallInfo *pci = ci->previous;
-    if (isLua(ci) && isLua(pci) && pci->u.l.jitret == (void *)luaJ_h_mmpost)
+    if (isLua(ci) && isLua(pci) && !(ci->callstatus & CIST_FRESH) &&  /* (else it is unset) */
+        pci->u.l.jitret == (void *)luaJ_h_mmpost)
       ci->callstatus |= CIST_FRESH;
     ci->callstatus |= CIST_MMSEEN;
   }
