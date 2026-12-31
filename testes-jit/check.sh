@@ -8,7 +8,7 @@
 #                     after a change (recover.sh), code that is compiled or
 #                     left again and again (steady.sh), 12 new programs of
 #                     every generator against stock (fuzzall.sh)
-#   check.sh --full   adds the asan and hardstack builds, the Lua tests
+#   check.sh --full   adds the asan, hardstack and hardmem builds, the Lua tests
 #                     under asan, the allocator test under asan+ubsan, large
 #                     fuzz batches and mutation testing (mutate.sh)
 #   check.sh --light  under a minute, for CC=clang between two full checks:
@@ -182,7 +182,7 @@ export -f corohost rpalloc nojit asynchook blame dump1 dumpcheck fuzz nodebug fo
 export SRC HERE REL STOCK CPUS NCPU
 
 # the builds; if one fails, the gate step reports it
-CFG=release,check; [ $LIGHT = 1 ] || CFG=$CFG,ltests; [ $FULL = 1 ] && CFG=$CFG,asan,hardstack,mutate
+CFG=release,check; [ $LIGHT = 1 ] || CFG=$CFG,ltests; [ $FULL = 1 ] && CFG=$CFG,asan,hardstack,hardmem,mutate
 timeout -k 5 300 "$HERE/gate.sh" --config $CFG --build > "$LOG/build.log" 2>&1
 mkfifo "$LOG/pool"; exec {POOLFD}<>"$LOG/pool"; export POOLFD
 printf "%${NCPU}s" >&"$POOLFD"
