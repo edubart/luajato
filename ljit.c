@@ -374,6 +374,15 @@ static int arenainit (JitState *js) {
 }
 
 
+/* 'p' has 'n' bytes from 'malloc', many pages, of which few are used: each costs
+   only itself */
+void luaJ_sparse (void *p, size_t n) {
+  size_t page = jit_os_pagesize();
+  char *from = (char *)p + (0 - (uintptr_t)p) % page;
+  jit_os_nohuge(from, (n - (size_t)(from - (char *)p)) / page * page);
+}
+
+
 #define HEAPPART(off)	((off) < ARENA_OWN ? 0 : (off) < ARENA_CODE ? 1 : 2)
 
 /* allocate 'size' bytes (rounded up to CODE_ALIGN) between two offsets in the
