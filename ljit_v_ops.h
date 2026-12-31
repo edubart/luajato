@@ -140,8 +140,8 @@ OP(ITEMN,   V_VAL | V_CHK | V_PART, U_AB, M_READ)
 OP(GETA,    V_VAL | V_CHK,  U_AB, M_OBJ)   /* item b + k of table a, in its array or not (a check,
                                        too: its type) */
 OP(GET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ)
-            /* spare slot d becomes item b + k of table a, of any type; or, if c is a string, the
-               field c of it, or of what its metatables lead to (unless k is VRAW) */
+            /* spare slot d becomes item b + k of table a, of any type; or, if c is a key, what is
+               there, or what its metatables lead to (unless k is VRAW) */
 OP(SET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ)  /* item b + k of table a becomes slot VTMP */
 OP(TMPI,    V_VAL,          U_AB, 0,       "tm_vsloti_5", H_SLOT | H_OUT)
             /* the tag of what is in slot k */

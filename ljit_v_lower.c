@@ -871,7 +871,8 @@ static int vfieldcall (VC *V, int pc) {
   int at = set ? a : GETARG_B(i), k = set ? GETARG_B(i) : GETARG_C(i);
   VR key = op == OP_GETTABLE ? RDANY(k) : vkname(V, tsvalue(&VF->scan->p->k[k]));
   VR t, h, v, fn;
-  if (!ISK(key) || VI(key)->ty != TY_STR || !vshort(V, key)) return -1;
+  if (!ISK(key) || VI(key)->ty != TY_STR || !vshort(V, key))
+    return vkeycall(V, pc, RD(at), vkeyof(V, k), 0, a);
   t = h = (op == OP_GETTABUP || op == OP_SETTABUP) ? vupval(V, at, 0) : RD(at);
   v = set ? voperandc(V, i) : 0;
   if (V->R->why) return 0;
@@ -895,6 +896,12 @@ static int vmetacall (VC *V, int pc) {
   switch (GET_OPCODE(i)) {
     case OP_GETFIELD: case OP_SELF: case OP_SETFIELD: case OP_GETTABUP: case OP_SETTABUP:
     case OP_GETTABLE: return vfieldcall(V, pc);
+    case OP_GETI:
+      return vkeycall(V, pc, RD(GETARG_B(i)), vconstint(V, GETARG_C(i)), 0, GETARG_A(i));
+    case OP_SETTABLE: case OP_SETI:
+      y = GET_OPCODE(i) == OP_SETI ? vconstint(V, GETARG_B(i)) : vkeyof(V, GETARG_B(i));
+      if (ISK(y) && VI(y)->ty == TY_STR) return -1;
+      return vkeycall(V, pc, RD(GETARG_A(i)), y, voperandc(V, i), VF->scan->p->maxstacksize);
     case OP_UNM: case OP_BNOT: case OP_LEN:
       e = GET_OPCODE(i) == OP_LEN ? TM_LEN : GET_OPCODE(i) == OP_UNM ? TM_UNM : TM_BNOT;
       x = RD(GETARG_B(i));
@@ -1003,7 +1010,8 @@ static int vinstr (VC *V, int pc) {
       if (vpasson(V, pc) || vselect(V, pc)) return pc + 2;  /* (the call is done, too) */
       break;
     default:
-      if ((p = vmetacall(V, pc)) >= 0) return p ? 0 : vrefuse(V, NULL);
+      if ((p = vmetacall(V, pc)) >= 0)
+        return p == 0 || V->R->why ? vrefuse(V, NULL) : V->st.dead ? pc + 1 : 0;
   }
   return vlower(V, pc) ? pc + 1 : vrefuse(V, NULL);
 }
