@@ -383,6 +383,15 @@ static Table *listarg (lua_State *L, StkId a, int n) {
   return luaJ_ownlist(L, t) ? t : NULL;
 }
 
+/* 'memmove'.  Where the bytes move down by less than a vector, those of x86-64 CPUs that copy long
+   blocks in microcode ('rep movsb') do it byte by byte; C libraries use that from 2 KB on */
+static void slide (void *to, const void *from, size_t n) {
+  char *t = (char *)to;
+  const char *f = (const char *)from;
+  if (t < f) for (; n > 1024; t += 1024, f += 1024, n -= 1024) memmove(t, f, 1024);
+  memmove(t, f, n);
+}
+
 /* would no '__index' be called for the 'n' items after the first 'i' (in the array)? */
 static int readable (const Table *t, lua_Unsigned i, lua_Unsigned n) {
   return t->metatable == NULL || n == 0 || luaJ_manyfull(getArrTag(t, i), (unsigned)n);
@@ -414,8 +423,8 @@ static int f_remove (lua_State *L, StkId a, int n) {
   arr2obj(t, pos, s2v(L->top.p));  /* the result */
   if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));  /* not 'empty' */
   nmove = cast_sizet(size - 1 - pos);
-  memmove(getArrTag(t, pos), getArrTag(t, pos + 1), nmove);
-  memmove(getArrVal(t, size - 2), getArrVal(t, size - 1),
+  slide(getArrTag(t, pos), getArrTag(t, pos + 1), nmove);
+  slide(getArrVal(t, size - 2), getArrVal(t, size - 1),
           nmove * sizeof(Value));
   *getArrTag(t, size - 1) = LUA_VNIL;
   L->top.p++;
@@ -447,8 +456,8 @@ static int f_insert (lua_State *L, StkId a, int n) {
   if (pos < e) {
     arr2obj(t, pos, s2v(L->top.p));  /* the last value moved */
     if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));
-    memmove(getArrTag(t, pos + 1), getArrTag(t, pos), cast_sizet(e - pos));
-    memmove(getArrVal(t, e), getArrVal(t, e - 1),
+    slide(getArrTag(t, pos + 1), getArrTag(t, pos), cast_sizet(e - pos));
+    slide(getArrVal(t, e), getArrVal(t, e - 1),
             cast_sizet(e - pos) * sizeof(Value));
   }
   obj2arr(t, pos, v);
@@ -477,8 +486,8 @@ static int f_move (lua_State *L, StkId a, int n) {
         !((p < to->asize && m <= to->asize - p) ||
           (to->asize == 0 && p == 0 && luaJ_newlist(L, to, from, l_castS2U(f) - 1u, m))))
       return REFUSE;
-    memmove(getArrTag(to, p), getArrTag(from, f - 1), m);
-    memmove(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
+    slide(getArrTag(to, p), getArrTag(from, f - 1), m);
+    slide(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
     if (isblack(to))
       luaC_barrierback_(L, obj2gco(to));
   }
