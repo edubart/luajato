@@ -29,6 +29,7 @@ Debug library:
 
 - Code that reaches an unfinished table with `debug.getlocal` can see another order of `pairs`, also later if it adds a key. If it replaces that table with `debug.setlocal`, a loop over it may raise "invalid key to 'next'".
 - The `(C temporary)` slots of `table.sort` have other values. **(build)**
+- `table.sort` without an order function can put equal strings of more than 40 characters in another order, which only `%p` shows. **(build)**
 - The registry has one more key, a light userdata.
 - After "not enough memory" in a table constructor of several lines, the traceback names the line of the field, not an earlier one.
 
