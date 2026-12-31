@@ -48,7 +48,7 @@ local ch={
  function() return cl()..pick{".__index=","['__'..'index']="}..ix() end,
  function() return "rawset("..cl()..",'__index',"..ix()..")" end,
  function() return "setmetatable("..cl()..","..pick{"nil",cl(),"{__index="..ix().."}","{__index="..cl().."}"}..")" end,
- function() return "setmetatable("..cl()..",{__mode='v'}) C["..R(NC).."]."..nm().."=mkf(9) collectgarbage()" end,
+ function() local c=cl() return "setmetatable("..c..",{__mode='v'}) C["..R(NC).."]."..nm().."=mkf(9) collectgarbage() setmetatable("..c..",{})" end,  -- (weak for this one collection)
  function() return "ob["..R(NO).."]=setmetatable({x=3},"..cl()..")" end,
  function() return "setmetatable(ob["..R(NO).."],"..pick{cl(),cl(),"nil"}..")" end,
  function() return "ob["..R(NO).."]="..pick{"'zz'","io.stdout","7","false","('b'):rep(60)","setmetatable({},{__index=string})","setmetatable({},smt)","setmetatable({},fmt)",cl()} end,
