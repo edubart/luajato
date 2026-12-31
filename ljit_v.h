@@ -161,6 +161,7 @@ typedef struct TRSite { const Instruction *pc; int part; } TRSite;
 #define FAILED_FLT	(1 << TY_FLT)
 #define FAILED_NUM	8	/* a number of either type, or one of several types */
 #define FAILED_TYPE	(FAILED_OTHER | FAILED_NUM)
+#define FAILED_ABSENT	16	/* an item, where '__index' or '__newindex' is a function */
 #define FAILED_PLACE	32	/* a field where it was seen; an item that exists */
 #define FAILED_TURNS	64	/* in many turns of a loop in a row; then as FAILED_ALL */
 #define FAILED_EARLY	128	/* all items of a loop, before it; a layout */
@@ -964,6 +965,8 @@ V_FUNC int vfloats (const VC *V, VR r);
 /* ljit_v_call.c */
 V_FUNC int vtop (VC *V, int to);
 V_FUNC VR vevent (VC *V, VR x, TMS e);
+V_FUNC int visindexed (const VC *V, VR t, TMS e);
+V_FUNC int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res);
 V_FUNC int vlacks (VC *V, VR t, const TString *key, VR *guard);
 
 
