@@ -96,6 +96,12 @@
 #define LUAJ_MAXWORK	(1u << 25)
 #endif
 
+/* layouts of tables that get a number, for regions to go by, up to 65535.  They take 136 bytes
+   each once they are used */
+#if !defined(LUAJ_MAXLAYOUTS)
+#define LUAJ_MAXLAYOUTS	32768
+#endif
+
 
 /*
 ** One region.  A loop that is too large leaves its inner loops to regions of their own
@@ -138,7 +144,8 @@
 #endif
 
 
-#if LUAJ_MAXDEPTH > 4 || LUAJ_MAXLOOPS > 200 || LUAJ_MAXOBJECTS > 64
+#if LUAJ_MAXDEPTH > 4 || LUAJ_MAXLOOPS > 200 || LUAJ_MAXOBJECTS > 64 || \
+    LUAJ_MAXLAYOUTS > 65535
 #error "a limit of the JIT is too large"
 #endif
 

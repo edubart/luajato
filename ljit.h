@@ -204,7 +204,6 @@ typedef struct JitHint {
   const Node *node; unsigned mask;
   TString *name[16];  /* those of types, then: */
   struct JitLid *lids; unsigned nlids;  /* layouts: 'luaJ_givelid' */
-  unsigned short lidof[256];
   uint64_t changes;  /* see WATCHED */
 } JitHint;
 enum { NM_INTEGER = 9, NM_FLOAT, NM_META, NM_TOSTRING, NM_TRUE, NM_FALSE,

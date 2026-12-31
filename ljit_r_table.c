@@ -33,6 +33,7 @@
 #include "lvm.h"
 
 #include "ljit_emit.h"
+#include "ljit_limits.h"
 #include "ljit_stencils.h"
 
 
@@ -268,13 +269,15 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
 ** no table with that number has it as a key.)
 */
 #define LIDBITS	4	/* log2 of the most nodes */
-#define MAXLIDS	1024
+#define MAXLIDS	LUAJ_MAXLAYOUTS
+#define LIDHASH	(1 << 12)
 #define MAXMISSES	100
 typedef struct JitLid {
   unsigned short next;  /* with the same hash */
   lu_byte lsize, misses;  /* tables that a region took to have it */
   const void *key[1 << LIDBITS];
 } JitLid;
+#define LIDBYTES	(MAXLIDS * sizeof(JitLid) + LIDHASH * sizeof(unsigned short))
 #define KEYOF(n)	(keyisshrstr(n) ? (const void *)keystrval(n) : NULL)
 
 #if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
@@ -319,6 +322,7 @@ int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i) {
 /* the number of the layout of 't', or 0 */
 int luaJ_givelid (lua_State *L, Table *t) {
   JitHint *h = HINT(L);
+  unsigned short *lidof;  /* the first one with each hash, after the layouts */
   JitLid y;
   unsigned k, id, n = sizenode(t), x = n;
   if (isdummy(t) || t->lsizenode > LIDBITS) return 0;
@@ -330,16 +334,18 @@ int luaJ_givelid (lua_State *L, Table *t) {
     y.key[k] = KEYOF(gnode(t, k));
     x = x * 31 + (unsigned)((uintptr_t)y.key[k] >> 4);
   }
-  x = (x ^ x >> 8 ^ x >> 16) & 255;
-  for (id = h->lidof[x]; id != 0; id = h->lids[id].next)
+  x = (x ^ x >> 12 ^ x >> 20) & (LIDHASH - 1);
+  if (h->lids == NULL &&
+      (h->lids = (JitLid *)calloc(1, LIDBYTES)) == NULL) return 0;
+  lidof = (unsigned short *)(h->lids + MAXLIDS);
+  for (id = lidof[x]; id != 0; id = h->lids[id].next)
     if (h->lids[id].lsize == y.lsize &&
         memcmp(h->lids[id].key, y.key, sizeof(y.key)) == 0) break;
   if (id == 0) {
-    if (h->lids == NULL) h->lids = (JitLid *)calloc(MAXLIDS, sizeof(JitLid));
-    if (h->lids == NULL || h->nlids + 1 >= MAXLIDS) return 0;
-    y.next = h->lidof[x];
+    if (h->nlids + 1 >= MAXLIDS) return 0;
+    y.next = lidof[x];
     h->lids[id = ++h->nlids] = y;
-    h->lidof[x] = (unsigned short)id;
+    lidof[x] = (unsigned short)id;
   }
   gnode(t, 0)->u.lid = (unsigned short)id;
   return cast_int(id);
