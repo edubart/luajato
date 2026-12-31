@@ -42,8 +42,9 @@ void vprogress (CallInfo *ci, TRGuard *g) {
 ** C code that is called where values may be in registers only (JIT_QUIET): it must not
 ** collect, raise, call hooks or Lua code, or move the stack.  Some of that shows at once, a
 ** raise at the next such call: this one has not come back.  Marks that count as true, too,
-** show what puts back a 0 or 1: a full collection (lgc.c asserts that there is none), and a
-** hook
+** show what puts back a 0 or 1: a full collection, and a hook.  (With assertions there is no
+** mark for the collection: 'luaC_step' asserts that there is none, also where the collector is
+** off, as in luaJ_f_calls.)  luaJ_h_pushpcall is not one of them, as it sets L->ci
 */
 #define QUIETMARK	2
 #if defined(LUAI_ASSERT)
