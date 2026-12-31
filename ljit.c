@@ -572,7 +572,7 @@ static int selectst (Comp *C, int pc) {
 }
 
 
-/* structural validation (invariant I20) */
+/* structural validation (invariant I20), also of code that never runs */
 static int validate (const Proto *p) {
   int pc, n = p->sizecode;
   for (pc = 0; pc < n; pc++) {
@@ -580,6 +580,9 @@ static int validate (const Proto *p) {
     OpCode op = GET_OPCODE(i);
     OpCode next = (pc + 1 < n) ? GET_OPCODE(p->code[pc + 1])
                                  : cast(OpCode, NUM_OPCODES);
+    if ((int)op >= NUM_OPCODES) return 0;
+    if ((op == OP_JMP || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP) &&
+        (unsigned)luaJ_target(p->code, pc) >= (unsigned)n) return 0;
     if (isarith(op) && !ismmbin(next)) return 0;
     if (iscmp(op) && next != OP_JMP) return 0;
     if (usesextra(i) && next != OP_EXTRAARG) return 0;

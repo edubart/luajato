@@ -18,27 +18,35 @@
 -  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX)) {
 +  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX) && !luaJ_mutated("t1.code.refused")) {
      js->on = 0;
-@@ -734,2 +736,3 @@
+@@ -582,5 +584,5 @@
+                                  : cast(OpCode, NUM_OPCODES);
+-    if ((int)op >= NUM_OPCODES) return 0;
++    if ((int)op >= NUM_OPCODES && !luaJ_mutated("t1.bad.opcode")) return 0;
+     if ((op == OP_JMP || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP) &&
+-        (unsigned)luaJ_target(p->code, pc) >= (unsigned)n) return 0;
++        (unsigned)luaJ_target(p->code, pc) >= (unsigned)n && !luaJ_mutated("t1.bad.jump")) return 0;
+     if (isarith(op) && !ismmbin(next)) return 0;
+@@ -737,2 +739,3 @@
        return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
 +    case JIT_HOLE_MUT: return luaJ_muthole;
      case JIT_HOLE_NCACHE:
-@@ -913,3 +916,3 @@
+@@ -916,3 +919,3 @@
  static void freejp (JitState *js, JitProto *jp) {
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1137,3 +1140,4 @@
+@@ -1140,3 +1143,4 @@
    }
 -  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1282,3 +1286,3 @@
+@@ -1285,3 +1289,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1367,3 +1371,3 @@
+@@ -1370,3 +1374,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
