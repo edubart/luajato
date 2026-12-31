@@ -13,17 +13,22 @@
        return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
 +    case JIT_HOLE_MUT: return luaJ_muthole;
      case JIT_HOLE_NCACHE:
-@@ -1090,3 +1092,3 @@
+@@ -885,3 +887,3 @@
+ static void freejp (JitState *js, JitProto *jp) {
+-  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
++  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
+     js->made -= jp->codesize < js->made ? jp->codesize : js->made;
+@@ -1103,3 +1105,3 @@
    }
 -  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8;
 +  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 8 && !luaJ_mutated("t1.maxbody");
  }
-@@ -1208,3 +1210,3 @@
+@@ -1221,3 +1223,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1293,3 +1295,3 @@
+@@ -1306,3 +1308,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
@@ -2191,7 +2196,7 @@
      R->why = "too many regions";
 --- a/ljit_v.h
 +++ b/ljit_v.h
-@@ -737,3 +737,3 @@
+@@ -738,3 +738,3 @@
  #define VMAYNIL(r)	(VI(r)->ty == TY_NIL ||  \
 -	VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT)
 +	((VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OPT) && !luaJ_mutated("t2.obj.maynil")))

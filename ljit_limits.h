@@ -69,6 +69,12 @@
 #define LUAJ_MUCHCODE	((size_t)512 << 10)
 #endif
 
+/* its code counts no more once it is freed if one of its loops had so many times LUAJ_HOT1
+   turns in it, or it so many calls: loading text again and again pays then */
+#if !defined(LUAJ_PAYS)
+#define LUAJ_PAYS	4
+#endif
+
 
 /*
 ** The code of a state
