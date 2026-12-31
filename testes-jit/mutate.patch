@@ -998,11 +998,11 @@
 +  if (l_unlikely(g->GCdebt <= total &&
 +                 !luaJ_mutated("t1.newtpl.gcdue")))
      return NULL;
-@@ -925,2 +943,3 @@
+@@ -930,2 +948,3 @@
  */
 +#define okl(p,c)	((c) || luaJ_mutated("t2.copylist." p))
  int luaJ_f_copylist (lua_State *L, StkId a, int n) {
-@@ -932,8 +951,8 @@
+@@ -939,9 +958,9 @@
    mt = t->metatable;
 -  if (!checknoTM(mt, TM_LEN)) return -1;
 +  if (!okl("len", checknoTM(mt, TM_LEN))) return -1;
@@ -1012,10 +1012,11 @@
 +  if (!okl("size", size <= t->asize) ||  /* (some are in the hash part) */
 +      !okl("many", size < 100000)) return -1;  /* ("too many results to unpack") */
    if (size > 0) {
--    if (!luaJ_manyfull(getArrTag(t, 0), size) && !checknoTM(mt, TM_INDEX)) return -1;
-+    if (!luaJ_manyfull(getArrTag(t, 0), size) && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
-     d.t.asize = size; d.abytes = (unsigned)ARRBYTES(size); d.total += d.abytes;
-@@ -980,4 +999,5 @@
+     full = luaJ_manyfull(getArrTag(t, 0), size);
+-    if (!full && !checknoTM(mt, TM_INDEX)) return -1;
++    if (!full && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
+   }
+@@ -990,4 +1009,5 @@
    }
 -  if (n != all || t->metatable != NULL || sizenode(t) != sizenode(b)) return 0;
 -  first = (j == n && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
@@ -1023,19 +1024,19 @@
 +      !luaJ_mutated("t1.nilfield.changed")) return 0;
 +  first = ((j == n || luaJ_mutated("t1.nilfield.first")) && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
    clearnodes(t, t->lsizenode >= 3);
-@@ -989,3 +1009,4 @@
+@@ -999,3 +1019,4 @@
      while (++j < tpl->n)
 -      setempty(gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top)));
 +    { TValue *e = gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top));
 +      if (!luaJ_mutated("t1.nilfield.moved")) setempty(e); }
    }
-@@ -1000,3 +1021,4 @@
+@@ -1010,3 +1031,4 @@
  static int dropkey (Table *t, Node *n) {
 -  if (gnext(n) != 0 || n >= LASTFREE(t->node)) return 0;
 +  if ((gnext(n) != 0 && !luaJ_mutated("t1.nilfield.chain")) ||
 +      (n >= LASTFREE(t->node) && !luaJ_mutated("t1.nilfield.free"))) return 0;
    setnilkey(n);
-@@ -1017,5 +1039,5 @@
+@@ -1027,5 +1049,5 @@
    const TValue *v = luaH_Hgetshortstr(t, tsvalue(key));
 -  int gone = isabstkey(v) ? !hasdead(t, key) :
 +  int gone = isabstkey(v) ? (!hasdead(t, key) || luaJ_mutated("t1.nilfield.dead")) :
@@ -1043,7 +1044,7 @@
 -  if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
 +  if (!(gone && (t->metatable == NULL || luaJ_mutated("t1.nilfield.meta"))) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
      /* (clang's musttail wants the signature of the caller) */
-@@ -1097,5 +1119,7 @@
+@@ -1107,5 +1129,7 @@
            strncmp(getshrstr(tsvalue(key)), "__", 2) == 0 ||
 -          !tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)))
 +          (!tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)) &&
@@ -2429,12 +2430,12 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
-@@ -290,3 +290,3 @@
+@@ -286,3 +286,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -433,3 +433,3 @@
+@@ -429,3 +429,3 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
 +      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
@@ -2963,22 +2964,22 @@
      P.guard = vemit(V, VO_ATTAG, ty, node, 0, 0, ty, VK_TAG(ty), 0);
 +    if (luaJ_mutated("t2.val.findguard")) P.guard = 0;
    }
-@@ -834,3 +836,3 @@
+@@ -835,3 +837,3 @@
    if ((!isnew && VI(t)->op != VO_PHI) || VI(t)->ty != TY_TAB || !(VFAILED & FAILED_EARLY) ||
 -      vtypeof(o) != TY_TAB) return;
 +      vtypeof(o) != TY_TAB || luaJ_mutated("t2.val.again")) return;
    if ((n = vinherits(V, hvalue(o), key)) <= 0) return;  /* (a field of its own: no better
-@@ -896,3 +898,3 @@
+@@ -897,3 +899,3 @@
  static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
 -  if (ty == TY_NIL || ty == 0)
 +  if (ty == TY_NIL || (ty == 0 && !luaJ_mutated("t2.val.anymeta")))
      vnometa(V, t, TM_NEWINDEX);
-@@ -974,3 +976,3 @@
+@@ -975,3 +977,3 @@
      int a = V->loops[l].a;
 -    if (a >= 0 && (s == a || s == a + 1)) return -1;
 +    if (a >= 0 && (s == a || s == a + 1) && !luaJ_mutated("t2.val.loopslot")) return -1;
    }
-@@ -1007,3 +1009,3 @@
+@@ -1008,3 +1010,3 @@
      fn = f->up[n].v; at = f->up[n].at;
 -    guard = f->up[n].guard;
 +    if (!luaJ_mutated("t2.fn.guard")) guard = f->up[n].guard;

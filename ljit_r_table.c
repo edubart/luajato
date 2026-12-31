@@ -871,13 +871,13 @@ void luaJ_h_newtable (lua_State *L, StkId ra, unsigned nh, unsigned na) {
 ** due ('luaC_condGC' after OP_NEWTABLE) or memory that is short are for
 ** the stock way (NULL, and nothing has happened).
 */
-Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
+static inline __attribute__((always_inline))
+Table *copytpl (lua_State *L, const JitTpl *tpl, unsigned asize, unsigned abytes, l_mem total) {
 #if defined(HARDMEMTESTS) || defined(EMERGENCYGCTESTS)
-  UNUSED(L); UNUSED(tpl);
+  UNUSED(L); UNUSED(tpl); UNUSED(asize); UNUSED(abytes); UNUSED(total);
   return NULL;  /* (these collect at every allocation) */
 #else
   global_State *g = G(L);
-  l_mem total = tpl->total;
   Table *t;
   char *a = NULL, *n = NULL;
   lu_byte *tag;
@@ -887,14 +887,15 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
   t = (Table *)tplalloc(g, NULL, LUA_TTABLE, sizeof(Table));
   if (l_unlikely(t == NULL)) return NULL;
   *t = tpl->t;
-  if (tpl->abytes > 0) {
-    a = (char *)tplalloc(g, NULL, 0, tpl->abytes);
+  t->asize = asize;
+  if (abytes > 0) {
+    a = (char *)tplalloc(g, NULL, 0, abytes);
     if (l_unlikely(a == NULL)) goto nomem;
-    t->array = (Value *)a + t->asize;  /* between values and tags */
-    *lenhint(t) = t->asize / 2u;
+    t->array = (Value *)a + asize;  /* between values and tags */
+    *lenhint(t) = asize / 2u;
     tag = getArrTag(t, 0);
     NOVECTOR _Pragma("GCC unroll 1")
-    for (i = 0; i < tpl->t.asize; i++) tag[i] = LUA_VEMPTY;
+    for (i = 0; i < asize; i++) tag[i] = LUA_VEMPTY;
   }
   if (tpl->nbytes > 0) {
     n = (char *)tplalloc(g, NULL, 0, tpl->nbytes);
@@ -912,10 +913,14 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
   g->allgc = obj2gco(t);
   return t;
  nomem:
-  if (a != NULL) tplalloc(g, a, tpl->abytes, 0);
+  if (a != NULL) tplalloc(g, a, abytes, 0);
   tplalloc(g, t, sizeof(Table), 0);
   return NULL;
 #endif
+}
+
+Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
+  return copytpl(L, tpl, tpl->t.asize, tpl->abytes, tpl->total);
 }
 
 
@@ -926,8 +931,10 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
 int luaJ_f_copylist (lua_State *L, StkId a, int n) {
   const Table *mt;
   Table *t = hvalue(s2v(a)), *c;
-  JitTpl d = *(const JitTpl *)(uintptr_t)ivalue(s2v(a + 1));
-  unsigned i, size;
+  const JitTpl *tpl = (const JitTpl *)(uintptr_t)ivalue(s2v(a + 1));
+  unsigned i, size, abytes;
+  l_mem total;
+  int full = 1;
   UNUSED(n);
   mt = t->metatable;
   if (!checknoTM(mt, TM_LEN)) return -1;
@@ -935,19 +942,22 @@ int luaJ_f_copylist (lua_State *L, StkId a, int n) {
   if (size > t->asize ||  /* (some are in the hash part) */
       size >= 100000) return -1;  /* ("too many results to unpack") */
   if (size > 0) {
-    if (!luaJ_manyfull(getArrTag(t, 0), size) && !checknoTM(mt, TM_INDEX)) return -1;
-    d.t.asize = size; d.abytes = (unsigned)ARRBYTES(size); d.total += d.abytes;
+    full = luaJ_manyfull(getArrTag(t, 0), size);
+    if (!full && !checknoTM(mt, TM_INDEX)) return -1;
   }
-  if ((c = luaJ_h_newtpl(L, &d)) == NULL) {
-    if (d.total < 4096 && G(L)->GCdebt > 0) luaE_setdebt(G(L), 0);
+  abytes = (size > 0) ? (unsigned)ARRBYTES(size) : 0;
+  total = tpl->total + (l_mem)abytes;
+  if ((c = copytpl(L, tpl, size, abytes, total)) == NULL) {
+    if (total < 4096 && G(L)->GCdebt > 0) luaE_setdebt(G(L), 0);
     return -1;
   }
   if (size > 0) {
     memcpy(c->array - size, t->array - size, size * sizeof(Value));
     memcpy(getArrTag(c, 0), getArrTag(t, 0), size);
   }
-  for (i = 0; i < size; i++)  /* (nil, as SETLIST has it) */
-    if (tagisempty(*getArrTag(c, i))) *getArrTag(c, i) = LUA_VNIL;
+  if (!full)
+    for (i = 0; i < size; i++)  /* (nil, as SETLIST has it) */
+      if (tagisempty(*getArrTag(c, i))) *getArrTag(c, i) = LUA_VNIL;
   sethvalue2s(L, L->top.p, c);
   L->top.p++;
   return 1;
