@@ -30,13 +30,16 @@ Debug library:
 - Code that reaches an unfinished table with `debug.getlocal` can see another order of `pairs`, also later if it adds a key. If it replaces that table with `debug.setlocal`, a loop over it may raise "invalid key to 'next'".
 - The `(C temporary)` slots of `table.sort` have other values. **(build)**
 - `table.sort` without an order function can put equal strings of more than 40 characters in another order, which only `%p` shows. **(build)**
+- Two equal strings of more than 40 characters that a function makes in the same way can be one object, which only `%p` and `lua_topointer` show.
 - The registry has one more key, a light userdata.
 - After "not enough memory" in a table constructor of several lines, the traceback names the line of the field, not an earlier one.
+- After "not enough memory" in a loop that makes tables or closures, its variables can be of different turns. Only what outlives the error sees that: a closure that uses them, `__close`, or `debug.getlocal` of the dead coroutine.
 
 Tables:
 
 - If a function makes a table, sets a field to nil and then sets it again, `pairs` can list that field at another place (about one in 10,000 such tables).
 - `{table.unpack(t)}` can succeed at the very end of a deep recursion, where stock Lua raises "too many results to unpack".
+- `select(n, ...)` can succeed with so many extra arguments that stock Lua raises "stack overflow".
 
 Memory and stack:
 

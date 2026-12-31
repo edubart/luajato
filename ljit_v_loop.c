@@ -1036,9 +1036,9 @@ VR vnextkey (VC *V, VR t, VR q, int *k) {
 /* the key and the value of node 'q', which are of type 'ty' as 'o' was */
 static VR vnodekey (VC *V, VR q, int ty, const TValue *o, VR guard) {
   VPlace P = {q, 0, (int)offsetof(Node, u.key_val), (int)offsetof(Node, u.key_tt),
-              VK_WORLD, o, 0};
+              VK_KEYS, o, 0};
   if (ty == TY_WAYS) return vcopied(V, q, 1, o);
-  P.guard = WORLDG(VO_TAG, ty, q, 0, P.tagoff, guard);
+  P.guard = vemit(V, VO_TAG, ty, q, 0, 0, P.tagoff, VK_KEYS, guard);
   return vreadat(V, &P, ty);
 }
 
