@@ -49,6 +49,21 @@
 LUAJ_HELPER l_noret luaJ_h_assertfail (int line) LUAJ_COLD;
 #endif
 
+/*
+** The statement 'call', of C code that must not collect, raise, call hooks or Lua code, nor
+** move the stack: values are where nobody else would find them, or what those need is not set
+** (I1 to I5 in ljit.h).  Test builds look (ljit_v_test.c)
+*/
+#if defined(LUAJ_T2CHECK)
+LUAJ_HELPER void luaJ_h_quiet (lua_State *L, int line);
+#define JIT_QUIET(call)  \
+	{ T2_KEEP7(luaJ_h_quiet(L, __LINE__ * 256 + __FILE_NAME__[8]))  \
+	  call; T2_KEEP7(luaJ_h_quiet(L, 0)) }
+#define T2_KEEP7(call)	call;  /* (ljit_t2regs.h) */
+#else
+#define JIT_QUIET(call)	call;
+#endif
+
 /* 'return' of a call that must be a tail call.  GCC 14 has no word for it, but
    makes one of each when it optimizes (see the makefile) */
 #if __has_attribute(musttail)
