@@ -33,7 +33,7 @@ Debug library:
 - Two equal strings of more than 40 characters that a function makes in the same way can be one object, which only `%p` and `lua_topointer` show.
 - The registry has one more key, a light userdata.
 - After "not enough memory" in a table constructor of several lines, the traceback names the line of the field, not an earlier one.
-- After "not enough memory" in a loop that makes tables or closures, its variables can be of different turns. Only what outlives the error sees that: a closure that uses them, `__close`, or `debug.getlocal` of the dead coroutine.
+- After "not enough memory" in a loop that makes tables or closures, its variables, and what it last stored in tables and upvalues, can be of different turns. Only what outlives the error sees that: those tables, a closure that uses the variables, `__close`, or `debug.getlocal` of the dead coroutine.
 
 Tables:
 

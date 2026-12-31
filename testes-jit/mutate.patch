@@ -2998,53 +2998,55 @@
 -        if (VMAYNIL(old) || VMAYNIL(v)) return 0;
 +        if ((VMAYNIL(old) || VMAYNIL(v)) && !luaJ_mutated("t2.obj.itemnil")) return 0;
        }
-@@ -318,5 +318,5 @@
-     else {
+@@ -319,6 +319,6 @@
+       /* (an exit that has no memory for it would raise the error around the 'pcall') */
+-      if (isnew && !place && VF->pcall) return 0;
 -      if (isnew || !place || o->bare)
++      if (isnew && !place && VF->pcall && !luaJ_mutated("t2.obj.pcallgrow")) return 0;
 +      if ((isnew || !place || o->bare) && !luaJ_mutated("t2.obj.newguess"))
          VDECIDED(v);  /* (nil or not: the order of the keys depends on it) */
 -      if (isnew && VI(v)->ty == TY_NIL) {  /* no new key */
 +      if (isnew && VI(v)->ty == TY_NIL && !luaJ_mutated("t2.obj.nilfield")) {  /* no new key */
          return !place || vobbare(o) || fail(V->R, "v:late key");
-@@ -325,4 +325,4 @@
+@@ -327,4 +327,4 @@
          if (VI(v)->ty == TY_NIL) return isnew;
 -        if (isnew && !voblate(V, o, j)) return 0;
 -        if ((item || o->tpl->t.asize > 0) && !vobbare(o))  /* no template ('luaJ_tplkey') */
 +        if (isnew && !luaJ_mutated("t2.obj.late") && !voblate(V, o, j)) return 0;
 +        if ((item || o->tpl->t.asize > 0) && !luaJ_mutated("t2.obj.bareitem") && !vobbare(o))  /* no template ('luaJ_tplkey') */
            return 0;
-@@ -359,3 +359,3 @@
+@@ -361,3 +361,3 @@
    for (j = 0; j < o->n; j++) n |= (o->f[j].key == NULL && o->f[j].i > 0);
 -  return !n;
 +  return !n || luaJ_mutated("t2.obj.len");
  }
-@@ -392,3 +392,4 @@
+@@ -394,3 +394,4 @@
      if (V->st.open == VOPENMEM || GETARG_vC(i) != 0 || OB(o)->n > 0 || !isdummy(&d->t) ||
 -        n > VMAXKEYS || (d = luaJ_tplitems(d, (unsigned)n)) == NULL)
 +        n > VMAXKEYS ||
 +        (d = luaJ_tplitems(d, luaJ_mutated("t2.val.openlist") ? 0 : (unsigned)n)) == NULL)
        return fail(V->R, "v:list");
-@@ -422,3 +423,3 @@
+@@ -424,3 +425,3 @@
      /* (an exit that has no memory for it would raise the error around the 'pcall') */
 -    if (VF->pcall) r = vreal(V, r);
 +    if (VF->pcall && !luaJ_mutated("t2.pcall.inner")) r = vreal(V, r);
    }
-@@ -456,3 +457,3 @@
+@@ -458,3 +459,3 @@
    const Table *t = &a->t, *u = &b->t;
 -  return a == b ||
 +  return a == b || luaJ_mutated("t2.obj.shape") ||
           (t->asize == u->asize && isdummy(t) == isdummy(u) &&
-@@ -466,2 +467,3 @@
+@@ -468,2 +469,3 @@
    int item;
 +  if (luaJ_mutated("t2.obj.lateorder")) return 1;
    if (o->f[j].key == VMT || (!o->bare && vobplace(o, o->tpl, j, &item) != 0)) return 1;
-@@ -476,3 +478,4 @@
+@@ -478,3 +480,4 @@
    int j, i, n = 0, last = -1;
 -  if (!vsametpl(o->tpl, w->tpl) || o->bare != w->bare) return 0;
 +  if (!vsametpl(o->tpl, w->tpl) ||
 +      (o->bare != w->bare && !luaJ_mutated("t2.obj.bareways"))) return 0;
    for (j = 0; j < w->n; j++) n += (z[w->f[j].name].raw != 0);
-@@ -483,6 +486,6 @@
+@@ -485,6 +488,6 @@
      if (!vlateorder(o, j, vobkey(w, o->f[j].key, o->f[j].i), &last)) return 0;
 -    if (o->f[j].key == VMT && q[o->f[j].name].raw != z[i].raw) return 0;
 +    if (o->f[j].key == VMT && q[o->f[j].name].raw != z[i].raw && !luaJ_mutated("t2.obj.metaloop")) return 0;
@@ -3053,24 +3055,24 @@
 -  return n == 0;
 +  return n == 0 || luaJ_mutated("t2.obj.keys");
  }
-@@ -520,3 +523,4 @@
+@@ -522,3 +525,4 @@
        if (u == v) continue;
 -      if (hx.n[VI(u)->k] == 1 && hy.n[VI(v)->k] == 1) {
 +      if ((hx.n[VI(u)->k] == 1 &&
 +          (luaJ_mutated("t2.obj.held") ? (unsigned char)hy.n[VI(v)->k] : hy.n[VI(v)->k]) == 1) || luaJ_mutated("t2.obj.meet")) {
          p = vcopyob(V, x, u);
-@@ -567,3 +571,4 @@
+@@ -569,3 +573,4 @@
      VR r;
 -    if (w[s] && h->on[s] && (r = vobtwice(V, h, V->st.s[s].raw)) != 0) {
 +    if (w[s] && h->on[s] && (r = vobtwice(V, h, V->st.s[s].raw)) != 0 &&
 +        !luaJ_mutated("t2.obj.open")) {
        vreal(V, r); goto again;
-@@ -599,3 +604,3 @@
+@@ -601,3 +606,3 @@
    return (v == h || (VISOBJ(v) && OB(h)->loop == (int)(L - V->loops) &&
 -                     held->n[VI(v)->k] == 1)) && vsameob(V, L->start, h, V->st.s, v);
 +                     (held->n[VI(v)->k] == 1 || luaJ_mutated("t2.obj.shared")))) && vsameob(V, L->start, h, V->st.s, v);
  }
-@@ -715,4 +720,8 @@
+@@ -714,4 +719,8 @@
    }
 -  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare)  /* too large, or no memory */
 +  if ((c = vlatetpl(V, o, on, j)) == NULL && !o->bare) {  /* too large, or no memory */
