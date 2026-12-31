@@ -135,8 +135,9 @@ static int fastpcall (lua_State *L) {
 ** arguments were ('vcall', ljit_v_call.c); now that one moves to where 'pcall'
 ** has it, with all it called (n / 16 slots; n % 2: it did a tail call; n / 2 % 2: of an
 ** object with one '__call', never over more of them; n / 4 % 4: BY_...), and both get
-** their frames.  'tostring' has nil for its argument; 'xpcall' has the handler, which is
-** below the function, after another copy of that.  'base': its R[0] in the region; 'fsize': of
+** their frames.  What the C function holds is before the function that runs, which may be
+** another one by now and have set its parameters: at 'cf' the argument of 'tostring', or the
+** function of 'xpcall', and then its handler.  'base': its R[0] in the region; 'fsize': of
 ** its frame, in bytes.  There are no pointers to these slots: a function that needs its
 ** upvalues closed is not inlined.
 */
@@ -147,12 +148,9 @@ void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
   StkId func = base - 1, cf = func - up;  /* (that of the C function) */
   memmove(func + up, func, cast_sizet(n / 16) * sizeof(StackValue));
   func += up;
-  if (by == BY_TOSTRING) { setnilvalue(s2v(func - 1)); }
-  else { setbtvalue(s2v(func - 1)); }  /* first result if no errors */
-  if (by == BY_XPCALL) {
-    setobjs2s(L, cf + 2, cf + 1);
-    setobjs2s(L, cf + 1, func);
-  }
+  if (by == BY_XPCALL) { setobjs2s(L, cf + 2, cf + 1); }
+  if (by != BY_PCALL) { setobjs2s(L, cf + 1, cf); }
+  if (by != BY_TOSTRING) { setbtvalue(s2v(func - 1)); }  /* first result if no errors */
   setfvalue(s2v(cf), by == BY_PCALL ? luaJ_pcall :
                      luaJ_libfn('b', by == BY_XPCALL ? "xpcall" : "tostring"));
   nci->func.p = cf;  /* (its callstatus: 'tr_pushpc') */

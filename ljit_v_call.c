@@ -715,6 +715,7 @@ static int vispcall (VC *V, VCall *C) {
   Q.a += 1 + x; Q.b -= 1 + x; Q.pcall = 1; Q.by = x ? BY_XPCALL : BY_PCALL;
   if (!vinner(V, C, &Q)) return 0;
   if (x) {
+    WR(C->a - 2, C->fn);  /* ('xpcall' holds f, also after a tail call: 'vlive') */
     WR(C->a - 1, h); WR(C->a, C->fn);  /* ('C' is the call of f now) */
   }
   return 1;
@@ -734,6 +735,7 @@ static int visstrcall (VC *V, VCall *C) {
       VI(f)->ty != TY_FN || V->example[f] == NULL) return 0;
   Q.pcall = 1; Q.by = BY_TOSTRING; Q.fn = f; Q.a++;
   if (!vinner(V, C, &Q)) return 0;
+  WR(C->a - 1, x);  /* ('tostring' holds it: 'vlive') */
   WR(C->a, f); WR(C->a + 1, x);  /* ('C' is the call of f now) */
   return 1;
 }
