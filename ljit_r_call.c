@@ -215,6 +215,22 @@ int strrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
 }
 
 /*
+** The end of a helper that is TAIL-called: the function of 'ci' has returned, its results are
+** from its 'func' on.  Leave the driver for a fresh frame, else go on in the caller as
+** JIT_RETURNTO does: after its CALL, or (it is not compiled, or a hook was set) in the
+** interpreter.  POST takes the result slot + 1 (CALL__post).
+*/
+#define GOBACK(self)  { \
+  JitCont back; \
+  if (ci->callstatus & CIST_FRESH) return (uintptr_t)ci | J_DONE; \
+  base = ci->func.p + 1; ci = ci->previous; \
+  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
+  else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
+    { JIT_CONTINUE(back, self, ci, base, NULL, 0, 0); } \
+  return (uintptr_t)ci | J_CONT; }
+
+
+/*
 ** The region was left there: 'ci' is the innermost frame, its savedpc set.  The
 ** rest runs as that C function runs it, and compiled code goes on after the call.
 ** Metamethods in between count already ('mmframe'), but not after an error.
@@ -232,8 +248,14 @@ JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId
   L->nCcalls = old;
   luaD_poscall(L, pci, n);
   ci = pci->previous;
-  if (luaJ_trapped(L, ci))
-    return (uintptr_t)ci | J_INTERP;
+  if (luaJ_trapped(L, ci)) {
+    Instruction i = ci->u.l.savedpc[-1];
+    if (GET_OPCODE(i) != OP_TAILCALL) return (uintptr_t)ci | J_INTERP;
+    if (TESTARG_k(i)) luaF_closeupval(L, ci->func.p + 1);
+    if (GETARG_C(i)) ci->func.p -= ci->u.l.nextraargs + GETARG_C(i);
+    luaD_poscall(L, ci, cast_int(L->top.p - pci->func.p));  /* no hook sees another instruction */
+    GOBACK(luaJ_h_pcallrest)
+  }
   base = pci->func.p + 1;  /* (its results are from 'func' on) */
   if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL)
     base = ci->func.p + 1;  /* (there is nothing after such a call but the next instruction) */
@@ -309,22 +331,6 @@ JIT_PN uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId 
   base = res + 1;
   { JIT_CONTINUE(k, luaJ_h_callslow, ci, base, NULL, 0, NULL); }
 }
-
-
-/*
-** The end of a helper that is TAIL-called: the function of 'ci' has returned, its results are
-** from its 'func' on.  Leave the driver for a fresh frame, else go on in the caller as
-** JIT_RETURNTO does: after its CALL, or (it is not compiled, or a hook was set) in the
-** interpreter.  POST takes the result slot + 1 (CALL__post).
-*/
-#define GOBACK(self)  { \
-  JitCont back; \
-  if (ci->callstatus & CIST_FRESH) return (uintptr_t)ci | J_DONE; \
-  base = ci->func.p + 1; ci = ci->previous; \
-  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
-  else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
-    { JIT_CONTINUE(back, self, ci, base, NULL, 0, 0); } \
-  return (uintptr_t)ci | J_CONT; }
 
 
 /*
