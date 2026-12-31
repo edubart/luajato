@@ -22,3 +22,13 @@ local function call (h) xpcall(id, h, 1) return "ran" end
 local function all (t) for k = 1, #t do local ok, e = pcall(call, t[k]) if not ok then return e end end return "all" end
 for _ = 1, 1000 do all{print, print} end
 print(all{print, 5}, all{print, "h"}, all{id, setmetatable({}, {__call = print})})
+
+-- the handler is stored where the region leaves: a new coroutine has nothing in its slot
+-- (t2.xpcall.live)
+do
+  local n = 0
+  local function count (m) n = n + 1 return m end
+  local function f (a) if a == 189 then error(a) end end
+  local function loop () for i = 1, 400 do xpcall(f, count, i) end return n end
+  for _ = 1, 5 do print(coroutine.wrap(loop)()) end
+end
