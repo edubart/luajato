@@ -105,6 +105,7 @@ typedef struct JitState {
   short st[NUM_OPCODES];  /* default stencil of each opcode, 'jit_st_<OPNAME>' */
   unsigned char *arena;  /* NULL until the first compilation */
   size_t maxcode;
+  size_t used[3];   /* 'heapalloc': units of each part before the first free one */
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
@@ -373,16 +374,23 @@ static int arenainit (JitState *js) {
 }
 
 
+#define HEAPPART(off)	((off) < ARENA_OWN ? 0 : (off) < ARENA_CODE ? 1 : 2)
+
 /* allocate 'size' bytes (rounded up to CODE_ALIGN) between two offsets in the
    arena: the first place that is large enough; returns its offset, or 0 when
    there is none */
 static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
   unsigned char *map = js->arena + ARENA_CODE;
+  size_t *used = &js->used[HEAPPART(from)];
   unsigned char *p = map + from / CODE_ALIGN, *end = map + to / CODE_ALIGN;
   size_t n = alignup(size) / CODE_ALIGN;
+  int first = 1;
+  if (p < map + *used) p = (map + *used < end) ? map + *used : end;
   while ((p = (unsigned char *)memchr(p, 0, (size_t)(end - p))) != NULL &&
          (size_t)(end - p) >= n) {
     unsigned char *q = (unsigned char *)memchr(p, 1, n);
+    if (first) *used = (size_t)(p - map) + (q == NULL ? n : 0);
+    first = 0;
     if (q == NULL) {
       memset(p, 1, n);
       return (uint32_t)((size_t)(p - map) * CODE_ALIGN);
@@ -395,6 +403,8 @@ static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
 
 
 static void heapfree (JitState *js, uint32_t off, size_t size) {
+  size_t *used = &js->used[HEAPPART(off)];
+  if (*used > off / CODE_ALIGN) *used = off / CODE_ALIGN;
   memset(js->arena + ARENA_CODE + off / CODE_ALIGN, 0,
          alignup(size) / CODE_ALIGN);
 }
