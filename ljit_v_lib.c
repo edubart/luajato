@@ -781,16 +781,19 @@ static VR vanymeta (VC *V, VR x, const TRFact *f) {
                 V->st.block);
 }
 
-/* getmetatable(t): that of a class without '__metatable', by its layout, or after that failed
+/* getmetatable(t): that of a class, or its '__metatable', by its layout, or after that failed
    (it was of another class) as for a value of any type */
 static VR vgetmeta (VC *V, VLibCall *c) {
   const TRFact *f = VFACT;
   VR t = c->arg[0], guard, m;
+  uint32_t nc;
   if (VISOBJ(t)) t = vreal(V, t);
   if (V->R->why) return 0;
   if (VI(t)->ty != TY_TAB || V->example[t] == NULL || f) return vanymeta(V, t, f);
   m = vmeta(V, t, &guard);
   if (V->R->why || m == 0) return vconstbits(V, TY_NIL, 0);
+  if (nodeof(vtable(V, m), luaJ_name(V->R->L, NM_META), &nc) != NULL)
+    return vnamed(V, m, luaJ_name(V->R->L, NM_META), 0, guard);
   if (!vlacks(V, m, luaJ_name(V->R->L, NM_META), &guard)) {
     VR h = WORLDG(VO_LIB, TY_INT, m, m, VL_HIDDEN, guard);
     PURE(VO_IS, TY_INT, h, vconstint(V, 0), 0);
