@@ -837,26 +837,18 @@ l_sinline int mapcase (lua_State *L, StkId a, int n, int up) {
   return pushresult(L, buf, l);
 }
 
-/* string.reverse (s), 8 characters at a time; a long one is made in its place */
+/* string.reverse (s), 8 characters at a time */
 static int f_reverse (lua_State *L, StkId a, int n) {
-  char buf[LUAI_MAXSHORTLEN], *b = buf;
-  TString *ts;
+  char buf[LUAL_BUFFERSIZE], *b = buf;
   size_t l, i;
   const char *s = strarg(a, n, &l);
-  if (s == NULL) return REFUSE;
-  if (l > sizeof(buf)) {
-    if ((ts = newstr(L, NULL, l)) == NULL) return REFUSE;
-    setsvalue2s(L, L->top.p, ts);
-    b = ts->contents;
-  }
+  if (s == NULL || l > sizeof(buf)) return REFUSE;
   for (i = l; i >= 8; i -= 8, b += 8) {
     unsigned long long w = __builtin_bswap64(load8(s + i - 8));
     memcpy(b, &w, 8);
   }
   while (i > 0) *b++ = s[--i];
-  if (l <= sizeof(buf)) return pushresult(L, buf, l);
-  L->top.p++;
-  return 1;
+  return pushresult(L, buf, l);
 }
 
 FAST(f_lower, mapcase, 0)
