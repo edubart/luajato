@@ -4,32 +4,41 @@
      return;
 +  luaJ_mutate_init();  /* LUA_JIT_MUTATE (-DLUAJ_MUTATE builds only) */
    js = (JitState *)calloc(1, sizeof(JitState));
-@@ -438,3 +439,3 @@
+@@ -322,2 +323,3 @@
+ static int reachable (JitState *js, const void *p) {
++  if (p == (const void *)luaJ_modk && luaJ_mutated("t1.far.data")) return 0;
+ #if defined(LUAJ_T2CHECK)
+@@ -366,3 +368,3 @@
+     else {  /* e.g. a libc function: go through a veneer; or data: a copy */
+-      int data = (h == (void *)luaJ_modk);
++      int data = (h == (void *)luaJ_modk) && !luaJ_mutated("t1.far.data");
+       size_t n = data ? sizeof(luaJ_modk) : JIT_ARCH_VENEERSIZE;
+@@ -444,3 +446,3 @@
    if (!js->on || !jit_os_protect(p, ARENA_PAGE, JIT_OS_RW)) return 0;
 -  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX)) {
 +  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX) && !luaJ_mutated("t1.code.refused")) {
      js->on = 0;
-@@ -728,2 +729,3 @@
+@@ -734,2 +736,3 @@
        return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
 +    case JIT_HOLE_MUT: return luaJ_muthole;
      case JIT_HOLE_NCACHE:
-@@ -907,3 +909,3 @@
+@@ -913,3 +916,3 @@
  static void freejp (JitState *js, JitProto *jp) {
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1131,3 +1133,4 @@
+@@ -1137,3 +1140,4 @@
    }
 -  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1276,3 +1279,3 @@
+@@ -1282,3 +1286,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1361,3 +1364,3 @@
+@@ -1367,3 +1371,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {

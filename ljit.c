@@ -320,6 +320,9 @@ const uint64_t luaJ_modk[32][2] = { MODK4(0), MODK4(4), MODK4(8), MODK4(12),
 
 /* does a call from anywhere in the arena reach 'p'? */
 static int reachable (JitState *js, const void *p) {
+#if defined(LUAJ_T2CHECK)
+  if (p == (const void *)luaJ_modk) return 0;  /* (its copy is tried, too) */
+#endif
   int64_t d1 = (int64_t)((uintptr_t)p - (uintptr_t)js->arena);
   int64_t d2 = (int64_t)((uintptr_t)p - (uintptr_t)(js->arena + ARENA_SIZE));
   int64_t lim = JIT_ARCH_CALLRANGE - ((int64_t)1 << 20);
@@ -360,11 +363,14 @@ static int arenainit (JitState *js) {
     void *h = jit_helper_addr[i];
     if (reachable(js, h))
       js->helpers[i] = h;
-    else {  /* e.g. a libc function: go through a veneer */
-      if (off + JIT_ARCH_VENEERSIZE > ARENA_PAGE) goto fail;
-      jit_arch_veneer(js->arena + off, h);
+    else {  /* e.g. a libc function: go through a veneer; or data: a copy */
+      int data = (h == (void *)luaJ_modk);
+      size_t n = data ? sizeof(luaJ_modk) : JIT_ARCH_VENEERSIZE;
+      if (off + n > ARENA_PAGE) goto fail;
+      if (data) memcpy(js->arena + off, h, n);
+      else jit_arch_veneer(js->arena + off, h);
       js->helpers[i] = js->arena + off;
-      off += (JIT_ARCH_VENEERSIZE + 15) & ~(size_t)15;
+      off += (n + 15) & ~(size_t)15;
     }
   }
   if (jit_arch_flush(js->arena, off) &&
