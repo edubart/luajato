@@ -775,7 +775,8 @@ int luaJ_f_find (lua_State *L, StkId a, int n) {
 int luaJ_f_tointeger (lua_State *L, StkId a, int n) {
   lua_Integer i;
   UNUSED(L); UNUSED(n);
-  if (luaV_flttointeger(fltvalue(s2v(a)), &i, F2Ieq)) { setivalue(s2v(a), i); }
+  if (lua_numbertointeger(fltvalue(s2v(a)), &i) && cast_num(i) == fltvalue(s2v(a)))
+    { setivalue(s2v(a), i); }
   else setnilvalue(s2v(a));
   return 1;
 }
