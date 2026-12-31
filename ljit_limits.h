@@ -33,7 +33,8 @@
 #endif
 
 /* after so many KB of tier-2 code what is new waits twice as long, after twice as many three
-   times, and so on up to LUAJ_HOTMOST times: few of many regions pay soon */
+   times, and so on up to LUAJ_HOTMOST times: few of many regions pay soon.  A loop whose count
+   says that it will run that long does not wait */
 #if !defined(LUAJ_HOTCODE)
 #define LUAJ_HOTCODE	16
 #endif

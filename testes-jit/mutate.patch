@@ -786,18 +786,26 @@
 -    luaJ_t2_unprobe(d->r);
 +    if (!luaJ_mutated("t2.inl.inval")) luaJ_t2_unprobe(d->r);
      d->pnext = NULL; d->pprev = NULL;
-@@ -211,7 +211,7 @@
+@@ -212,3 +212,3 @@
+   return GET_OPCODE(i) == OP_FORLOOP && ttisinteger(s2v(ra + 1)) &&
+-         l_castS2U(ivalue(s2v(ra))) >= n && l_castS2U(ivalue(s2v(ra))) >> 31 == 0;
++         l_castS2U(ivalue(s2v(ra))) >= n && (l_castS2U(ivalue(s2v(ra))) >> 31 == 0 || luaJ_mutated("t2.wait.endless"));
+ }
+@@ -220,9 +220,9 @@
    size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
 -  size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
--  unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
 +  size_t k = luaJ_mutated("t2.wait.code") ? 1 : *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
+   unsigned t = luaJ_threshold(L, 0);
+-  unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
+-  if (n > r->waited && hasturns(ci, r, (lua_Unsigned)(n - r->waited) * t)) r->waited = n;
 +  unsigned n = (unsigned)(k < LUAJ_HOTMOST || luaJ_mutated("t2.wait.most") ? k : LUAJ_HOTMOST) * (r->fun && !luaJ_mutated("t2.wait.fun") ? LUAJ_HOTFUN : 1) - 1;
++  if (n > r->waited && !luaJ_mutated("t2.wait.turns") && hasturns(ci, r, (lua_Unsigned)(n - r->waited) * t)) r->waited = n;
    if (n <= r->waited) {
      size_t paid = (size_t)(r->end - r->head + 1) * (r->waited + 1) * LUAJ_HOTPAID;
 -    *code -= paid < *code ? paid : *code;
 +    if (!luaJ_mutated("t2.wait.paid")) *code -= paid < *code ? paid : *code;
      return 0;
-@@ -339,3 +339,3 @@
+@@ -350,3 +350,3 @@
    if (copy) { sethvalue2s(L, ra, t); }
 -  else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
 +  else if (d->tpl == NULL || isdummy(&d->tpl->t) || luaJ_mutated("t2.obj.realdue")) {
