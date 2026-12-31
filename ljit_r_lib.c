@@ -1050,7 +1050,8 @@ static const luaL_Reg *library (char lib) {
 lua_CFunction luaJ_libfn (char lib, const char *name) {
   const luaL_Reg *r = library(lib);
   if (lib == 'r') return luaJ_random;  /* (needs its state) */
-  while (strcmp(r->name, name) != 0) r++;  /* (it is there) */
+  /* (it is there; the first test is for 'luaJ_h_pushpcall', at each such exit) */
+  while (r->name[0] != name[0] || strcmp(r->name, name) != 0) r++;
   return r->func;
 }
 
