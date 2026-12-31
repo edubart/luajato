@@ -103,6 +103,20 @@ JitT2Ref *luaJ_t2_ref (void *t2, int pc) {
   return &tp->r[lo];
 }
 
+/* the address of 'pc', before a region that goes back there: from a loop at the end of a
+   'while' whose next turn that is.  Then it is that of the probe of the 'while', which counts
+   the turn or enters the region of all of it */
+const void *luaJ_t2_turnaddr (const Proto *p, int pc) {
+  const JitT2Proto *tp = luaJ_t2_of(p);
+  int i;
+  for (i = tp->n - 1; i >= tp->r[0].fun; i--) {  /* (the last one: a 'while' has one) */
+    const JitT2Ref *r = &tp->r[i];
+    if (r->head == pc && GET_OPCODE(p->code[r->end]) == OP_JMP && r->probe.code != NULL)
+      return r->probe.at;
+  }
+  return luaJ_pcaddr(p, pc);
+}
+
 /* }====================================================== */
 
 
