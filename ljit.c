@@ -231,10 +231,10 @@ void luaJ_closestate (lua_State *L) {
 }
 
 
-/* what 'js' has as its key in 't': a table, or NULL */
-static Table *tableof (const JitState *js, Table *t) {
+/* what has the key 'at', an address in the JIT's state, in 't': a table, or NULL */
+static Table *tableof (const void *at, Table *t) {
   TValue k, v;
-  setpvalue(&k, (void *)(uintptr_t)js);
+  setpvalue(&k, (void *)(uintptr_t)at);
   return (t != NULL && luaH_get(t, &k, &v) == LUA_VTABLE) ? hvalue(&v) : NULL;
 }
 
@@ -1189,13 +1189,20 @@ static int compilehot (lua_State *L, CallInfo *ci, Proto *p) {
 
 /* One closure of each Proto that a call in a region found (up to NFNS): its upvalues
    show what those of others will be.  They are in a table with weak values, which
-   'luaJ_own' has */
+   'luaJ_own' has, as it has the one of 'luaJ_t2_hold' */
 #define NFNS	64
+#define HELD(js)	(&(js)->t2)
 static void newfns (lua_State *L, void *ud) {
   JitState *js = (JitState *)ud;
   Table *own = luaJ_own(L), *mt, *t = luaH_new(L);
   TValue k, v;
-  sethvalue2s(L, L->top.p, t); L->top.p++;
+  sethvalue2s(L, L->top.p, t);
+  setpvalue(&k, HELD(js));
+  luaH_set(L, own, &k, s2v(L->top.p++));
+  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
+  luaH_resize(L, t, TR_MAXFN, 0);
+  t = luaH_new(L);
+  sethvalue2s(L, L->top.p - 1, t);
   luaH_resize(L, t, NFNS, 0);
   t->metatable = mt = luaH_new(L);
   luaC_objbarrier(L, t, mt);
@@ -1232,6 +1239,26 @@ LClosure *luaJ_keptfn (lua_State *L, const Proto *p) {
   TValue v;
   if (t == NULL || luaH_getint(t, FNAT(p), &v) != ctb(LUA_VLCL)) return NULL;
   return clLvalue(&v)->p == p ? clLvalue(&v) : NULL;
+}
+
+
+/* An exit is about to make what a region left unmade, and that may collect.  Of the functions
+   'f' it needs constants, templates and Protos until all is made, and nobody else may have
+   these any more: they stay, in a table, until the next time.  (Up to there those that it
+   needs were alive: a region collects nowhere else while it has something unmade.  Others may
+   be dead by now, or freed.)  'f' is NULL: is there that table? */
+int luaJ_t2_hold (lua_State *L, const T2Fns *f) {
+  Table *t = tableof(HELD(G(L)->jit), luaJ_own(L));
+  int k;
+  for (k = 0; f != NULL && t != NULL && k < f->n && (unsigned)k < t->asize; k++) {
+    Proto *p = (Proto *)(uintptr_t)f->p[k];
+    TValue v;
+    if (p == NULL || isdead(G(L), obj2gco(p))) continue;
+    setgcovalue(L, &v, obj2gco(p));
+    luaH_setint(L, t, k + 1, &v);
+    luaC_barrierback(L, obj2gco(t), &v);
+  }
+  return t != NULL && t->asize >= TR_MAXFN;
 }
 
 

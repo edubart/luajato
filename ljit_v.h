@@ -207,6 +207,7 @@ typedef struct TRVer {
   size_t size;
   struct TRGuard *guards;
   struct VTpl *tpls;
+  T2Fns fns;
   TRCheck *checks; int ncheck, maxcheck;  /* those of its exits */
   int nseen;
   uint64_t seen[MAXSEEN];  /* 'luaJ_changes' when all that leads to a
@@ -284,7 +285,6 @@ typedef struct Exit {
    instruction there does what it seldom does (a table grows, an error, a hook).  All of them
    have to bring the program on ('vprogress') */
 enum { EX_T1, EX_INTERP, EX_GUARD };
-#define TR_MAXFN	40
 typedef struct TRChunk { struct TRChunk *next; size_t size; } TRChunk;
 
 #define VMAXFNS	16	/* closures that are not made */
@@ -294,7 +294,6 @@ typedef struct TR {
   Proto *p; LClosure *cl; StkId base;  /* the running function, and its frame */
   JitT2Ref *ref; TRVer *ver;
   int head, end;
-  const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
   int early;           /* the function has just begun: earlier calls, or others, have left what
                           is in the slots after its arguments */
   int call;            /* from this slot on they are those of a call that runs (TRGuard) */

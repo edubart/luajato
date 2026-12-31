@@ -16,6 +16,7 @@
 
 #if defined(LUA_USE_JIT)
 
+#include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -128,20 +129,38 @@ const void *luaJ_t2_turnaddr (const Proto *p, int pc) {
 
 typedef struct T2Dep {
   JitT2Ref *r;
+  const Proto **at;              /* where its version has the Proto: NULL once it is freed */
   struct T2Dep *pnext, **pprev;  /* the Proto's list (pprev NULL: off it) */
   struct T2Dep *rnext;           /* the region's list */
 } T2Dep;
 
-int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p) {
-  void **head = luaJ_t2_depsof(L, p);
-  T2Dep *d;
-  if (head == NULL || (d = (T2Dep *)malloc(sizeof(T2Dep))) == NULL) return 0;
-  d->r = r;
-  d->rnext = r->deps; r->deps = d;
-  d->pnext = (T2Dep *)*head;
-  d->pprev = (T2Dep **)head;
-  if (d->pnext) d->pnext->pprev = &d->pnext;
-  *head = d;
+static void freedeps (JitT2Ref *r, int n) {  /* the last 'n' */
+  for (; n-- > 0 && r->deps != NULL; ) {
+    T2Dep *d = r->deps;
+    r->deps = d->rnext;
+    if (d->pprev != NULL) {
+      *d->pprev = d->pnext;
+      if (d->pnext) d->pnext->pprev = d->pprev;
+    }
+    free(d);
+  }
+}
+
+/* a new version of 'r' has inlined 'f'.  0: no memory */
+int luaJ_t2_adddeps (lua_State *L, JitT2Ref *r, T2Fns *f) {
+  int k;
+  if (f->n > 0 && !luaJ_t2_hold(L, NULL)) return 0;
+  for (k = 0; k < f->n; k++) {
+    void **head = luaJ_t2_depsof(L, (Proto *)(uintptr_t)f->p[k]);
+    T2Dep *d = head == NULL ? NULL : (T2Dep *)malloc(sizeof(T2Dep));
+    if (d == NULL) { freedeps(r, k); return 0; }
+    d->r = r; d->at = &f->p[k];
+    d->rnext = r->deps; r->deps = d;
+    d->pnext = (T2Dep *)*head;
+    d->pprev = (T2Dep **)head;
+    if (d->pnext) d->pnext->pprev = &d->pnext;
+    *head = d;
+  }
   return 1;
 }
 
@@ -153,22 +172,9 @@ void luaJ_t2_depsfree (void *deps) {
   for (; d != NULL; d = next) {
     next = d->pnext;
     luaJ_t2_unprobe(d->r);
+    *d->at = NULL;
     d->pnext = NULL; d->pprev = NULL;
   }
-}
-
-
-static void freedeps (JitT2Ref *r) {
-  T2Dep *d = r->deps, *next;
-  for (; d != NULL; d = next) {
-    next = d->rnext;
-    if (d->pprev != NULL) {
-      *d->pprev = d->pnext;
-      if (d->pnext) d->pnext->pprev = d->pprev;
-    }
-    free(d);
-  }
-  r->deps = NULL;
 }
 
 /* }====================================================== */
@@ -255,7 +261,7 @@ void luaJ_t2_free (struct JitState *js, void *t2) {
     t->nentry += r->nentry;
     t->ndeopt += r->ndeopt;
     if (r->deps != NULL) t->ninlent += r->nentry;
-    freedeps(r);
+    freedeps(r, INT_MAX);
     luaJ_tr_free(js, r);
   }
   free(tp);
@@ -304,7 +310,6 @@ void luaJ_costprint (void) {  /* pieces, bytes, ns of tier 1, then tier 2 */
 static void realfn (lua_State *L, StkId base, StkId ra, const VTpl *d) {
   LClosure *cl;
   int k;
-  L->top.p = base + d->top;  /* (an emergency collection) */
   cl = luaF_newLclosure(L, d->n);
   cl->p = d->fn;
   setclLvalue2s(L, ra, cl);
@@ -330,11 +335,6 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
   StkId top = L->top.p;
   Table *t = d->tpl ? luaJ_h_newtpl(L, (JitTpl *)(uintptr_t)d->tpl) : NULL;
   int k, copy = (t != NULL);
-  if (d->fn != NULL) {
-    realfn(L, base, ra, d);
-    L->top.p = top;
-    return;
-  }
   if (d->whole && copy) {  /* (nothing can be collected meanwhile) */
     for (k = 0; k < d->n; k++) {
       const TValue *v = s2v(base + d->f[k].slot);
@@ -347,6 +347,12 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
     return;
   }
   L->top.p = base + d->top;  /* (an emergency collection) */
+  (void)luaJ_t2_hold(L, d->fns);
+  if (d->fn != NULL) {
+    realfn(L, base, ra, d);
+    L->top.p = top;
+    return;
+  }
   if (copy) { sethvalue2s(L, ra, t); }
   else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
     luaJ_h_newtable(L, ra, d->nh, d->na);

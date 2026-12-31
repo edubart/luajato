@@ -243,7 +243,7 @@ static int vdirect (VC *V, int pc, const Proto **q) {
   const TRFact *f = vfact(V, VF->code + pc);
   if ((f != NULL && vnolearn(f)) || b == 0 || !VKNOWN(fn) || VI(fn)->ty != TY_FN ||
       (cl = (const LClosure *)V->example[fn]) == NULL || VF->depth >= LUAJ_MAXDEPTH ||
-      R->nfn == TR_MAXFN || luaJ_t2_depsof(R->L, cl->p) == NULL) return 0;
+      R->ver->fns.n == TR_MAXFN || luaJ_t2_depsof(R->L, cl->p) == NULL) return 0;
   *q = cl->p;
   (void)visproto(V, fn, cl, 0);
   if (cl == R->cl && R->ref->fun && R->head == 0 && !isvararg(cl->p) &&

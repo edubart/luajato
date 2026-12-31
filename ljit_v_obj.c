@@ -677,6 +677,7 @@ static int vtplitem (VC *V, int s, VTpl *y) {
   TR *R = V->R;
   VTpl *d;
   int j;
+  y->fns = &R->ver->fns;
   for (d = R->ver->tpls; d != NULL; d = d->next) {
     y->next = d->next;
     if (memcmp(d, y, sizeof(*y)) == 0) break;

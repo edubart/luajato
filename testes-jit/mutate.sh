@@ -63,6 +63,7 @@ t1.lib.str.memory needs a refused allocation, which only the ltests build has (c
 t1.mm.cmpjump no test is known in which an inlined comparison returns to a counting hook
 t2.char.gc no test is known: other places in such loops do the collector's step
 t2.class.size only keeps a read inside of a smaller table: the key is compared next
+t2.inl.hold needs a refused allocation, too (case t2_fn_dropped)
 t2.pcall.inner needs a refused allocation, too (case t2_pcall_nomem)
 t2.val.pcallt1 nothing comes there: 'valone' refuses the frames of an inlined pcall
 t2.val.ownmeta 'vnow' gives the table that was made, also of setmetatable(t, t)
