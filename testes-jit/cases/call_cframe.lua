@@ -41,7 +41,7 @@ case("results", function ()
   local r = table.pack(f("abc", nil))
   for i = 1, r.n do o[#o + 1] = tostring(r[i]) end
   return table.concat(o, " ")
-end)
+end, true)  -- (dead slots: a region that has inlined 'f' leaves them out)
 
 -- C closures; functions that call back, grow the stack, yield, raise
 case("back", function (it)

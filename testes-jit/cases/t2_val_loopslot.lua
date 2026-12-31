@@ -1,4 +1,4 @@
--- decide: compiled 11, rejected 0;
+-- decide: compiled 14, rejected 0;
 -- The compiler sees a closure whose upvalue is open in the slot that a counted loop elsewhere
 -- in the function has for its step: the loop is built again for ever, with all memory
 local function f (n)

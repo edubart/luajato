@@ -2425,12 +2425,12 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
-@@ -286,3 +286,3 @@
+@@ -287,3 +287,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -429,3 +429,3 @@
+@@ -430,3 +430,3 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
 +      (r->size >= (size_t)LUAJ_MAXVERSIONS << 10 && !luaJ_mutated("t2.ver.cap"))) return;
@@ -2679,6 +2679,16 @@
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
+@@ -1126,3 +1134,3 @@
+        ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
+-  if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
++  if (V->R->why == NULL && ty != LUA_TNONE && (G(V->R->L)->mt[ty] == NULL || luaJ_mutated("t2.val.raisesmt"))) return 1;
+   vcut(V, VTHISINSTR); vforgive(V);
+@@ -1140,3 +1148,3 @@
+   if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
+-  else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
++  else if (V->cure == CURE_T1 && f == 0 && !luaJ_mutated("t2.val.raises") && vraises(V, pc)) out = EX_T1;
+   else if (f == 0 && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
 --- a/ljit_v_lower.c
 +++ b/ljit_v_lower.c
 @@ -271,3 +271,3 @@

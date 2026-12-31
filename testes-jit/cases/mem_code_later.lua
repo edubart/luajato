@@ -1,4 +1,4 @@
--- decide: compiled 16, rejected 0;
+-- decide: compiled 19, rejected 0;
 -- a loop gets hot while the 64 MB of code are full: it gets its region when a
 -- collection has made room, and so does one that wants a new version then
 local function sum (a, n)

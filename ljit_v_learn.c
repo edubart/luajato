@@ -269,7 +269,8 @@ static int vslotsaw (const VC *V, int sn, int s) {
   for (k = pc - 1; k >= 0 && k > pc - 6; k--) {
     Instruction i = F->code[k];
     OpCode op = GET_OPCODE(i);
-    if (testAMode(op) && GETARG_A(i) == s) return vtier1saw(F->scan->p, k);
+    if (testAMode(op) && GETARG_A(i) == s)
+      return op == OP_CLOSURE ? 1 << TY_FN : vtier1saw(F->scan->p, k);
     if (op == OP_CALL && s > GETARG_A(i)) return 0;
     if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
     if (op == OP_JMP || VISCMP(op) || op == OP_FORLOOP || op == OP_TFORLOOP ||

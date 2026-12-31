@@ -1,4 +1,4 @@
--- decide: deopts 6;
+-- decide: deopts 9;
 -- a closure's variable has the slot that the limit of a 'for' loop before it had, which
 -- counts in floats: the region of that loop does not take the variable for its limit
 local from, to, step = 0.0, 3.0, 1.0
