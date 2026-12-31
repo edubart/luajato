@@ -214,19 +214,30 @@ static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   return r->entry;
 }
 
+/* is 'r' a loop that counts, with 'n' turns or more to go?  A 'break' may end it before; one
+   with 2^31 turns, as up to 'math.huge', is made for that, so its count tells nothing */
+static int hasturns (const CallInfo *ci, const JitT2Ref *r, lua_Unsigned n) {
+  Instruction i = r->owner->p->code[r->end];
+  const StackValue *ra = ci->func.p + 1 + GETARG_A(i);  /* ('forprep', lvm.c) */
+  return GET_OPCODE(i) == OP_FORLOOP && ttisinteger(s2v(ra + 1)) &&
+         l_castS2U(ivalue(s2v(ra))) >= n && l_castS2U(ivalue(s2v(ra))) >> 31 == 0;
+}
+
 /* does 'r' wait longer?  Functions do, and what comes after much other code (LUAJ_HOTFUN,
-   LUAJ_HOTCODE).  What has waited enough is compiled now.  It ran that long, so some of that
-   code counts no more (LUAJ_HOTPAID) */
-static int waits (lua_State *L, JitT2Ref *r) {
+   LUAJ_HOTCODE).  What has waited enough is compiled now, and a loop that will run so long.
+   For that, some of that code counts no more (LUAJ_HOTPAID) */
+static int waits (lua_State *L, const CallInfo *ci, JitT2Ref *r) {
   size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
   size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
+  unsigned t = luaJ_threshold(L, 0);
   unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
+  if (n > r->waited && hasturns(ci, r, (lua_Unsigned)(n - r->waited) * t)) r->waited = n;
   if (n <= r->waited) {
     size_t paid = (size_t)(r->end - r->head + 1) * (r->waited + 1) * LUAJ_HOTPAID;
     *code -= paid < *code ? paid : *code;
     return 0;
   }
-  r->nhot = (n - r->waited) * luaJ_moment(luaJ_threshold(L, 0), 0);
+  r->nhot = (n - r->waited) * luaJ_moment(t, 0);
   r->waited = n;
   return r->nhot != 0;
 }
@@ -246,7 +257,7 @@ void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
     if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
     return r->entry;
   }
-  if (waits(L, r)) return NULL;
+  if (waits(L, ci, r)) return NULL;
   if (r->fun) {
     if (tp->later != NULL) endwait(tp);
     else if (waitforloop(tp)) return NULL;
