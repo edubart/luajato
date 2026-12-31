@@ -2558,27 +2558,28 @@
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
-@@ -15,3 +15,3 @@
-   if (o && ttisLclosure(o) && clLvalue(o)->nupvalues > 0 &&
--      clLvalue(o)->upvals[clLvalue(o)->nupvalues - 1] == NULL) return &G(R->L)->nilvalue;
-+      clLvalue(o)->upvals[clLvalue(o)->nupvalues - 1] == NULL && !luaJ_mutated("t2.val.halfmade")) return &G(R->L)->nilvalue;
-   return o;
-@@ -280,3 +280,3 @@
+@@ -17,3 +17,4 @@
+     const LClosure *cl = clLvalue(o);
+-    if (cl->p == NULL || (cl->nupvalues > 0 && cl->upvals[cl->nupvalues - 1] == NULL))
++    if ((cl->p == NULL && !luaJ_mutated("t2.val.noproto")) || (cl->nupvalues > 0 && cl->upvals[cl->nupvalues - 1] == NULL &&
++        !luaJ_mutated("t2.val.halfmade")))
+       return &G(R->L)->nilvalue;
+@@ -284,3 +285,3 @@
      if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
 -    if (op == OP_JMP || VISCMP(op) || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP ||
 +    if (op == OP_JMP || VISCMP(op) || (op == OP_FORPREP && !luaJ_mutated("t2.for.saw")) || op == OP_FORLOOP || op == OP_TFORLOOP ||
          op == OP_TFORCALL || op == OP_LOADNIL) return 0;
-@@ -292,3 +292,3 @@
+@@ -296,3 +297,3 @@
    int k;
 -  if (s < R->call || at.part != s) return 0;
 +  if (s < R->call || at.part != s || luaJ_mutated("t2.val.callslots")) return 0;
    for (k = 0; k < v->ncheck; k++)
-@@ -451,3 +451,3 @@
+@@ -455,3 +456,3 @@
    g->turn = l_castS2U(ivalue(o));
 -  return last > g->turn ? last - g->turn : endsearly(r) ? 0 : last;
 +  return last > g->turn ? last - g->turn : endsearly(r) && !luaJ_mutated("t2.ver.endsearly") ? 0 : last;
  }
-@@ -465,4 +465,4 @@
+@@ -469,4 +470,4 @@
    if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
 -      r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
 -  if (!often && g->nturn / 32 >= g->n) {  /* rare: what helps would slow all turns down */
