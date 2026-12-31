@@ -154,7 +154,7 @@ JIT_STENCIL(vanyeq_5) {
 /* is it the integer PC0 (a small one: a float has it, too)? */
 JIT_STENCIL(vanyeqi_5) {
   const TValue *a = JIT_vRA;
-  const lua_Integer k = l_castU2S(JIT_U64(PC0));
+  const lua_Integer k = l_castU2S(JIT_V64(PC0));
   if (jit_likely(ttisinteger(a))) I(5) = ivalue(a) == k;
   else I(5) = ttisfloat(a) && luai_numeq(fltvalue(a), cast_num(k));
   JIT_NEXT();
