@@ -155,14 +155,15 @@ T2_ID(IMOV_D)
 /* (the divisor was checked by t2_idivchk) */
 T2_ID(IOP_D, mod) T2_ID(IOP_D, idiv)
 
-/* by a constant greater than 0 ('idivk' in ljit_v_link.c): a power of 2, or the
-   multiplier and divisor (for imods a second multiplier, too) at KC, the shift A.  A
-   negative n is floored through its complement: floor(n / c) == ~floor(~n / c) */
+/* floor(n / c) for a constant c > 0 that is no power of 2, with the shift A and at KC two
+   words, m and m / 2 ('idivk' in ljit_v_link.c, which has the proof): the upper half of
+   n * m + m / 2, shifted.  As a signed number m is m - 2^64, so n * 2^64 is added.  At KC
+   are also c and, for imods, a second multiplier */
 static inline __attribute__((always_inline))
-lua_Unsigned t2_idivk (lua_Integer i, const lua_Unsigned *k) {
-  lua_Unsigned neg = (lua_Unsigned)(i >> 63);
-  lua_Unsigned n = (lua_Unsigned)i ^ neg;
-  return JIT_SHIFTK(shr, >>, (lua_Unsigned)(((unsigned __int128)n * k[0]) >> 64), A) ^ neg;
+lua_Unsigned t2_idivk (lua_Integer n, const lua_Unsigned *k) {
+  unsigned __int128 p = (unsigned __int128)((__int128)n * (lua_Integer)k[0]);
+  p += (unsigned __int128)l_castS2U(n) << 64 | k[1];
+  return l_castS2U(JIT_SHIFTK(sar, >>, (lua_Integer)(p >> 64), A));
 }
 #define T2_KP	((const lua_Unsigned *)(const void *)&JIT_DATA(KC))
 /* (shifts by the constant A, 0 to 63) */
@@ -176,12 +177,12 @@ T2_STENCIL(idivk_##d) {  \
   I(d) = l_castU2S(t2_idivk(I(d), T2_KP)); T2_NEXT(); }  \
 T2_STENCIL(imodk_##d) {  \
   const lua_Unsigned *k = T2_KP;  \
-  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[1]); T2_NEXT(); }  \
+  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[2]); T2_NEXT(); }  \
 T2_STENCIL(imods_##d) {  /* (short for 0 <= Id < 2^32) */  \
   const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
   if (jit_likely(n >> 32 == 0))  \
-    n = (lua_Unsigned)(((unsigned __int128)(n * k[2]) * k[1]) >> 64);  \
-  else n -= t2_idivk(I(d), k) * k[1];  \
+    n = (lua_Unsigned)(((unsigned __int128)(n * k[3]) * k[2]) >> 64);  \
+  else n -= t2_idivk(I(d), k) * k[2];  \
   I(d) = l_castU2S(n); T2_NEXT(); }
 T2_ID(IDIVK)
 

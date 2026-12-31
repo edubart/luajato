@@ -1,35 +1,35 @@
 --- a/ljit.c
 +++ b/ljit.c
-@@ -183,2 +183,3 @@
+@@ -184,2 +184,3 @@
      return;
 +  luaJ_mutate_init();  /* LUA_JIT_MUTATE (-DLUAJ_MUTATE builds only) */
    js = (JitState *)calloc(1, sizeof(JitState));
-@@ -416,3 +417,3 @@
+@@ -426,3 +427,3 @@
    if (!js->on || !jit_os_protect(p, ARENA_PAGE, JIT_OS_RW)) return 0;
 -  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX)) {
 +  if (!jit_os_protect(p, ARENA_PAGE, JIT_OS_RX) && !luaJ_mutated("t1.code.refused")) {
      js->on = 0;
-@@ -706,2 +707,3 @@
+@@ -716,2 +717,3 @@
        return (uint64_t)(uintptr_t)C->J.pcinfo[pc].tpl;
 +    case JIT_HOLE_MUT: return luaJ_muthole;
      case JIT_HOLE_NCACHE:
-@@ -885,3 +887,3 @@
+@@ -895,3 +897,3 @@
  static void freejp (JitState *js, JitProto *jp) {
 -  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
 +  if (jp->codesize && !luaJ_mutated("t1.paid") && paid(js, (const JitT2Proto *)jp->t2))
      js->made -= jp->codesize < js->made ? jp->codesize : js->made;
-@@ -1104,3 +1106,4 @@
+@@ -1114,3 +1116,4 @@
    }
 -  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1222,3 +1225,3 @@
+@@ -1232,3 +1235,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1307,3 +1310,3 @@
+@@ -1317,3 +1320,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {
@@ -804,23 +804,23 @@
      luaJ_h_newtable(L, ra, d->nh, d->na);
 --- a/ljit_r_table.c
 +++ b/ljit_r_table.c
-@@ -38,2 +38,5 @@
+@@ -39,2 +39,5 @@
  
 +/* guard 'c' unless mutation point 't1.append.<p>' drops it */
 +#define ok(p,c)		((c) || luaJ_mutated("t1.append." p))
 +
  /* bytes of an array part ('concretesize', ltable.c) */
-@@ -54,3 +57,3 @@
+@@ -55,3 +58,3 @@
    lua_Unsigned u = l_castS2U(i);
 -  return gnode(t, u <= INT_MAX ?
 +  return gnode(t, u <= INT_MAX || luaJ_mutated("t2.set.hash") ?
                 (unsigned)(((unsigned __int128)(k[0] * u) * k[1]) >> 64) : (unsigned)(u % k[1]));
-@@ -81,3 +84,3 @@
+@@ -82,3 +85,3 @@
      setempty(gval(gnode(t, i)));
 -    gnode(t, i)->u.lid = 0;  /* (any may move to the first one) */
 +    if (!luaJ_mutated("t1.newfield.lid")) gnode(t, i)->u.lid = 0;  /* (any may move to the first one) */
    }
-@@ -93,5 +96,5 @@
+@@ -94,5 +97,5 @@
      const Node *n = gnode(t, i);
 -    if (isempty(gval(n)) ||
 -        !(keyisshrstr(n) || (t->lsizenode == 0 &&
@@ -829,7 +829,7 @@
 +        !ok("intkey", keyisshrstr(n) || (t->lsizenode == 0 &&
 +                                         !(keyisinteger(n) && keyival(n) > 0))))
        return 0;
-@@ -169,7 +172,8 @@
+@@ -170,7 +173,8 @@
    Value *arr, *old;
 -  if (l_castS2U(key) != cast(lua_Unsigned, n) + 1u ||
 -      !(isdummy(t) || (hashfull(t) && hashstays(t))) ||
@@ -843,7 +843,7 @@
 +      /* n + 1 must be an array index, <= MAXASIZE (ltable.c; no mutation
 +         point: only a table with 2^30 items would tell) */
        n >= (1u << 24))
-@@ -178,8 +182,9 @@
+@@ -179,8 +183,9 @@
       choose a smaller array and put the key in a hash part */
 -  if (n > 4) { if (!luaJ_manyfull(getArrTag(t, 0), n)) return 0; }
 +  if (n > 4) { if (!ok("hole", luaJ_manyfull(getArrTag(t, 0), n))) return 0; }
@@ -856,13 +856,13 @@
 +  if (region && G(L)->GCdebt <= (l_mem)ARRBYTES(size) &&
 +      !luaJ_mutated("t2.grow.gc")) return 0;
    if ((arr = cast(Value *, partalloc(L, ARRBYTES(size)))) == NULL) return 0;
-@@ -206,3 +211,4 @@
+@@ -207,3 +212,4 @@
    obj2arr(t, n, v);
 -  luaC_barrierback(L, obj2gco(t), v);
 +  if (!luaJ_mutated("t1.append.barrier"))
 +    luaC_barrierback(L, obj2gco(t), v);
    return 1;
-@@ -233,6 +239,7 @@
+@@ -234,6 +240,7 @@
    char *b;
 -  if (l > 24 || !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
 +  if (l > 24 || !ok("smt", checknoTM(t->metatable, TM_NEWINDEX))) return 0;
@@ -873,24 +873,24 @@
 +        !ok("sall", keyisshrstr(old + i)) ||
 +        !ok("sthere", keystrval(old + i) != tsvalue(key))) return 0;
    if ((b = (char *)partalloc(L, NODEBYTES(l))) == NULL) return 0;
-@@ -253,3 +260,3 @@
+@@ -254,3 +261,3 @@
    luaC_barrierback(L, obj2gco(t), key);
 -  luaC_barrierback(L, obj2gco(t), v);
 +  if (!luaJ_mutated("t1.append.sbarrier")) luaC_barrierback(L, obj2gco(t), v);
    return 1;
-@@ -352,3 +359,4 @@
+@@ -358,3 +365,4 @@
    for (k = 0; id > 0 && k < 1 << LIDBITS; k++)
 -    if (HINT(L)->lids[id].key[k] == key) return MAXLIDS;
 +    if (HINT(L)->lids[id].key[k] == key &&
 +        !luaJ_mutated("t2.class.lidkey")) return MAXLIDS;
    return id > 0 ? id : MAXLIDS;
-@@ -415,3 +423,4 @@
+@@ -421,3 +429,4 @@
        const Node *o = gnode(&c->t, k);
 -      if (!keyisnil(o) && strncmp(getshrstr(keystrval(o)), "__", 2) == 0)
 +      if (!keyisnil(o) && strncmp(getshrstr(keystrval(o)), "__", 2) == 0 &&
 +          !luaJ_mutated("t2.val.lateevent"))
          invalidateTMcache(&c->t);  /* (regions store to it without that) */
-@@ -478,7 +487,7 @@
+@@ -484,7 +493,7 @@
    Node *n = strhome(t, tsvalue(key)), *m;
 -  if (NOTHOME(t, n)) return;
 +  if (NOTHOME(t, n) && !luaJ_mutated("t1.revive.from")) return;
@@ -901,28 +901,28 @@
 +      if (!keyisdead(n) || luaJ_mutated("t1.revive")) return;
 +      while (m != NULL && gnext(m) != 0 && !luaJ_mutated("t1.revive.rest"))
          /* (begins one in the rest here?) */
-@@ -487,3 +496,3 @@
+@@ -493,3 +502,3 @@
        setnodekey(n, key);
 -      gnode(t, 0)->u.lid = 0;
 +      if (!luaJ_mutated("t1.revive.lid")) gnode(t, 0)->u.lid = 0;
        luaC_barrierback(L, obj2gco(t), key);
-@@ -518,3 +527,3 @@
+@@ -524,3 +533,3 @@
    const Node *n = strhome(t, tsvalue(key));
 -  if (sizenode(t) > MAXTPLNODES) return 0;
 +  if (sizenode(t) > MAXTPLNODES || luaJ_mutated("t2.new.dead")) return 0;
    for (; !(keyisdead(n) && n->u.key_val.gc == gcvalue(key)); n += gnext(n))
-@@ -537,3 +546,3 @@
+@@ -543,3 +552,3 @@
        isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
 -      !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
 +      !(checknoTM(t->metatable, TM_NEWINDEX) || luaJ_mutated("t2.new.mt"))) return 0;
    if (ttisnil(v)) {  /* no new key */
-@@ -545,3 +554,4 @@
+@@ -551,3 +560,4 @@
      const Node *mp = name ? strhome(t, tsvalue(key)) : hashint(t, ivalue(key));
 -    if (!name && !keyisnil(mp) && !keyisinteger(mp)) return 0;
 +    if (!name && !keyisnil(mp) && !keyisinteger(mp) &&
 +        !luaJ_mutated("t2.new.move")) return 0;
      room = isempty(gval(mp)) && !isdummy(t);
-@@ -550,4 +560,5 @@
+@@ -556,4 +566,5 @@
    room = room || hasfree(t);
 -  if (!room)
 -    return name && G(L)->GCdebt > (l_mem)NODEBYTES(t->lsizenode + 1) && newfield(L, t, key, v);
@@ -930,85 +930,85 @@
 +    return name && (G(L)->GCdebt > (l_mem)NODEBYTES(t->lsizenode + 1) ||
 +                    luaJ_mutated("t2.new.gc")) && newfield(L, t, key, v);
    if (hres == HOK) hres = luaH_pset(t, key, cast(TValue *, v));
-@@ -574,3 +585,3 @@
+@@ -580,3 +591,3 @@
    if (in ? tagisempty(*getArrTag(t, u)) : n == NULL || isempty(gval(n))) {
 -    if (!checknoTM(t->metatable, TM_NEWINDEX)) return 0;
 +    if (!checknoTM(t->metatable, TM_NEWINDEX) && !luaJ_mutated("t2.val.setmt")) return 0;
      if (ttisnil(v)) return 1;
-@@ -581,3 +592,4 @@
+@@ -587,3 +598,4 @@
        if (n == NULL) {
 -        if (!isempty(gval(mp)) || (!keyisnil(mp) && !keyisinteger(mp)))
 +        if ((!isempty(gval(mp)) && !luaJ_mutated("t2.set.free")) ||
 +            (!keyisnil(mp) && !keyisinteger(mp) && !luaJ_mutated("t2.set.move")))
            return newitem(L, t, &k, v, HNOTFOUND);  /* (also for 'dummynode': a dead key) */
-@@ -630,3 +642,3 @@
+@@ -636,3 +648,3 @@
    setnilvalue(v);
 -  return raw || t->metatable == NULL;
 +  return raw || t->metatable == NULL || luaJ_mutated("t2.val.getanymt");
  }
-@@ -669,3 +681,4 @@
+@@ -675,3 +687,4 @@
      /* its value may be gone, so it can be dead; 'true' as key may have any 'keyval' */
 -    while (keyval(n).gc != gcvalue(key) || (!keyisshrstr(n) && !keyisdead(n))) {
 +    while (keyval(n).gc != gcvalue(key) || (!keyisshrstr(n) && !keyisdead(n) &&
 +                                            !luaJ_mutated("t2.val.nextkeytag"))) {
        if (gnext(n) == 0) return -1;
-@@ -679,3 +692,4 @@
+@@ -685,3 +698,4 @@
      if (tagisempty(luaH_get(t, key, s2v(out + 1))) ||  /* (2.0 is no key, but finds 2) */
 -        (ttisfloat(key) && luaV_tointegerns(key, &k, F2Ieq))) return -1;
 +        (ttisfloat(key) && luaV_tointegerns(key, &k, F2Ieq) &&
 +         !luaJ_mutated("t2.val.nextkeyflt"))) return -1;
      return luaH_next(L, t, out);
-@@ -747,3 +761,3 @@
+@@ -753,3 +767,3 @@
      if (luaJ_append(L, t, ivalue(key), v, 0)) {
 -      *prot = 1; return NULL;
 +      *prot = !luaJ_mutated("t1.append.poll"); return NULL;
      }
-@@ -754,3 +768,4 @@
+@@ -760,3 +774,4 @@
      if (GET_OPCODE(i) == OP_SETFIELD && !ttisnil(v) &&
 -        luaJ_t1select(cl->p)[pcRel(ci->u.l.savedpc, cl->p)].tpl != NULL)
 +        (luaJ_t1select(cl->p)[pcRel(ci->u.l.savedpc, cl->p)].tpl != NULL ||
 +         luaJ_mutated("t1.revive.ctor")))
        revive(L, t, key);
-@@ -758,3 +773,3 @@
+@@ -764,3 +779,3 @@
         need not be looked for first */
 -    if (t->lsizenode <= 2 && ttisshrstring(key) && !ttisnil(v) &&
 +    if (t->lsizenode <= 2 && ttisshrstring(key) && ok("snil", !ttisnil(v)) &&
          newfield(L, t, key, v)) { *prot = 1; return NULL; }
-@@ -764,3 +779,3 @@
+@@ -770,3 +785,3 @@
    *prot = 1;
 -  if (hres == HNOTFOUND && ttisshrstring(key) && newfield(L, t, key, v))
 +  if (hres == HNOTFOUND && ok("skey", ttisshrstring(key)) && newfield(L, t, key, v))
      return NULL;
-@@ -803,3 +818,3 @@
+@@ -809,3 +824,3 @@
       path there does not refresh the interpreter's trap */
 -  if (prot && luaJ_trapped(L, ci))
 +  if ((prot || luaJ_mutated("t1.tabslow.protonly")) && luaJ_trapped(L, ci))
      return (uintptr_t)ci | J_INTERP;  /* before pc+1 (X1), as savedpc is */
-@@ -839,4 +854,4 @@
+@@ -845,4 +860,4 @@
  int luaJ_newlist (lua_State *L, Table *t, const Table *from, lua_Unsigned f, lua_Unsigned n) {
 -  return isdummy(t) && n <= (1u << 24) &&
 -         luaJ_manyfull(getArrTag(from, f), (unsigned)n) &&
 +  return (isdummy(t) || luaJ_mutated("t1.newlist.dummy")) && n <= (1u << 24) &&
 +         (luaJ_manyfull(getArrTag(from, f), (unsigned)n) || luaJ_mutated("t1.newlist.nils")) &&
           newarray(L, t, 1u << luaO_ceillog2((unsigned)n));
-@@ -851,3 +866,5 @@
+@@ -857,3 +872,5 @@
    /* (no "table overflow": all items were on the stack) */
 -  if (t->asize == 0 && t->lsizenode == 0 && !keyisinteger(gnode(t, 0)))
 +  if ((t->asize == 0 || luaJ_mutated("t1.list.size")) &&
 +      (t->lsizenode == 0 || luaJ_mutated("t1.list.hash")) &&
 +      (!keyisinteger(gnode(t, 0)) || luaJ_mutated("t1.list.int")))
      if (newarray(L, t, na)) return;
-@@ -884,3 +901,4 @@
+@@ -890,3 +907,4 @@
    unsigned i;
 -  if (l_unlikely(g->GCdebt <= total))
 +  if (l_unlikely(g->GCdebt <= total &&
 +                 !luaJ_mutated("t1.newtpl.gcdue")))
      return NULL;
-@@ -930,2 +948,3 @@
+@@ -936,2 +954,3 @@
  */
 +#define okl(p,c)	((c) || luaJ_mutated("t2.copylist." p))
  int luaJ_f_copylist (lua_State *L, StkId a, int n) {
-@@ -939,9 +958,9 @@
+@@ -945,9 +964,9 @@
    mt = t->metatable;
 -  if (!checknoTM(mt, TM_LEN)) return -1;
 +  if (!okl("len", checknoTM(mt, TM_LEN))) return -1;
@@ -1022,7 +1022,7 @@
 -    if (!full && !checknoTM(mt, TM_INDEX)) return -1;
 +    if (!full && !okl("index", checknoTM(mt, TM_INDEX))) return -1;
    }
-@@ -990,4 +1009,5 @@
+@@ -996,4 +1015,5 @@
    }
 -  if (n != all || t->metatable != NULL || sizenode(t) != sizenode(b)) return 0;
 -  first = (j == n && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
@@ -1030,19 +1030,19 @@
 +      !luaJ_mutated("t1.nilfield.changed")) return 0;
 +  first = ((j == n || luaJ_mutated("t1.nilfield.first")) && j < tpl->n && keystrval(gnode(b, tpl->at[j])) == no);
    clearnodes(t, t->lsizenode >= 3);
-@@ -999,3 +1019,4 @@
+@@ -1005,3 +1025,4 @@
      while (++j < tpl->n)
 -      setempty(gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top)));
 +    { TValue *e = gval(newnode(t->node, sizenode(t) - 1u, keystrval(gnode(b, tpl->at[j])), &top));
 +      if (!luaJ_mutated("t1.nilfield.moved")) setempty(e); }
    }
-@@ -1010,3 +1031,4 @@
+@@ -1016,3 +1037,4 @@
  static int dropkey (Table *t, Node *n) {
 -  if (gnext(n) != 0 || n >= LASTFREE(t->node)) return 0;
 +  if ((gnext(n) != 0 && !luaJ_mutated("t1.nilfield.chain")) ||
 +      (n >= LASTFREE(t->node) && !luaJ_mutated("t1.nilfield.free"))) return 0;
    setnilkey(n);
-@@ -1027,5 +1049,5 @@
+@@ -1033,5 +1055,5 @@
    const TValue *v = luaH_Hgetshortstr(t, tsvalue(key));
 -  int gone = isabstkey(v) ? !hasdead(t, key) :
 +  int gone = isabstkey(v) ? (!hasdead(t, key) || luaJ_mutated("t1.nilfield.dead")) :
@@ -1050,7 +1050,7 @@
 -  if (!(gone && t->metatable == NULL) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
 +  if (!(gone && (t->metatable == NULL || luaJ_mutated("t1.nilfield.meta"))) && !luaJ_tplplaces(L, t, tpl, tsvalue(key))) {
      /* (clang's musttail wants the signature of the caller) */
-@@ -1107,5 +1129,7 @@
+@@ -1113,5 +1135,7 @@
            strncmp(getshrstr(tsvalue(key)), "__", 2) == 0 ||
 -          !tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)))
 +          (!tagisempty(luaH_getshortstr(&tpl->t, tsvalue(key), &one)) &&
@@ -1353,49 +1353,49 @@
 -    x = __builtin_copysign(f, x);  /* (-0.0) */
 +    x = JIT_MUTATED("t2.fidiv.zero") ? f : __builtin_copysign(f, x);  /* (-0.0) */
    }
-@@ -181,3 +181,3 @@
+@@ -182,3 +182,3 @@
    const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
 -  if (jit_likely(n >> 32 == 0))  \
 +  if (jit_likely(n >> 32 == 0) || JIT_MUTATED("t2.imods.large"))  \
-     n = (lua_Unsigned)(((unsigned __int128)(n * k[2]) * k[1]) >> 64);  \
-@@ -200,3 +200,3 @@
+     n = (lua_Unsigned)(((unsigned __int128)(n * k[3]) * k[2]) >> 64);  \
+@@ -201,3 +201,3 @@
  T2_STENCIL(idivchk_##s) {  \
 -  T2_X0IF(l_castS2U(I(s)) + 1u <= 1u)  \
 +  T2_X0IF(l_castS2U(I(s)) + 1u <= 1u, "t2.idiv.zero")  \
    T2_NEXT(); }
-@@ -217,3 +217,4 @@
+@@ -218,3 +218,4 @@
    I(d) = n_; T2_NEXT();  \
 - out:;  \
 + out:  \
 +  if (JIT_MUTATED("t2.bi." #nm "range")) { I(d) = 0; T2_NEXT(); }  \
    T2_GOTO(X0); }
-@@ -227,3 +228,4 @@
+@@ -228,3 +229,4 @@
    I(d) = n_; T2_NEXT();  \
 - out:;  \
 + out:  \
 +  if (JIT_MUTATED("t2.bi.truncrange")) { I(d) = 0; T2_NEXT(); }  \
    T2_GOTO(X0); }
-@@ -236,3 +238,3 @@
+@@ -237,3 +239,3 @@
    T2_F2I(n_, F(7), out);  /* (what is out of range differs below) */  \
 -  if (jit_unlikely(JIT_I2DT(n_) != F(7))) goto out;  \
 +  if (jit_unlikely(JIT_I2DT(n_) != F(7)) && !JIT_MUTATED("t2.ftoi.frac")) goto out;  \
    I(d) = n_; T2_NEXT();  \
-@@ -328,3 +330,3 @@
+@@ -329,3 +331,3 @@
    TValue *v_ = JIT_vRA;  \
 -  if (jit_unlikely(rawtt(v_) != (tag)))  \
 +  if (jit_unlikely(rawtt(v_) != (tag)) && !JIT_MUTATED("t2.entry." #t "tag"))  \
      T2_GOTO(X0);  \
-@@ -357,3 +359,3 @@
+@@ -358,3 +360,3 @@
  T2_STENCIL(poll) {
 -  T2_X0IF(T2_HOOKED)
 +  T2_X0IF(T2_HOOKED, "t2.jmp.poll")
    T2_NEXT();
-@@ -362,3 +364,3 @@
+@@ -363,3 +365,3 @@
  T2_STENCIL(pollj) {
 -  if (!T2_HOOKED) T2_GOTO(TARGET);
 +  if (!T2_HOOKED || JIT_MUTATED("t2.jmp.poll")) T2_GOTO(TARGET);
    T2_NEXT();
-@@ -402,4 +404,5 @@
+@@ -403,4 +405,5 @@
    lua_Number r_ = __builtin_fma(-__builtin_floor(a / b), b, a);  \
 -  if (jit_likely(r_ < (b) && (r_ > 0 ||  \
 -        (r_ == 0 && !__builtin_signbit(a))))) {  \
@@ -1403,18 +1403,18 @@
 +        (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero"))))) ||  \
 +      JIT_MUTATED("t2.fmod.up"))) {  \
      a = r_; T2_NEXT(); }
-@@ -407,3 +410,4 @@
+@@ -408,3 +411,4 @@
    r_ = __builtin_fma(-__builtin_floor((a) * gfk), b, a);  \
 -  if (jit_likely(r_ > 0 || (r_ == 0 && !__builtin_signbit(a)))) {  \
 +  if (jit_likely(r_ > 0 || (r_ == 0 && (!__builtin_signbit(a) ||  \
 +                                        JIT_MUTATED("t2.fmodp.zero"))))) {  \
      d = r_; T2_NEXT(); }
-@@ -412,3 +416,3 @@
+@@ -413,3 +417,3 @@
    lua_Number r_ = __builtin_fma(-__builtin_floor(a / b), b, a);  \
 -  if (jit_likely(a > 0 && r_ >= 0 && r_ < b)) {  \
 +  if (jit_likely((a > 0 && r_ >= 0 && r_ < b) || JIT_MUTATED("t2.val.fmod"))) {  \
      a = r_; T2_NEXT(); }
-@@ -427,6 +431,7 @@
+@@ -428,6 +432,7 @@
    T2_REM(r_, a, b)  \
 -  if (jit_likely(T2_REMOK && (b) > 0)) {  \
 +  if (jit_likely((T2_REMOK || JIT_MUTATED("t2.fmod.up")) &&  \
@@ -1424,12 +1424,12 @@
 -    if (r_ == 0 && !__builtin_signbit(a)) { a = r_; T2_NEXT(); } }
 +    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmod.zero"))) { a = r_; T2_NEXT(); } }
  /* (all exact for a power of 2) */
-@@ -434,3 +439,3 @@
+@@ -435,3 +440,3 @@
    lua_Integer n_ = JIT_F2I((a) * gfk);  \
 -  if (jit_likely(n_ != LUA_MININTEGER)) {  \
 +  if (jit_likely(n_ != LUA_MININTEGER || JIT_MUTATED("t2.fmodp.far"))) {  \
      r_ = (a) - JIT_I2DT(n_) * (b);  \
-@@ -438,6 +443,7 @@
+@@ -439,6 +444,7 @@
      if (r_ < 0) { d = r_ + (b); T2_NEXT(); }  \
 -    if (r_ == 0 && !__builtin_signbit(a)) { d = r_; T2_NEXT(); } }
 +    if (r_ == 0 && (!__builtin_signbit(a) || JIT_MUTATED("t2.fmodp.zero"))) { d = r_; T2_NEXT(); } }
@@ -1439,14 +1439,14 @@
 +  if (jit_likely((a > 0 && (b) > 0 && T2_REMOK && r_ >= 0) ||  \
 +                 JIT_MUTATED("t2.val.fmod"))) {  \
      a = r_; T2_NEXT(); }
-@@ -477,4 +483,4 @@
+@@ -478,4 +484,4 @@
    StkId ra = JIT_RA;
 -  T2_X0IF(L->tbclist.p >= ra)
 -  T2_X0IF(jit_likely(L->openupval != NULL) && uplevel(L->openupval) >= ra)
 +  T2_X0IF(L->tbclist.p >= ra, "t2.close.tbc")
 +  T2_X0IF(jit_likely(L->openupval != NULL) && uplevel(L->openupval) >= ra, "t2.close.upval")
    T2_NEXT(); }
-@@ -505,8 +511,9 @@
+@@ -506,8 +512,9 @@
  T2_STENCIL(name##_##d) {  \
 -  T2_ROOMOK(d, X1, B)  \
 +  T2_ROOMOK(d, X1, B, "t2.room")  \
@@ -1460,32 +1460,32 @@
 +  if (jit_unlikely((char *)base + JIT_U32(h) >= (char *)L->stack_last.p) &&  \
 +      !JIT_MUTATED(mp ".stack")) T2_GOTO(x);
  /* tr_roomc_<d>: and the C calls that 'd' metamethods count as */
-@@ -515,3 +522,3 @@
+@@ -516,3 +523,3 @@
    TR_ROOM_(tr_roomc, d, T2_ALIVE  \
 -    T2_X1IF(getCcalls(L) >= LUAI_MAXCCALLS - 4))
 +    T2_X1IF(getCcalls(L) >= LUAI_MAXCCALLS - 4, "t2.room.ccalls"))
  TR_ROOM(1) TR_ROOM(2) TR_ROOM(3) TR_ROOM(4)
-@@ -520,3 +527,3 @@
+@@ -521,3 +528,3 @@
  T2_STENCIL(tr_roomn_1) {
 -  T2_X1IF((char *)base + JIT_U32(B) >= (char *)L->stack_last.p)
 +  T2_X1IF((char *)base + JIT_U32(B) >= (char *)L->stack_last.p, "t2.room.shrink")
    T2_NEXT(); }
-@@ -524,3 +531,3 @@
+@@ -525,3 +532,3 @@
  T2_STENCIL(t2_room_##d) {  \
 -  T2_ROOMOK(d, X0, A)  \
 +  T2_ROOMOK(d, X0, A, "t2.bi")  \
    T2_NEXT(); }
-@@ -529,3 +536,3 @@
+@@ -530,3 +537,3 @@
  T2_STENCIL(tr_nodue) {
 -  T2_X0IF(G(L)->GCdebt <= 0)
 +  T2_X0IF(G(L)->GCdebt <= 0, "t2.val.due")
    T2_NEXT(); }
-@@ -547,3 +554,3 @@
+@@ -548,3 +555,3 @@
  T2_STENCIL(tr_ccalls) {
 -  T2_X0IF(getCcalls(L) + 1 >= LUAI_MAXCCALLS)
 +  T2_X0IF(getCcalls(L) + 1 >= LUAI_MAXCCALLS, "t2.bi.ccalls")
    T2_NEXT(); }
-@@ -563,9 +570,10 @@
+@@ -564,9 +571,10 @@
  #define TR_AT(n,t,o,sz,k,vt)  \
 -  T2_X0IF(!JIT_EQ8((t)->lsizenode, sz))  \
 +  T2_X0IF(!JIT_EQ8((t)->lsizenode, sz), "t2.class.size")  \
@@ -1500,12 +1500,12 @@
 +	(clLvalue(v)->p == (Proto *)TR_K(0) ||  \
 +	 JIT_MUTATED("t2.class.proto")))
  /* (1) 'luaJ_changes' when all this was seen last, of tables that are watched; and now */
-@@ -606,3 +614,3 @@
+@@ -607,3 +615,3 @@
    TR_AT(n, t, BX, AX, key, ctb(LUA_VLCL))  \
 -  T2_X0IF(!TR_ISM(gval(n)))  \
 +  T2_X0IF(!TR_ISM(gval(n)), "t2.class.method")  \
    if ((flags & t->flags & WATCHED) && TR_SEEN != NEVERSEEN)  \
-@@ -617,10 +625,11 @@
+@@ -618,10 +626,11 @@
    const Table *c = (const Table *)TR_K(4);
 -  if (jit_likely((uintptr_t)c->node->u.lid == (uintptr_t)TR_K(6)) &&
 -      jit_likely(c->metatable == (Table *)TR_K(5))) {
@@ -1522,17 +1522,17 @@
 -  T2_X0IF(t == NULL)
 +  T2_X0IF(t == NULL, "t2.class.nomt")
    TR_AT(n, t, B, C, index, ctb(LUA_VTABLE))
-@@ -740,3 +749,3 @@
+@@ -741,3 +750,3 @@
    TR_PUSH(CALLST)
 -  ci->u.l.nextraargs = (int)JIT_U32(B);
 +  if (!JIT_MUTATED("t2.varg.count")) ci->u.l.nextraargs = (int)JIT_U32(B);
    JIT_NEXT();
-@@ -747,3 +756,3 @@
+@@ -748,3 +757,3 @@
    ci->u2.nres = (int)JIT_U32(CALLST);
 -  L->nCcalls++;
 +  if (!JIT_MUTATED("t2.mm.count")) L->nCcalls++;
    TR_PUSH(B)
-@@ -777,3 +786,3 @@
+@@ -778,3 +787,3 @@
  TR_CALL(tr_call,
 -  L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
 +  if (!JIT_MUTATED("t2.call.top")) L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
@@ -2541,20 +2541,19 @@
 -  return (b & (((uint64_t)1 << 52) - 1)) == 0;
 +  return (b & (((uint64_t)1 << 52) - 1)) == 0 || luaJ_mutated("t2.div.pow2");
  }
-@@ -149,8 +149,9 @@
+@@ -151,3 +151,3 @@
    else {
 -    int small = (mod == 2 && c >> 32 == 0);
 +    int small = (mod == 2 && (c >> 32 == 0 || luaJ_mutated("t2.imods.divisor")));
-     uint64_t k[3];
-     Item *it;
--    k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) + 1;
-+    k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) +
-+           !luaJ_mutated("t2.idivk.round");
-     k[1] = (uint64_t)c;
--    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
-+    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
+     uint64_t k[4];
+@@ -155,4 +155,4 @@
+     k[0] = (uint64_t)((((unsigned __int128)1 << (64 + s)) + (uint64_t)c / 2) / (uint64_t)c);
+-    k[1] = k[0] / 2; k[2] = (uint64_t)c;
+-    if (small) k[3] = ~(uint64_t)0 / (uint64_t)c + 1;
++    k[1] = luaJ_mutated("t2.idivk.round") ? 0 : k[0] / 2; k[2] = (uint64_t)c;
++    if (small) k[3] = ~(uint64_t)0 / (uint64_t)c + !luaJ_mutated("t2.imods.round");
      it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
-@@ -286,2 +287,3 @@
+@@ -288,2 +288,3 @@
      case JIT_HOLE_PC1: *v = item->pc1; break;
 +    case JIT_HOLE_MUT: *v = luaJ_muthole; break;
      case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
