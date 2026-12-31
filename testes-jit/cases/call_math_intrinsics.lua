@@ -56,3 +56,12 @@ case("intr.hook", function (it)
   debug.sethook()
   return n, s
 end)
+-- math.tointeger at both ends of the integers, of halves and of what is no number
+local function toint(x) local r for i = 1, 3 do r = math.tointeger(x) end return r end
+for r = 1, 100 do
+  local show = r == 100 and print or function() end
+  for _, x in ipairs {0.0, -0.0, 0.5, -0.5, -1.0, 2^53, 2^63, -2^63, 2^63 - 1024, -2^63 - 2048, 2^64, 1e300, -1e300, 5e-324, 1/0, -1/0} do
+    show(x, toint(x), math.type(toint(x)))
+  end
+  show(toint(0/0))
+end
