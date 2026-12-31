@@ -25,7 +25,7 @@ static int vmeet (VC *V, VState *x, VState *y, int pc) {
     if (u == v) continue;
     if (!h.on[s]) { x->s[s] = NAMED(VDEAD); continue; }
     if (s < VFLD) {
-      x->s[s] = NAMED(vunsettle(V, u, v));
+      x->s[s] = NAMED(vunsettle(V, u, v, V->blocks[j].loop));
       if (x->s[s].raw != 0) continue;
     }
     u = vread(V, &q, s); v = vread(V, y, s);

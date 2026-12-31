@@ -357,13 +357,21 @@ int vofslot (const VC *V, VR r, int s) {
 }
 #endif
 
+/* is 'r' of a loop that is over for code in the loop 'l' (0: in none)? */
+static int vpassed (const VC *V, VR r, int l) {
+  int own = V->blocks[VI(r)->block].loop;
+  while (l && l != own) l = V->loops[l].outer;
+  return l != own;
+}
+
 /* where two ways meet that 'vsettle' parted: what 'u' and 'v' were before, or 0.  Only of a
    table: its VO_SOME says of which VO_OPT it is.  Another value itself says nothing: it may have
-   come from a constant, or from another VO_OPT of the same value */
-static VR vunsettle (const VC *V, VR u, VR v) {
+   come from a constant, or from another VO_OPT of the same value.  Nor is it one that the turns of
+   a loop began with, after that loop: its spare slot may have the one for the next turn */
+static VR vunsettle (const VC *V, VR u, VR v, int l) {
   VR r;
   if (!VKNOWN(u) || !VKNOWN(v)) return 0;
-  if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return r;
+  if ((r = vanyof(V, u)) != 0 && r == vanyof(V, v)) return vpassed(V, r, l) ? 0 : r;
   if (VI(u)->op == VO_NONE) VSWAP(u, v);
   return VI(v)->op == VO_NONE && VI(u)->op == VO_SOME && VI(u)->k == VI(v)->a ? VI(v)->a : 0;
 }

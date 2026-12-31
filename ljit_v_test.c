@@ -664,6 +664,7 @@ static l_noret vplacefailed (VC *V, const char *what, VR o, VR is, VR r, int b) 
 /* the place of 'r', or -1: it needs none, or has one of its own */
 static int vplaceof (VC *V, VR r) {
   int c = V->loc[r];
+  if (VI(r)->op == VO_ANY || VI(r)->op == VO_SLOTA) return 15 - c;  /* (a spare slot) */
   if (VNOWHERE(r) || VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OBJ || VISPUT(VI(r)->op) ||
       VI(r)->op == VO_FNEW) return -1;
   if (c == VNOLOC || c == VSPILL || (VI(r)->ty == TY_BOOL && c < 0 && -1 - c < V->top) ||
@@ -750,8 +751,11 @@ static int vlintjoin (VC *V, VR *in, char *seen, const VR *has, int to) {
 static void vlintloses (VC *V, VR *has, VR r) {
   const VIns *i = VI(r);
   int c = i->op == VO_LIB ? vlib[i->k].code : 0, at;
-  if ((i->op == VO_PUT || i->op == VO_COPY || i->op == VO_EXTRA) && !(i->k & VSPARE) &&
-      (i->k & (VTAGOF - 1)) < V->top) has[16 + (i->k & (VTAGOF - 1))] = 0;
+  if (i->op == VO_PUT || i->op == VO_COPY || i->op == VO_EXTRA) {
+    if (i->k & VSPARE) has[16 + V->top + (i->k & 0xff)] = 0;
+    else if ((i->k & (VTAGOF - 1)) < V->top) has[16 + (i->k & (VTAGOF - 1))] = 0;
+  }
+  if (i->op == VO_GET) has[16 + V->top + i->d] = 0;
   if (i->op == VO_FAST || i->op == VO_CHANGE || i->op == VO_NEW || c == C_STRINGS ||
       c == C_CALL || (c == C_MOD && !(ISK(i->b) && knum(V, i->b) >= 1 && ispow2f(knum(V, i->b)))))
     for (at = 8 + vfloats(V, r); at < 16; at++) has[at] = 0;
@@ -776,7 +780,7 @@ static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
     vlintloses(V, has, r);
     if (sure && vexitof(VI(r))) vlintexit(V, has, r, VI(r)->exit, b);
     if (r == tested) skip = 1;  /* (one item for all from here on) */
-    if (!skip && !vnoreg(V, r) && (at = vplaceof(V, r)) >= 0) has[at] = r;
+    if (!skip && (VI(r)->ty == TY_WAYS || !vnoreg(V, r)) && (at = vplaceof(V, r)) >= 0) has[at] = r;
   }
   if (sure && VENDEXIT(V, b)) vlintexit(V, has, B->last, B->snap, b);
   if (B->term == VT_EXIT || B->term == VT_LAST) return 0;
@@ -796,23 +800,6 @@ static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
   return more;
 }
 
-/* Block 'b' gives spare slots the values of the next turn: no exit after that may need what was
-   there before */
-static void vlintspares (const VC *V, int b) {
-  const VBlock *B = &V->blocks[b];
-  VR put[VMAXSPARE] = {0}, r;
-  int j;
-  for (r = B->first; r; r = VI(r)->next) {
-    int sn = vexitof(VI(r)) ? VI(r)->exit : r == B->last && VENDEXIT(V, b) ? B->snap : 0;
-    if (VI(r)->op == VO_PUT && (VI(r)->k & VSPARE)) put[VI(r)->k & 0xff] = r;
-    for (j = 0; sn && j < V->snaps[sn].n; j++) {
-      VR v = V->snapslots[V->snaps[sn].at + j].v;
-      vmust(V, v == 0 || v >= VDEAD || VI(v)->ty != TY_WAYS || put[VSPARED(VI(v))] <= v, v,
-            "is overwritten before an exit that needs it");
-    }
-  }
-}
-
 /* is every value still where it is read? */
 int vlintregs (VC *V) {
   size_t n = (size_t)VPLACES(V);
@@ -829,7 +816,6 @@ int vlintregs (VC *V) {
       more |= vlintblock(V, in, seen, has, b, sure);
     }
   } while (more || !sure++);
-  for (b = 0; b < V->nblocks; b++) vlintspares(V, b);
   return 1;
 }
 

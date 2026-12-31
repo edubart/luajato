@@ -330,10 +330,8 @@ static VR vrem (VC *V, VLibCall *c) {
 /* is 'r' the index of a counted loop that is over?  Its register is one step further ('vafter'),
    so what was made of it in the loop is made of another value than it has now */
 static int vstepped (const VC *V, VR r) {
-  int l = VLOOP, own = V->blocks[VI(r)->block].loop;
-  if (own == 0 || V->loops[own].index != r) return 0;
-  while (l && l != own) l = V->loops[l].outer;
-  return l == 0;
+  int own = V->blocks[VI(r)->block].loop;
+  return own != 0 && V->loops[own].index == r && vpassed(V, r, VLOOP);
 }
 
 /* floor(x), where 'x' is the quotient of two integers that are the same as floats:
