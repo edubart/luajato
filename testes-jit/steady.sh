@@ -7,39 +7,52 @@
 # - more than 0.3 failed checks a call: "fails"
 # - more than 0.9 entries for each item: "enters" (it leaves without a failed check;
 #   not asked where each item has a call from 'pcall', which may enter one)
-# And for loops with 1200 and 2500 statements of one kind: more than 0.7 s is "long"
-# (two sizes: beyond a limit the compiler refuses a loop, and is quick again).
-# Those of KNOWN are that way; any other is a failure, and so is a line of KNOWN
-# that fits none.  -v: a line for each loop.  NAME: only names that contain it.
+# Functions with short loops, compiled as a whole: more than 1.5 entries a call is
+# "parts" (it was given up, and each loop is entered by itself).
+# Fewer than 0.5 entries a call, for all of these: "none" (there is no region).
+# And for loops with as many statements of one kind as the compiler takes, and half as many:
+# more than 0.7 s is "long", no region for so large a loop is "none".
+# Those of KNOWN are that way.  Any other is a failure, and so is one of KNOWN that is right
+# by now.  -v: a line for each loop.  NAME: only names that contain it.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 LUA=$HERE/.build/release/lua V= NAME=
-while [ $# -gt 0 ]; do case "$1" in --lua) LUA=$(realpath "$2"); shift ;; -v) V=1 ;; -*) sed -n 2,15p "$0"; exit 2 ;; *) NAME=$1 ;; esac; shift; done
+while [ $# -gt 0 ]; do case "$1" in --lua) LUA=$(realpath "$2"); shift ;; -v) V=1 ;; -*) sed -n 2,16p "$0"; exit 2 ;; *) NAME=$1 ;; esac; shift; done
 [ -x "$LUA" ] || { echo "steady: no $LUA"; exit 2; }
 # PATTERN:NAME:RESULT, each a pattern of the shell
 KNOWN=(
   "other:x?1 strings:enters" "other:x//1 strings:enters"  # strings to numbers: tier 1
-  "*:pcall:enters" "*:xpcall:enters" "leave:call objects:enters"  # calls of functions with '...'
+  "[!c]*:pcall:enters" "[!c]*:xpcall:enters" "leave:call objects:enters"  # calls of functions with '...'
+  "odd:x:*:enters" "odd:method of strings:enters" "leave:method of strings:enters" "leave:x:byte:enters"  # methods of strings
+  "many:call:fails" "many:method:compiles" "many:new object:compiles"  # no room for so many versions
+  "long mixed:constructors:none"  # too many names of values
 )
 CALLS=1000
-counts() { LUA_JIT_STATS=1 timeout 60 "$LUA" "$HERE/steady.lua" turns "$1" "$2" "$3" 2>&1 |
+counts() { LUA_JIT_STATS=1 timeout 60 "$LUA" "$HERE/steady.lua" "$@" 2>&1 |
   sed -nE 's/.*compiled ([0-9]+), rejected ([0-9]+); entries ([0-9]+); deopts ([0-9]+).*/\1 \2 \3 \4/p'; }
 one() {
-  local kind=$1 name=$2 p=$3 many=1 a=() b=() r=ok u TIMEFORMAT=%U
+  local kind=$1 name=$2 p=$3 many=1 calls=$CALLS a=() b=() r=ok u t TIMEFORMAT=%U
   if [ "$kind" = long ]; then
-    for u in 1200 2500; do
-      b+=($({ time timeout 60 "$LUA" "$HERE/steady.lua" long "$name" "$p" $u >&2 || echo 99; } 2>&1))
+    for u in 50 100; do
+      t=$({ time LUA_JIT_STATS=1 timeout 60 "$LUA" "$HERE/steady.lua" long "$name" "$p" $u 2>&1 || echo 99; } 2>&1)
+      b+=("${t##*$'\n'}")
       case ${b[-1]} in 0.[0-6]*) ;; *) r=long ;; esac
+      [ $r != ok ] || [[ $t =~ "compiled loop at pc "[0-9]+-[0-9]{4} ]] || r=none
     done
     printf '%s\t%s\t%s\t%s\n' $r "long $p" "$name" "${b[*]}"; return
   fi
   case $p in leave|huge) many=20 ;; esac
-  a=($(counts "$name" "$p" $CALLS)) b=($(counts "$name" "$p" $((2 * CALLS))))
+  [ $kind = turns ] || calls=$((10 * CALLS)) many=10
+  a=($(counts $kind "$name" "$p" $calls)) b=($(counts $kind "$name" "$p" $((2 * calls))))
+  # (no counts: the program fails)
   if [ ${#b[@]} != 4 ] || [ ${#a[@]} != 4 ]; then r=error
   elif [ $((b[0] - a[0])) -gt 1 ] || [ $((b[1] - a[1])) -gt 1 ]; then r=compiles
   # ('leave' and 'huge' make 20 calls for each of the others, with 20 items)
   elif [ $((10 * (b[3] - a[3]))) -gt $((3 * CALLS * many)) ]; then r=fails
+  elif [ $((2 * (b[2] - a[2]))) -lt $calls ]; then r=none
+  elif [ $kind = loops ]; then [ $((b[2] - a[2])) -le $((3 * calls / 2)) ] || r=parts
   elif [ $p != call ] && [ $((b[2] - a[2])) -gt $((360 * CALLS)) ]; then r=enters; fi
+  [ $kind = turns ] || p="loops $p"
   printf '%s\t%s\t%s\t%s\n' $r "$p" "$name" "${a[*]}, ${b[*]}"
 }
 export -f one counts; export LUA HERE CALLS
@@ -49,10 +62,16 @@ out=$("$LUA" "$HERE/steady.lua" | grep -F -- "$NAME" | tr '\t' '\n' | tr '\n' '\
 [ -z "$V" ] || printf '%s\n' "$out"
 rc=0 n=0 seen=
 while IFS=$'\t' read -r r p name what; do
-  n=$((n + 1)); [ $r = ok ] && continue
-  for i in "${!KNOWN[@]}"; do [[ "$p:$name:$r" == ${KNOWN[i]} ]] && { seen="$seen $i "; continue 2; }; done
-  echo "FAIL steady: $p, $name: $r ($what)"; rc=1
+  n=$((n + 1))
+  for i in "${!KNOWN[@]}"; do
+    k=${KNOWN[i]}
+    [[ "$p:$name" == ${k%:*} ]] || continue
+    seen="$seen $i "
+    [ $r = "${k##*:}" ] || { echo "FAIL steady: $p, $name is $r now, not '${k##*:}': change the list ($what)"; rc=1; }
+    continue 2
+  done
+  [ $r = ok ] || { echo "FAIL steady: $p, $name: $r ($what)"; rc=1; }
 done <<<"$out"
-[ -n "$NAME" ] || for i in "${!KNOWN[@]}"; do [[ $seen == *" $i "* ]] || { echo "FAIL steady: '${KNOWN[i]}' fits no loop: take it out of the list"; rc=1; }; done
+[ -n "$NAME" ] || for i in "${!KNOWN[@]}"; do [[ $seen == *" $i "* ]] || { echo "FAIL steady: there is no '${KNOWN[i]}'"; rc=1; }; done
 [ $rc = 0 ] && echo "steady: $n loops, all as expected"
 exit $rc
