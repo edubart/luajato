@@ -182,7 +182,7 @@ int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGua
   if (r->full == t->nfree) return 0;
   do {
     t->full = 0;
-    ok = costof(2, luaJ_tr_compile(L, ci, r, g));
+    JIT_QUIET(ok = costof(2, luaJ_tr_compile(L, ci, r, g)))
   } while (!ok && g == NULL && luaJ_makeroom(L));  /* (at a check that failed, values are
                        where the collector does not see them: in frames not made yet) */
   r->full = ok ? 0 : t->full;

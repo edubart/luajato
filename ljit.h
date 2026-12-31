@@ -351,6 +351,13 @@ void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
   (fasttm(L, (t)->metatable, TM_LEN) == NULL &&  \
    fasttm(L, (t)->metatable, TM_NEWINDEX) == NULL)
 
+#if defined(LUAJ_T2CHECK)
+/* a step of the collector begins (lgc.c), see 'luaJ_h_quiet' */
+LUAI_FUNC void luaJ_mayact (const char *what);
+#undef luai_tracegc
+#define luai_tracegc(L,f)	((f) ? luaJ_mayact("collects") : (void)0)
+#endif
+
 #define luaJ_changes(g)	(((JitHint *)(void *)(g)->jit)->changes)
 #define luaJ_ifwatched(g,t)  \
 	{ if (l_unlikely((t)->flags & WATCHED)) {  \
