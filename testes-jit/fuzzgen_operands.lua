@@ -32,9 +32,9 @@ named("id", id); named("same", same); named("swap", swap); named("fails", fails)
 named("mm", mm); named("smt", getmetatable ""); named("out", io.stdout)
 local long = ("long string "):rep(9)
 local K = {  -- the kinds of values
-  int = {1, 2, 3, 5, 4, 8, 7, 0, -1, 12}, flt = {1.5, 2.25, -0.5, 3.0, 8.0, 1e10, 0.1, 100.25},
+  int = {1, 2, 3, 5, 4, 8, 7, 0, -1, 12}, pos = {1, 2, 3, 5, 4, 8, 7, 12}, flt = {1.5, 2.25, -0.5, 3.0, 8.0, 1e10, 0.1, 100.25},
   str = {"abc", "b", "", "hello world", "k", "%d", "x=1", "k2"}, num = {"10", "0x10", " 5 ", "1e1", "2.0", "-3"},
-  tab = {tab, {1, 2, 3}, {4, 5.5}, {}}, obj = {obj, obj2}, fun = {same, id, swap, math.floor, string.len}, bool = {true, false},
+  tab = {tab, {1, 2, 3}, {4, 5.5}, {}}, obj = {obj, obj2}, lfun = {same, id, swap}, fun = {same, id, swap, math.floor, string.len}, bool = {true, false},
 }
 local odds = {0, 1, -1, 2, 63, 64, -64, 1 << 31, 1 << 53, (1 << 53) + 1, math.maxinteger, math.mininteger, math.mininteger + 1,
   0.0, -0.0, 0.5, 1.0, 2.0, -1.0, 2.0^31, 2.0^53, 2.0^63, -2.0^63, 1e300, 5e-324, 1/0, -1/0, 0/0, "", "a", "10", "0x10", "1e1", " 7 ",
@@ -86,6 +86,7 @@ if chance(6) then  -- types that have no metatable otherwise
 end
 local consts = {"0", "1", "2", "3", "-1", "10", "64", "0.0", "-0.0", "0.5", "1.0", "2.0", "-1.0", "1.5", "math.maxinteger", "math.mininteger",
   "0x20000000000001", "1e300", "'1'", "'10'", "'a'"}
+local ints = {"0", "1", "2", "3", "-1", "10", "64", "2.0", "-0.0", "math.maxinteger", "math.mininteger", "'1'"}
 local arith = {"+", "-", "*", "/", "//", "%", "^"}
 local bits = {"&", "|", "~", "<<", ">>"}
 local comps = {"==", "~=", "<", "<=", ">", ">="}
@@ -100,11 +101,11 @@ local lib1 = {  -- functions of one argument (the kind that fits)
 local lib2 = {  -- of two: kinds of 'x' and 'y'
   {"math.max", "num", "num"}, {"math.min", "num", "num"}, {"math.fmod", "num", "num"}, {"math.ult", "int", "int"}, {"math.log", "num", "num"},
   {"string.sub", "str", "int"}, {"string.byte", "str", "int"}, {"string.find", "str", "str"}, {"string.match", "str", "str"},
-  {"string.rep", "str", "small"}, {"rawequal", "any", "any"}, {"rawget", "tab", "int"}, {"select", "int", "any"}, {"setmetatable", "new", "tab"},
+  {"string.rep", "str", "small"}, {"rawequal", "any", "any"}, {"rawget", "tab", "int"}, {"select", "pos", "any"}, {"setmetatable", "new", "tab"},
   {"table.concat", "tab", "str"}, {"table.unpack", "tab", "int"}, {"table.insert", "new", "any"}, {"table.remove", "new", "int"},
-  {"tonumber", "num", "small"}, {"next", "tab", "int"}, {"assert", "any", "any"}, {"error", "any", "small"}, {"utf8.char", "int", "int"},
+  {"tonumber", "num", "small"}, {"next", "tab", "int"}, {"assert", "any", "any"}, {"utf8.char", "pos", "pos"},
   {"string.format", "str", "any"}, {"string.gsub", "str", "str"}, {"getmetatable", "any", "any"}}
-local formats = {"%d", "%5d", "%x", "%X", "%s", "%q", "%g", "%.3f", "%5.1f", "%e", "%a", "%c", "%i", "%o", "%10s", "%-5s|", "%%", "%u", "%.20s"}
+local formats = {"%d", "%5d", "%x", "%X", "%s", "%q", "%g", "%.3f", "%5.1f", "%e", "%a", "%c", "%i", "%o", "%10s", "%-5s|", "%%", "%.20s"}
 local function kind (k)
   if k == "num" then return numk() elseif k == "any" then return pick{"int", "flt", "str", "tab", "obj", "fun", "bool"} end
   return k
@@ -113,43 +114,54 @@ local function expr ()
   local r = R(100)
   if r <= 24 then
     local op, a = pick(arith), R(4)
-    if a == 1 then return ("x %s y"):format(op), numk(), numk() end
-    if a == 2 then return ("%s %s x"):format(pick(consts), op), numk(), "int" end
-    return ("x %s %s"):format(op, pick(consts)), numk(), "int"
+    local k = consts[R(#consts - (chance(9) and 0 or 1))]
+    local div = op == "//" or op == "%"  -- (not by an integer 0)
+    if a == 1 then return ("x %s y"):format(op), numk(), div and pick{"pos", "flt"} or numk() end
+    if a == 2 then return ("%s %s x"):format(k, op), div and pick{"pos", "flt"} or numk(), "int" end
+    return ("x %s %s"):format(op, div and k == "0" and "7" or k), numk(), "int"
   elseif r <= 32 then
     local op, k = pick(bits), pick{"int", "int", "num"}
     if chance(3) then return ("x %s y"):format(op), k, "int" end
-    if chance(4) then return ("%s %s x"):format(pick(consts), op), k, "int" end
-    return ("x %s %s"):format(op, pick(consts)), k, "int"
+    if chance(4) then return ("%s %s x"):format(pick(ints), op), k, "int" end
+    return ("x %s %s"):format(op, pick(ints)), k, "int"
   elseif r <= 42 then
-    local op, k = pick(comps), kind "any"
+    local op = pick(comps)
+    local order = op:find "[<>]"
+    local k = order and pick{"int", "flt", "str"} or kind "any"
     if R(2) == 1 then return ("x %s y"):format(op), k, k end
-    if chance(4) then return ("%s %s x"):format(pick(consts), op), numk(), "int" end
+    if chance(4) then return ("%s %s x"):format(consts[R(#consts - 3)], op), pick{"int", "flt"}, "int" end
+    if order then
+      if chance(4) then return ("x %s 'k'"):format(op), "str", "int" end
+      return ("x %s %s"):format(op, consts[R(#consts - 3)]), pick{"int", "flt"}, "int"
+    end
     return ("x %s %s"):format(op, pick{pick(consts), "nil", "'k'", "true"}), pick{"int", "flt", "str"}, "int"
   elseif r <= 48 then return pick{"x .. y", "x .. 'k'", "1 .. x", "x .. y .. x", "x .. 1.5", "-1 .. x .. ''"}, pick{"str", "str", "int", "flt"}, pick{"str", "int"}
   elseif r <= 53 then
     local e = pick{"-x", "~x", "#x", "not x", "- -x", "not not x", "x and y", "x or y", "(x or nil) == nil"}
-    return e, e == "#x" and pick{"str", "tab"} or numk(), "int"
+    return e, e == "#x" and pick{"str", "tab"} or e == "~x" and "int" or numk(), "int"
   elseif r <= 64 then
     return pick{"x[y]", "x[y]", "x.k", "x[1]", "x[2]", "x[1.0]", "x[1.5]", "x[true]", "x[y + 1]", "x['30']", "(x or nil).k", "x.n", "(x or nil)[y]"}, pick{"tab", "tab", "obj"}, pick{"int", "int", "flt"}
   elseif r <= 69 then
-    return pick{"x(y)", "x(y, 1, 2)", "x()", "(x or nil)(y)"}, pick{"fun", "obj"}, "any"
+    return pick{"x(y)", "x(y, 1, 2)", "x()", "(x or nil)(y)"}, pick{"lfun", "lfun", "fun", "obj"}, "any"
   elseif r <= 72 then
-    return pick{"x:len()", "x:sub(y)", "x:byte(y)", "x:upper()", "x:rep(2)", "x:find(y)", "x:format(y)", "x:k()"}, "str", "int"
+    return pick{"x:len()", "x:sub(y)", "x:byte(y)", "x:upper()", "x:rep(2)", "x:find(y)", "x:format(y)", "x:reverse()"}, "str", "int"
   elseif r <= 84 then
     local k = pick{"num", "num", "str", "tab"}
     local f = pick(lib1[k])
-    return f .. pick{"(x)", "(x)", "(x)", "(x)", "(x, nil)", "((x or nil))", "(id(x))", "(x, y, 1)", "()"}, f == "string.char" and "int" or kind(k), "int"
+    return f .. pick{"(x)", "(x)", "(x)", "(x)", "(x, nil)", "((x or nil))", "(id(x))", "(x, y, 1)", chance(4) and "()" or "(x)"}, f == "string.char" and "pos" or kind(k), "int"
   elseif r <= 88 then
-    return ("string.format(%q, x)"):format(pick(formats)), pick{"int", "flt", "str"}, "int"
+    local f = pick(formats)
+    return ("string.format(%q, x)"):format(f), f:find "[dxXciou]" and "int" or f:find "[sq%%]" and pick{"int", "flt", "str"} or numk(), "int"
   elseif r <= 92 then
     return pick{"pcall(x, y)", "pcall(x, y, 1)", "xpcall(id, x, y)", "xpcall(x, id, y)", "xpcall(fails, x, y)", "xpcall(id, x, 1)", "xpcall(x, x)", "pcall(x)", "xpcall(same, x, y)", "xpcall(same, x, 1)",
       "xpcall(x, same, y)", "pcall(same, x)", "x(y)"}, "fun", "int"
   elseif r <= 94 then
-    return pick{"string.sub(x, y, 3)", "x:sub(1, y)", "x:sub(y, y)", "x:byte(1, y)", "math.max(x, y, 2)", "math.min(1.5, x, y)", "select('#', x, y)",
-      "select(x, y, 1, 2)", "select(-1, x, y)", "table.unpack(x, 1, 2)", "table.unpack({x, y})", 
-      "string.find(x, y, 1, true)", "tostring(x) .. tostring(y)", "x:sub(1, 1) == 'a'", "x:sub(y, y) == 'b'"},
-      pick{"str", "int", "fun", "tab"}, pick{"int", "str", "fun"}
+    local e = pick{
+      {"string.sub(x, y, 3)", "str"}, {"x:sub(1, y)", "str"}, {"x:sub(y, y)", "str"}, {"x:byte(1, y)", "str"}, {"x:sub(1, 1) == 'a'", "str"},
+      {"x:sub(y, y) == 'b'", "str"}, {"math.max(x, y, 2)", "int"}, {"math.min(1.5, x, y)", "flt"}, {"select('#', x, y)", "any"},
+      {"select(x, y, 1, 2)", "pos"}, {"select(-1, x, y)", "any"}, {"table.unpack(x, 1, 2)", "tab"}, {"table.unpack({x, y})", "any"},
+      {"string.find(x, y, 1, true)", "str", "str"}, {"tostring(x) .. tostring(y)", "any"}}
+    return e[1], kind(e[2]), e[3] or "int"
   end
   local f = pick(lib2)
   local kx, ky = kind(f[2]), kind(f[3])
@@ -160,7 +172,9 @@ local function expr ()
   return f[1] .. pick{"(%s, %s)", "(%s, %s)", "(%s, %s)", "(%s, (%s or nil))", "(%s, id(%s))", "(%s, %s, nil)"}:format(x, y), kx, ky
 end
 local function use (e)  -- what becomes of its result (or results); 'n' counts what is in 'out'
-  local e = chance(4) and pick{"(E) | 0", "(E) + 1", "(E) * 0.5", "-(E)", "(E) .. ''", "not (E)", "(E) == x", "(E) // 1", "(E or 0) < 2"}:gsub("E", (e:gsub("%%", "%%%%"))) or e
+  local number = e:find "^[%w%-'.]+ [%+%-%*/%%^]" or e:find "^math%.[^tu]"  -- (what fits gives a number then)
+  local e = chance(4) and pick(number and {"(E) | 0", "(E) + 1", "(E) * 0.5", "-(E)", "(E) .. ''", "(E) // 1", "(E or 0) < 2"} or
+    {"not (E)", "(E) == x", "(E) ~= nil", "(E) and y", "(E) or 1"}):gsub("E", (e:gsub("%%", "%%%%"))) or e
   return (pick{
     "last = E", "last = E", "last = E", "last = g(x, y)", "local r = E n = n + 1 out[n] = r", "local r = E n = n + 1 out[n] = r", "n = n + 1 out[n] = E", "local r, q, p = E n = n + 3 out[n-2] = r out[n-1] = q out[n] = p",
     "if E then n = n + 1 else n = n + 2 end", "if not (E) then n = n + 1 end out[n+1] = n", "local r = g(x, y) n = n + 1 out[n] = r",
@@ -175,7 +189,8 @@ for i = 1, LOOPS do
   if ky == "any" then ky = "int" end
   local s = use(e)
   if chance(4) then  -- another operation on the same values
-    local e2 = expr()
+    local e2, k2, l2
+    repeat e2, k2, l2 = expr() until (k2 == kx or kx == "pos" and k2 == "int") and (l2 == ky or l2 == "any" or l2 == "int" and ky == "pos")
     s = e2:find "rep" and s or s .. "\n    " .. use(e2)
   end
   s = s:gsub("g%(x, y%)", "g" .. "(x, y)")
