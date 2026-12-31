@@ -63,6 +63,27 @@ static int vclash (VC *V, VState *x, VState *y, int pc) {
   return 0;
 }
 
+/* is an object in 'y', new in this turn of the loop, a table in 'x', as only that way has given
+   it away?  (Not by a loop that ends here: 'y' had no turn, and that is the rare way.)  Then the
+   region is left there.  Only in short loops, as the rest of that turn is slow, and at no place
+   once one was not rare */
+static int vescaped (VC *V, const VState *x, VState *y, int pc) {
+  VHeld h;
+  int s;
+  for (s = 0; s < V->R->ver->nfact; s++) if (V->R->ver->fact[s].at.part == AT_WAY) return 0;
+  if (VLOOP == 0 || V->loops[VLOOP].end - V->loops[VLOOP].head > 64 || VERA(x) != VERA(y) ||
+      GET_OPCODE(VF->code[pc - 1]) == OP_FORLOOP) return 0;
+  for (s = 0; s < V->nobnames; s++) {
+    VR r = y->s[s];
+    if (x->s[s] == 0 || !VOBNAME(r) || OB(r)->real != x->s[s]) continue;
+    while (OB(r)->from) r = OB(r)->from;
+    if (V->blocks[VI(r)->block].loop != VLOOP) continue;
+    vheld(V, y, pc, &h);
+    if (h.on[s]) return 1;
+  }
+  return 0;
+}
+
 /* the current way goes on at 'pc' of 'frame', when 'vbuild' arrives there; or NULL */
 VPend *vpend (VC *V, int frame, int pc, int cold) {
   VPend *p = &V->pend[V->npend];
@@ -122,6 +143,14 @@ static int varrive (VC *V, int pc) {
         VState st = V->st;
         V->st = p->st;  /* (open values, in slots or not: there is no place for both) */
         vexit(V, at, st.open != p->st.open ? EX_T1 : EX_GUARD); V->st = st;
+      }
+      else if (vescaped(V, &V->st, &p->st, at) || vescaped(V, &p->st, &V->st, at)) {
+        VState st = V->st;
+        if (vescaped(V, &st, &p->st, at)) {
+          vexit(V, at, EX_GUARD); V->st = p->st;
+          if (!vwayon(V, pc, 1)) return 0;
+        }
+        else { V->st = p->st; vexit(V, at, EX_GUARD); V->st = st; }
       }
       else if (!vmeet(V, &V->st, &p->st, at)) return 0;
     }

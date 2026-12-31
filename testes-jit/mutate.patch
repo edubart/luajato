@@ -2593,34 +2593,45 @@
      case JIT_HOLE_CHANGES: *v = ADDR(&luaJ_changes(G(R->L))); break;
 --- a/ljit_v_loop.c
 +++ b/ljit_v_loop.c
-@@ -113,3 +113,3 @@
+@@ -72,5 +72,8 @@
+   int s;
++  if (luaJ_mutated("t2.val.rareaway")) return 0;
++  if (!luaJ_mutated("t2.val.oftenaway"))
+   for (s = 0; s < V->R->ver->nfact; s++) if (V->R->ver->fact[s].at.part == AT_WAY) return 0;
+-  if (VLOOP == 0 || V->loops[VLOOP].end - V->loops[VLOOP].head > 64 || VERA(x) != VERA(y) ||
+-      GET_OPCODE(VF->code[pc - 1]) == OP_FORLOOP) return 0;
++  if (VLOOP == 0 ||
++      (V->loops[VLOOP].end - V->loops[VLOOP].head > 64 && !luaJ_mutated("t2.val.longaway")) || VERA(x) != VERA(y) ||
++      (GET_OPCODE(VF->code[pc - 1]) == OP_FORLOOP && !luaJ_mutated("t2.val.loopaway"))) return 0;
+   for (s = 0; s < V->nobnames; s++) {
+@@ -134,3 +137,3 @@
        if (!V->st.dead && (V->st.alt != p->st.alt || (V->st.open != p->st.open &&
 -          V->st.open != VOPENMEM && p->st.open != VOPENMEM))) continue;
 +          V->st.open != VOPENMEM && p->st.open != VOPENMEM && !luaJ_mutated("t2.val.openways")))) continue;
        p->pc = -1;
-@@ -146,4 +146,4 @@
+@@ -175,4 +178,4 @@
    if (!ISK(st) && GET_OPCODE(i) == OP_LOADI && GETARG_A(i) == a + 1 &&
 -      GET_OPCODE(VF->code[head - 3]) != OP_JMP &&  /* (else: 'down and -1 or 1') */
 -      VI(st)->ty == TY_INT) {
 +      (GET_OPCODE(VF->code[head - 3]) != OP_JMP ||  /* (else: 'down and -1 or 1') */
 +       luaJ_mutated("t2.val.stepway")) && VI(st)->ty == TY_INT) {
      VR k = vconstint(V, GETARG_sBx(i));
-@@ -189,3 +189,3 @@
+@@ -218,3 +221,3 @@
    int ty = seen->at.run, at = V->pc;
 -  int check = V->st.v[VK_TAG(ty)] != seen->at.tver;
 +  int check = V->st.v[VK_TAG(ty)] != seen->at.tver && !luaJ_mutated("t2.val.runtag");
    VR t, b, snap = V->st.snap;
-@@ -226,3 +226,3 @@
+@@ -255,3 +258,3 @@
    VR *s = &V->st.s[VF->off + a];
 -  if (i) {
 +  if (i && !luaJ_mutated("t2.val.runmore")) {
      VWays w;
-@@ -235,3 +235,3 @@
+@@ -264,3 +267,3 @@
    }
 -  if (i && V->st.v[VK_TAGS] != seen->at.ver) {
 +  if (i && V->st.v[VK_TAGS] != seen->at.ver && !luaJ_mutated("t2.val.runend")) {
      s[3] = i; s[4] = VDEAD;
-@@ -282,6 +282,6 @@
+@@ -311,6 +314,6 @@
  static void vfltgoes (VC *V, VR x, VR lim, VR step, int first, VWays *w) {
 -  if (ISK(step) && knum(V, step) < 0) VSWAP(x, lim);
 +  if (ISK(step) && knum(V, step) < 0 && !luaJ_mutated("t2.forfloat.down")) VSWAP(x, lim);
@@ -2629,27 +2640,27 @@
 -    sign = first ? PURE(VO_LIB, TY_FLT, one, sign, VL_FMIN)  /* (1 if the step is a NaN) */
 +    sign = first != luaJ_mutated("t2.forfloat.nan") ? PURE(VO_LIB, TY_FLT, one, sign, VL_FMIN)  /* (1 if the step is a NaN) */
                   : PURE(VO_LIB, TY_FLT, sign, one, VL_FMIN);  /* (-1 if it is 0 by now) */
-@@ -290,3 +290,3 @@
+@@ -319,3 +322,3 @@
    }
 -  vbranch(V, VC_LE, x, lim, w);
 +  vbranch(V, luaJ_mutated("t2.forfloat.last") ? VC_LT : VC_LE, x, lim, w);
  }
-@@ -323,3 +323,3 @@
+@@ -352,3 +355,3 @@
    if (V->R->why) return -1;
 -  if (VI(lim)->ty != TY_FLT || VI(x)->ty != TY_FLT) { V->R->why = "v:float loop"; return -1; }
 +  if ((VI(lim)->ty != TY_FLT || VI(x)->ty != TY_FLT) && !luaJ_mutated("t2.forfloat.types")) { V->R->why = "v:float loop"; return -1; }
    x = varith(V, VO_ADD, x, step);
-@@ -349,3 +349,3 @@
+@@ -378,3 +381,3 @@
       they share 'S'; and no era may end in a loop around it that has values in registers) */
 -  int mem = (V->frame == 0 && S->kill == ~(uint64_t)0);
 +  int mem = ((V->frame == 0 || luaJ_mutated("t2.val.selfmeta")) && S->kill == ~(uint64_t)0);
    if (V->nloops >= LUAJ_MAXLOOPS - 1) return vfull(V, "v:loops");
-@@ -379,3 +379,3 @@
+@@ -408,3 +411,3 @@
      set &= ~VSBIT(a + 1);
 -    if (off + a + 1 < VSETBITS) L->up &= ~VSBIT(off + a + 1);
 +    if (off + a + 1 < VSETBITS && !luaJ_mutated("t2.val.upstep")) L->up &= ~VSBIT(off + a + 1);
    }
-@@ -460,5 +460,6 @@
+@@ -489,5 +492,6 @@
      if (i->a == S->a && i->b == b && i->mem == L->mark && i->ty == ty &&
 -        i->k == k) break;
 +        (i->k == k || luaJ_mutated("t2.val.carry"))) break;
@@ -2658,87 +2669,87 @@
 +  if (r < L->was.nir || i->d == 0 ||
 +      (!vdom(V, VI(i->d)->block, L->pre) && !luaJ_mutated("t2.val.carrychk"))) return;
    if (vmanyphis(V, L, ty)) return;
-@@ -489,3 +490,4 @@
+@@ -518,3 +522,4 @@
    if (!(put ? S->ty == TY_MIX : S->op == VO_STORE && S->ty == TY_FLT) ||
 -      (item ? !put && V->st.v[VK_ITEM(TY_INT)] > V->st.v[m] : m < VK_FIELD0) ||
 +      (item ? !put && V->st.v[VK_ITEM(TY_INT)] > V->st.v[m] &&
 +              !luaJ_mutated("t2.val.carrylast") : m < VK_FIELD0) ||
        !vdom(V, VI(S->a)->block, L->pre)) return;
-@@ -497,3 +499,4 @@
+@@ -526,3 +531,4 @@
      const VIns *i = VI(r = VI(t)->d);
 -    if (i->a == S->a && i->b == b && i->mem == L->mark && i->k == k) break;
 +    if (i->a == S->a && i->b == b && i->mem == L->mark &&
 +        (i->k == k || luaJ_mutated("t2.val.carrynum"))) break;
    }
-@@ -502,3 +505,3 @@
+@@ -531,3 +537,3 @@
    V->st.snap = poll;
 -  if (put)  /* (as an item: see 'vlargest') */
 +  if (put && !luaJ_mutated("t2.val.carryfit"))  /* (as an item: see 'vlargest') */
      PURE(VO_FIT, TY_FLT, v, to, 0);
-@@ -508,3 +511,3 @@
+@@ -537,3 +543,3 @@
    P = item ? vitemat(S->a, b, k, NULL) : vfieldat(S->a, k - VFIELD, m, NULL);
 -  P.guard = VI(r)->d;  /* (behind that check) */
 +  if (!luaJ_mutated("t2.val.carryguard")) P.guard = VI(r)->d;  /* (behind that check) */
    x = vloadnum(V, &P);
-@@ -580,3 +583,4 @@
+@@ -609,3 +615,4 @@
      if (v == (VLAZY | VLOOP)) v = L->phiof[s];
 -    if (!VKNOWN(v) || VI(v)->op != VO_ANY || VI(v)->block != L->first) continue;
 +    if (!VKNOWN(v) || VI(v)->op != VO_ANY || VI(v)->block != L->first ||
 +        luaJ_mutated("t2.val.fieldcopy")) continue;
      res = vtospare(V, v, V->st.block);
-@@ -628,3 +632,4 @@
+@@ -657,3 +664,4 @@
    }
 -  if (L->kill) {  /* (what was stored may be the index, too) */
 +  if (L->kill && !luaJ_mutated("t2.val.stored")) {  /* (what was stored may be the
 +                                                      index, too) */
      VR mk = vmarker(V);
-@@ -697,3 +702,3 @@
+@@ -726,3 +734,3 @@
  static VR vlimit (VC *V, int pc, VR lim, int down) {
 -  const lua_Number most = -(lua_Number)LUA_MININTEGER;
 +  const lua_Number most = luaJ_mutated("t2.for.most") ? 0x1p60 : -(lua_Number)LUA_MININTEGER;
    VR end = vconstint(V, down ? LUA_MININTEGER : LUA_MAXINTEGER);
-@@ -705,3 +710,3 @@
+@@ -734,3 +742,3 @@
    }
 -  if (VFACT != NULL && !vfactat(V, siteof(VF->code + pc, AT_WAY))) {
 +  if (VFACT != NULL && !luaJ_mutated("t2.for.huge") && !vfactat(V, siteof(VF->code + pc, AT_WAY))) {
      VR m = vconstflt(V, down ? -most : most);
-@@ -747,3 +752,3 @@
+@@ -776,3 +784,3 @@
      if (!ISK(c)) PURE(VO_GE, 0, c, vconstint(V, 0), 0);
 -    else if (KINT(c) < 0)
 +    else if (KINT(c) < 0 && !luaJ_mutated("t2.val.forfar"))
        return fail(V->R, "v:for");  /* (more than 2^63 - 1 steps of 1) */
-@@ -815,3 +820,4 @@
+@@ -844,3 +852,4 @@
    else guard = WORLD(VO_BOUND, 0, t, i, -1);
 -  vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
 +  if (nvars == 2 || !luaJ_mutated("t2.val.iter1"))
 +    vemit(V, VO_TAG, ty, ARRAYOF(t), i, 0, -1 + (int)sizeof(unsigned), VK_TAG(ty), guard);
    vitems(V, &VF->seen[row], vrun(V, t, i, ty), ty);
-@@ -825,3 +831,4 @@
+@@ -854,3 +863,4 @@
    int o;
 -  while ((o = V->loops[l].outer) != 0 && bad < V->loops[o].was.nir) l = o;
 +  while ((o = V->loops[l].outer) != 0 && bad < V->loops[o].was.nir &&
 +         !luaJ_mutated("t2.obj.outermost")) l = o;
    return l;
-@@ -906,3 +913,3 @@
+@@ -935,3 +945,3 @@
      V->st.snap = 0;
 -    if (run)  /* (the new item is no value yet) */
 +    if (run && !luaJ_mutated("t2.val.runsnap"))  /* (the new item is no value yet) */
        vblock(V, no)->snap = vsnap(V, pc, &V->st);
-@@ -1080,2 +1087,3 @@
+@@ -1109,2 +1119,3 @@
      guard = PUREG(VO_NZ, 0, RD(a + 2), 0, 0, guard);
 +    if (!luaJ_mutated("t2.val.nextmoved"))
      PURE(VO_IS, ty[0], vnodekey(V, RD(a + 2), ty[0], &o[0], guard), RD(a + 3), 0);
-@@ -1090,3 +1098,3 @@
+@@ -1119,3 +1130,3 @@
    no = vmore(V, q, vconstint(V, 0), a, call, first, whole && !first);
 -  guard = vhere(V, no);  /* (there is an entry only here) */
 +  guard = luaJ_mutated("t2.val.nextguard") ? 0 : vhere(V, no);  /* (there is an entry only here) */
    if (whole) {
-@@ -1210,3 +1218,3 @@
+@@ -1239,3 +1250,3 @@
         ty == TY_NIL ? LUA_TNIL : LUA_TNONE;
 -  if (V->R->why == NULL && ty != LUA_TNONE && G(V->R->L)->mt[ty] == NULL) return 1;
 +  if (V->R->why == NULL && ty != LUA_TNONE && (G(V->R->L)->mt[ty] == NULL || luaJ_mutated("t2.val.raisesmt"))) return 1;
    vcut(V, VTHISINSTR); vforgive(V);
-@@ -1224,3 +1232,3 @@
+@@ -1253,3 +1264,3 @@
    if (V->cure == CURE_T1 && vunseen(V, pc)) out = EX_GUARD;
 -  else if (V->cure == CURE_T1 && f == 0 && vraises(V, pc)) out = EX_T1;
 +  else if (V->cure == CURE_T1 && f == 0 && !luaJ_mutated("t2.val.raises") && vraises(V, pc)) out = EX_T1;
