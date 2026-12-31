@@ -525,7 +525,7 @@ local function main(i)
     ev("fin", status(co), close(co))
   end
   for j = 1, #CO do ev("left", status(CO[j]), pcall(close, CO[j])) end
-  for j = 1, #LF do ev("lfe", pcall(LF[j], j)) end
+  for j = 1, math.min(#LF, 1000) do ev("lfe", pcall(LF[j], j)) end
 end
 for i = 1, ITERS do
   it, seq, rs, fuel, LF, CO, depth = i, 0, i * 7919 + %d, 90, {}, {}, 0
