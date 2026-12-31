@@ -213,7 +213,7 @@ static int vnolearn (const TRFact *f) {
   int isval = f->at.part == AT_VALUE;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
   if (isval && f->level < LEVEL_T1) switch (GET_OPCODE(*f->at.pc)) {
-    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and new float keys) */
+    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and NaN) */
     case OP_GETFIELD: case OP_GETTABUP: case OP_SELF:  /* ('vanyfield') */
     case OP_GETTABLE: case OP_GETI:  /* ('vitem' gives a TY_WAYS) */
     case OP_SETFIELD: case OP_SETTABUP:  /* (one of any type, 'vnamed') */
@@ -382,6 +382,11 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
     case VO_LID:
       if (GET_OPCODE(*q) >= OP_GETTABUP && GET_OPCODE(*q) <= OP_SELF)
         c.expected = FAILED_EARLY;  /* (see 'vfixed') */
+      break;
+    case VO_LIBX:
+      if (i->k == VL_TOI && (GET_OPCODE(*q) == OP_GETTABLE || GET_OPCODE(*q) == OP_SETTABLE)) {
+        c.at.part = AT_OPERAND; c.expected = FAILED_KEY;
+      }
       break;
     default: break;
   }

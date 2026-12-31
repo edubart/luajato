@@ -575,7 +575,7 @@ VR voperandc (VC *V, Instruction i) {
 /* register 'a' as a key */
 static VR vkeyof (VC *V, int a) {
   VR r = RDANY(a);
-  return VI(r)->ty == TY_WAYS && vseveral(V) ? r : RD(a);
+  return VI(r)->ty == TY_WAYS && (vseveral(V) || vfltkey(V, r)) ? r : RD(a);
 }
 
 /* the table 't' seen has a class: an '__index' */

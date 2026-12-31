@@ -539,7 +539,7 @@ static int hasdead (const Table *t, const TValue *key) {
 __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
     const TValue *key, const TValue *v, int hres) {
   int name = ttisshrstring(key), room = 0;
-  if (ttisnil(key) || ttisfloat(key) ||
+  if (ttisnil(key) || (ttisfloat(key) && luai_numisnan(fltvalue(key))) ||
       isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
       !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
   if (ttisnil(v)) {  /* no new key */
@@ -598,9 +598,35 @@ int luaJ_setitem (lua_State *L, Table *t, lua_Integer key, const TValue *v) {
   return 1;
 }
 
+/* the node of the key 'k', or NULL, by its hash (as 'mainpositionTV', ltable.c) */
+const Node *luaJ_nodeof (const Table *t, const TValue *k) {
+  const Node *n = gnode(t, 0);
+  int isbool = ttisboolean(k);  /* (it has no 'keyval') */
+  if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
+  else if (ttisinteger(k)) n = hashint(t, ivalue(k));
+  else if (ttislngstring(k)) n += luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u);
+  else if (isbool) n += (unsigned)ttistrue(k) & (sizenode(t) - 1u);
+  else  /* (an object, a C function or a light userdata: its address) */
+    n += (ttisfloat(k) ? luaJ_hashfloat(fltvalue(k)) : point2uint(val_(k).p)) %
+         ((sizenode(t) - 1u) | 1u);
+  while (keytt(n) != rawtt(k) || (keyval(n).i != val_(k).i && !isbool)) {
+    if (gnext(n) == 0) return NULL;
+    n += gnext(n);
+  }
+  return n;
+}
+
 /* the same for a key that is no integer.  ('luaH_set' tells of a WATCHED table) */
 static int setobject (lua_State *L, Table *t, const TValue *key, const TValue *v) {
   TValue o;
+  if (!ttisstring(key)) {
+    const Node *n = luaJ_nodeof(t, key);
+    if (n == NULL || isempty(gval(n)))
+      return newitem(L, t, key, v, n == NULL ? HNOTFOUND : HOK);
+    setobj2t(L, (TValue *)(uintptr_t)gval(n), v);
+    luaC_barrierback(L, obj2gco(t), v);
+    return 1;
+  }
   if (tagisempty(luaH_get(t, key, &o))) return newitem(L, t, key, v, HOK);
   luaH_set(L, t, key, (TValue *)(uintptr_t)v);
   luaC_barrierback(L, obj2gco(t), v);
@@ -636,36 +662,6 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
   setnilvalue(v);
   return raw || t->metatable == NULL;
 }
-/* 'l_hashfloat' (ltable.c) of a key, which is no NaN */
-static unsigned hashfloat (lua_Number n) {
-  int e;
-  lua_Integer i;
-  unsigned u;
-  n = l_mathop(frexp)(n, &e) * -cast_num(INT_MIN);
-  if (!lua_numbertointeger(n, &i)) return 0;  /* infinite */
-  u = cast_uint(e) + cast_uint(i);
-  return u <= cast_uint(INT_MAX) ? u : ~u;
-}
-
-/* the node of the key 'k', or NULL.  A loop over a large table may be entered often: all
-   keys but booleans are looked for by their hash (as 'mainpositionTV', ltable.c) */
-const Node *luaJ_nodeof (const Table *t, const TValue *k) {
-  const Node *n = gnode(t, 0), *e = n + sizenode(t);
-  int chain = 1;
-  if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
-  else if (ttisinteger(k)) n = hashint(t, ivalue(k));
-  else if (ttislngstring(k)) n += luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u);
-  else if (ttisboolean(k)) chain = 0;
-  else  /* (an object, a C function or a light userdata: its address) */
-    n += (ttisfloat(k) ? hashfloat(fltvalue(k)) : point2uint(val_(k).p)) %
-         ((sizenode(t) - 1u) | 1u);
-  while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
-    if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;
-    n += chain ? gnext(n) : 1;
-  }
-  return n;
-}
-
 /* 'luaH_next' (the entry after 'key' goes to 'out') that raises no error: it gives -1 */
 int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
   unsigned asize = t->asize, size = sizenode(t), i = 0;
