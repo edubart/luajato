@@ -222,8 +222,25 @@ static int viscfn (const VC *V, VR r, const void *ex, lua_CFunction f) {
   return (r == 0 || VI(r)->ty == TY_CFN) && ADDR(ex) == ADDR(f);
 }
 
-/* is a Lua function, or the iterator of 'pairs' or 'ipairs', expected in register 'a' of
-   the region's function? */
+/* is 'o' a table with a Lua function as '__call'? */
+static int viscallable (const VC *V, const TValue *o) {
+  uint32_t nc;
+  const Table *mt = o != NULL && ttistable(o) ? hvalue(o)->metatable : NULL;
+  return mt != NULL && (o = nodeof(mt, VEVENT(V, TM_CALL), &nc)) != NULL && ttisLclosure(o);
+}
+
+/* is 'r', the iterator of a loop, called as a Lua function, or as a table? */
+static int viterates (VC *V, VR r) {
+  TValue o;
+  if (VISOBJ(r)) return 1;  /* ('vcall' sees) */
+  if (V->example[r] == NULL || VI(r)->ty == TY_FN) return V->example[r] != NULL;
+  if (VI(r)->ty != TY_TAB) return 0;
+  sethvalue(V->R->L, &o, (Table *)(uintptr_t)V->example[r]);
+  return viscallable(V, &o);
+}
+
+/* is a Lua function, a table that calls one, or the iterator of 'pairs' or 'ipairs', expected in
+   register 'a' of the region's function? */
 static int visfn (VC *V, int a) {
   VR r = V->st.s[a];
   const void *ex = NULL;
@@ -231,6 +248,7 @@ static int visfn (VC *V, int a) {
   int ty, opt;
   if (r == VDEAD) return 0;
   ty = r == 0 ? vslottype(V, VERA(&V->st), a, &ex, &f, &opt) : VI(r = RD(a))->ty;
+  if (ty == TY_TAB) return r ? viterates(V, r) : viscallable(V, frameval(V->R, a));
   return ty == TY_FN || (ty == TY_CFN && (viscfn(V, r, ex, luaJ_next) ||
                                                viscfn(V, r, ex, luaJ_ipairsaux)));
 }
@@ -810,7 +828,7 @@ static int vforin (VC *V, int pc) {
     if (RD(a) == vconstbits(V, TY_CFN, ADDR(luaJ_ipairsaux))) return vlistturn(V, pc, a, 1);
     return vnextturn(V, pc, a, 1);
   }
-  if ((V->frame == 0 && !visfn(V, a)) || VI(RD(a))->ty != TY_FN || V->example[RD(a)] == NULL ||
+  if ((V->frame == 0 && !visfn(V, a)) || !viterates(V, RD(a)) ||
       vtruth(V, c = RD(a + 3)) != 0) return vrefuse(V, "v:iterator");
   ra[3] = RD(a + 2); ra[2] = c;
   if (V->R->why) return vrefuse(V, NULL);
@@ -999,7 +1017,7 @@ static int vinstr (VC *V, int pc) {
     case OP_TFORPREP: return vforin(V, pc);
     case OP_TFORLOOP: return vwhile(V, pc);
     case OP_TFORCALL:
-      if (VI(RD(GETARG_A(i)))->ty == TY_FN) return vcall(V, pc) ? 0 : vrefuse(V, NULL);
+      if (VI(RD(GETARG_A(i)))->ty != TY_CFN) return vcall(V, pc) ? 0 : vrefuse(V, NULL);
       return vnextloop(V, pc);
     case OP_FORLOOP: return vnextloop(V, pc);
     case OP_RETURN: case OP_RETURN0: case OP_RETURN1:
@@ -1029,7 +1047,8 @@ static int vbegin (VC *V) {
   const TRFact *o;
   if (row < 0 || S->rows[row].end != S->end) return 1;
   if (GET_OPCODE(*end) == OP_FORLOOP) return vopen(V, row, a, 0);
-  if (GET_OPCODE(*end) != OP_TFORLOOP || ttisLclosure(frameval(R, a))) return 1;
+  if (GET_OPCODE(*end) != OP_TFORLOOP || ttisLclosure(frameval(R, a)) ||
+      viscallable(V, frameval(R, a))) return 1;
   isnext = ttislcf(frameval(R, a)) && fvalue(frameval(R, a)) == luaJ_next;
   o = vfact(V, end - 1);
   vremember(V, &V->loops[0]);

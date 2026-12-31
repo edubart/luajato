@@ -614,7 +614,7 @@
 -  setnilvalue(s2v(L->top.p + 1));
 +  if (!luaJ_mutated("t1.lib.dead.tostr")) setnilvalue(s2v(L->top.p + 1));
    L->top.p++;
-@@ -1102,4 +1119,4 @@
+@@ -1103,4 +1120,4 @@
  #endif
 -  if (L->hookmask != 0 || ci->next == NULL ||
 -      L->stack_last.p - L->top.p <= LUA_MINSTACK)
@@ -2804,12 +2804,18 @@
    else if (f == 0 && VF->scan->self && !VF->scan->again[pc - VF->scan->head])
 --- a/ljit_v_lower.c
 +++ b/ljit_v_lower.c
-@@ -272,3 +272,3 @@
+@@ -228,3 +228,4 @@
+   const Table *mt = o != NULL && ttistable(o) ? hvalue(o)->metatable : NULL;
+-  return mt != NULL && (o = nodeof(mt, VEVENT(V, TM_CALL), &nc)) != NULL && ttisLclosure(o);
++  return mt != NULL && (o = nodeof(mt, VEVENT(V, TM_CALL), &nc)) != NULL && ttisLclosure(o) &&
++         !luaJ_mutated("t2.val.itertable");
+ }
+@@ -290,3 +291,3 @@
    const Proto *q = NULL;
 -  if (VF->pcall)
 +  if (VF->pcall && !luaJ_mutated("t2.val.pcallt1"))
      return fail(R, "v:pcall");  /* (it may raise an error; nothing else does) */
-@@ -289,4 +289,5 @@
+@@ -307,4 +308,5 @@
    if (open) V->st.open = VOPENMEM;
 -  if (op == OP_CALL && GET_OPCODE(VF->code[pc + 1]) == OP_TFORPREP)
 -    /* nothing to be closed (there is the variable of the last loop now) */
@@ -2817,17 +2823,17 @@
 +      !luaJ_mutated("t2.val.foriter"))  /* nothing to be closed (there is the variable of the
 +                                           last loop now) */
      V->eras[VERA(&V->st)].old[VF->off + GETARG_A(i) + 3] = vconstbits(V, TY_NIL, 0);
-@@ -452,3 +453,3 @@
+@@ -470,3 +472,3 @@
    if (VI(*y)->ty == TY_OPT && (done = vcmpnil(V, pc, y, *x)) >= 0) return done;
 -  if (turned) VSWAP(*x, *y);  /* ('__eq') */
 +  if (turned && !luaJ_mutated("t2.val.eqorder")) VSWAP(*x, *y);  /* ('__eq') */
    return -1;
-@@ -500,3 +501,3 @@
+@@ -518,3 +520,3 @@
      x = WORLD(VO_LIB, TY_INT, x, y, VL_TABEQ);
 -    PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
 +    if (!luaJ_mutated("t2.val.tabeq")) PURE(VO_IS, TY_INT, x, vconstint(V, 2), 1);
      return vtest(V, pc, x, vconstint(V, 1), VC_EQ);
-@@ -553,4 +554,6 @@
+@@ -571,4 +573,6 @@
        if (R->why) return 0;
 -      if (!ISK(x)) VOLD(x)->exact = 1;  /* (as in 'vexacts') */
 -      if (!ISK(y)) VOLD(y)->exact = 1;
@@ -2836,44 +2842,44 @@
 +        if (!ISK(y)) VOLD(y)->exact = 1;
 +      }
      }
-@@ -612,3 +615,3 @@
+@@ -630,3 +634,3 @@
    }
 -  return !VMAYNIL(v);
 +  return !VMAYNIL(v) || luaJ_mutated("t2.val.nilfield");
  }
-@@ -770,3 +773,4 @@
+@@ -788,3 +792,4 @@
    int l = VLOOP;
 -  while (l && (V->loops[l].row != row || V->loops[l].frame != V->frame)) l = V->loops[l].outer;
 +  while (l && (V->loops[l].row != row ||
 +         (V->loops[l].frame != V->frame && !luaJ_mutated("t2.val.openframe")))) l = V->loops[l].outer;
    return l != 0;
-@@ -816,3 +820,4 @@
+@@ -834,3 +839,4 @@
    if (V->R->why) return vrefuse(V, NULL);
 -  if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end) {  /* ('break' always ends its turn) */
 +  if ((call = pc + 1 + GETARG_Bx(i)) > VF->scan->end &&
 +      !luaJ_mutated("t2.val.openway")) {  /* ('break' always ends its turn) */
      vgoto(V, call, 0);
-@@ -979,3 +984,3 @@
+@@ -997,3 +1003,3 @@
    if ((fact = vfact(V, F->code + pc)) != NULL && vnolearn(fact) &&
 -      !(V->frame == 0 && VISEND(op) && (VLOOP == 0 || V->loops[VLOOP].mem))) {
 +      !(V->frame == 0 && VISEND(op) && ((VLOOP == 0 && !luaJ_mutated("t2.val.jmpfailed")) || V->loops[VLOOP].mem))) {
      if (op == OP_FORLOOP) { V->R->why = "v:failed"; return -1; }
-@@ -986,3 +991,3 @@
+@@ -1004,3 +1010,3 @@
        p = vahead(V, luaJ_target(F->code, pc), pc);
 -      if (p <= pc && p >= S->head) return vback(V, pc, vrowof(S, p, 0), -1, 0);
 +      if (p <= pc && (p >= S->head || luaJ_mutated("t2.loops.out"))) return vback(V, pc, vrowof(S, p, 0), -1, 0);
        vgoto(V, p, 0);
-@@ -1102,3 +1107,3 @@
+@@ -1121,3 +1127,3 @@
      }
 -    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl))
 +    if (R->steps++ >= VMAXSTEPS * (max->region + max->inl) && !luaJ_mutated("t2.steps"))
        return fail(R, "v:steps");
-@@ -1124,3 +1129,3 @@
+@@ -1143,3 +1149,3 @@
      if ((pc = s) < 0) return 0;
 -    if (pc > VF->scan->head && vway(V, pc - 1) != NULL) {
 +    if (pc > VF->scan->head && vway(V, pc - 1) != NULL && !luaJ_mutated("t2.val.selfway")) {
        if (!V->st.dead && vpend(V, V->frame, pc, 0) == NULL) return 0;  /* (the next way to it) */
-@@ -1129,3 +1134,3 @@
+@@ -1148,3 +1154,3 @@
    }
 -  if (V->npend > 0) return fail(R, "v:way");  /* (nothing was made where that one leads) */
 +  if (V->npend > 0 && !luaJ_mutated("t2.val.openway")) return fail(R, "v:way");  /* (nothing was made where that one leads) */
