@@ -1,7 +1,7 @@
 -- A new object that only a rare way gives away gets no table in the other turns: the region is
 -- left there where the ways meet again.  Often: the next version makes the table.
 -- threshold: 200
--- decide: compiled 26, rejected 0; entries 1694; deopts 1049
+-- decide: compiled 24, rejected 0; entries 1486; deopts 841
 local setmetatable, sqrt = setmetatable, math.sqrt
 local kept
 local class = {__index = {sum = function (o) return o.x + o.y end}}
