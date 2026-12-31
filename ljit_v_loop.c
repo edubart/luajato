@@ -406,7 +406,7 @@ static int vopen (VC *V, int row, int a, int run) {
   memset(L->phiof, 0, sizeof(L->phiof));
   L->run = 0; L->index = 0;
   if (a >= 0 && !vlimits(V, L, a, run)) return 0;
-  if (a >= 0 && !run) {  /* (its step; 'up' may be of a copy of the function in other slots) */
+  if (a >= 0) {  /* (its step or its list; 'up' may be of a copy of the function in other slots) */
     set &= ~VSBIT(a + 1);
     if (off + a + 1 < VSETBITS) L->up &= ~VSBIT(off + a + 1);
   }
