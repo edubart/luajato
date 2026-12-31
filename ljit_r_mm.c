@@ -163,7 +163,7 @@ CallInfo *luaJ_mmget (lua_State *L, CallInfo *ci, const TValue *t,
     const TValue *tm = (tag == LUA_VNOTABLE) ? luaT_gettmbyobj(L, t, TM_INDEX)
                      : fasttm(L, hvalue(t)->metatable, TM_INDEX);
     if (tm == NULL) { setnilvalue(s2v(val)); return NULL; }
-    if (!ttistable(tm)) {
+    if (ttisfunction(tm) || ttisnil(tm)) {  /* (else on, as the count goes on) */
       CallInfo *nci = mmframe(L, ci, tm, t, key, NULL, cont);
       if (nci == NULL) luaV_finishget(L, t, key, val, tag);  /* (ends there) */
       return nci;
