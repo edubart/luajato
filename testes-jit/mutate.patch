@@ -41,12 +41,17 @@
 +  return end - from > LUAJ_MAXBODY && !luaJ_mutated("t1.maxbody") &&
 +    (run > LUAJ_MAXBODY / 8 || (out > LUAJ_MAXBODY / 4 && !luaJ_mutated("t1.maxouts")));
  }
-@@ -1287,3 +1291,3 @@
+@@ -1302,3 +1306,3 @@
+     if (p == NULL || isdead(G(L), obj2gco(p))) continue;
+-    if (ISHOLDER(p)) continue;  /* (a program called it: none may be inside of itself) */
++    if (ISHOLDER(p) && !luaJ_mutated("t2.hold.itself")) continue;  /* (a program called it: none may be inside of itself) */
+     holder->p[k] = p;
+@@ -1322,3 +1326,3 @@
      setpvalue(&at, t);
 -    if (t->base != t && own != NULL)
 +    if (t->base != t && own != NULL && !luaJ_mutated("t1.morekeys.drop"))
        (void)luaH_pset(own, &at, &G(L)->nilvalue);
-@@ -1372,3 +1376,3 @@
+@@ -1407,3 +1411,3 @@
    int pc = cast_int(ci->u.l.savedpc - p->code);
 -  for (; t != NULL; t = t->next) {
 +  for (; t != NULL && !luaJ_mutated("t1.halfmade"); t = t->next) {

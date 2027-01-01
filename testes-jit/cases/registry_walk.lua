@@ -11,7 +11,7 @@ local r
 for _ = 1, 200 do r = work(1000) end
 print(r.x, r.y)
 
-local seen, odd = {}, {}
+local seen, odd, found = {}, {}, {}
 local types = {["nil"] = true, number = true, string = true, boolean = true, table = true,
                ["function"] = true, userdata = true, thread = true}
 local function walk (v)
@@ -26,6 +26,7 @@ local function walk (v)
     if info.what ~= "C" and info.nups == 0 and info.source == "=?" then
       assert(v() == nil)  -- (it can be called, and dumped)
       assert(load(string.dump(v), "", "b"))()
+      found[#found + 1] = v
     end
     for i = 1, info.nups do local _, x = debug.getupvalue(v, i); walk(x) end
   end
@@ -33,5 +34,20 @@ end
 walk(debug.getregistry())
 collectgarbage()
 print(#odd, odd[1])
+
+-- a function found there is called in a loop that makes a table when it is left, and dumped again
+local T = {}
+for i = 1, 1000 do T[i] = i end
+for _, f in ipairs(found) do
+  local function calls (f)
+    local p = point(0, 0)
+    for i = 1, 1000 do f(); p = point(p.x + T[i], p.y + 1); S = i end
+    return p
+  end
+  for _ = 1, 200 do calls(f) end
+  for i = 980, 999 do T[i] = 0.5; R = calls(f); T[i] = i end
+  collectgarbage()
+  assert(load(string.dump(f), "", "b"))()
+end
 for _ = 1, 20 do r = work(1000) end
 print(r.x, r.y)

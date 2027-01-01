@@ -1281,6 +1281,9 @@ LClosure *luaJ_keptfn (lua_State *L, const Proto *p) {
 }
 
 
+/* is it such a Proto?  (One from the parser with others inside has more code) */
+#define ISHOLDER(p)	((p)->sizecode == 1 && (p)->sizep == TR_MAXFN)
+
 /* An exit is about to make what a region left unmade, and that may collect.  Of the functions
    'f' it needs constants, templates and Protos until all is made, and nobody else may have
    these any more: they stay, in a Proto, until the next time.  (Up to there those that it
@@ -1288,13 +1291,16 @@ LClosure *luaJ_keptfn (lua_State *L, const Proto *p) {
    be dead by now, or freed.)  'f' is NULL: is there that Proto? */
 int luaJ_t2_hold (lua_State *L, const T2Fns *f) {
   Table *own = luaJ_own(L);
+  Proto *holder;
   TValue at, v;
   int k;
   setpvalue(&at, HELD(G(L)->jit));
-  if (own == NULL || luaH_get(own, &at, &v) != LUA_VLCL) return 0;
+  if (own == NULL || luaH_get(own, &at, &v) != LUA_VLCL || !ISHOLDER(clLvalue(&v)->p)) return 0;
+  holder = clLvalue(&v)->p;
   for (k = 0; f != NULL && k < f->n; k++) {
-    Proto *p = (Proto *)(uintptr_t)f->p[k], *holder = clLvalue(&v)->p;
+    Proto *p = (Proto *)(uintptr_t)f->p[k];
     if (p == NULL || isdead(G(L), obj2gco(p))) continue;
+    if (ISHOLDER(p)) continue;  /* (a program called it: none may be inside of itself) */
     holder->p[k] = p;
     luaC_objbarrier(L, holder, p);
   }
