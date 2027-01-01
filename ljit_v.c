@@ -17,7 +17,7 @@
 #include "ljit_v.h"
 
 
-#define TR_CHUNK	((size_t)4 << 20)
+#define TR_CHUNK	((size_t)8 << 20)
 
 /* memory that lives as long as the compilation; 'tmem': zeroed.  In chunks, each twice as
    large as the one before, though one is enough for nearly all.  The largest stays for the
@@ -33,6 +33,7 @@ static void *tmemraw (TR *R, size_t n) {
     if ((c = (TRChunk *)malloc(sizeof(TRChunk) + k)) == NULL) {
       R->why = "out of memory"; return NULL;
     }
+    luaJ_sparse(c, k);
     c->next = R->mem; c->size = k; R->mem = c;
     R->top = (char *)(c + 1); R->left = k;
   }
@@ -51,10 +52,11 @@ static void *tmem (TR *R, size_t n) {
 
 /* a function whose code is in the region: it lives as long as that */
 static int usesfn (TR *R, const Proto *p) {
+  T2Fns *F = &R->ver->fns;
   int k;
-  for (k = 0; k < R->nfn; k++) if (R->fn[k] == p) return 1;
-  if (R->nfn == TR_MAXFN) return fail(R, "too many functions");
-  R->fn[R->nfn++] = p;
+  for (k = 0; k < F->n; k++) if (F->p[k] == p) return 1;
+  if (F->n == TR_MAXFN) return fail(R, "too many functions");
+  F->p[F->n++] = p;
   return 1;
 }
 
@@ -115,7 +117,9 @@ static int vtables (VC *V) {
 #endif
   NEW(log, char, VMAXLOG);
 #undef NEW
-  return R->why == NULL;
+  if (R->why) return 0;
+  V->loops[0].a = -1; V->loops[0].run = 0;  /* (where the way is in no loop) */
+  return 1;
 }
 
 /* the frame of the region's function, what its bytecode writes, and which instructions need
@@ -127,7 +131,7 @@ static int vfirstframe (VC *V) {
   V->top = R->p->maxstacksize; V->nframes = 1; V->alias = valiases(R->p);
   F->parent = F->back = -1; F->code = R->p->code; F->cl = R->cl;
   if (!(F->scan = vscan(V, R->p, R->head, end)) ||
-      !(F->seen = (VSeen *)tmem(R, (size_t)(end - R->head + 2) * sizeof(VSeen))) ||
+      !(F->seen = (VSeen *)tmem(R, (size_t)(F->scan->nrows + 1) * sizeof(VSeen))) ||
       !(V->tier1 = (unsigned char *)tmem(R, (size_t)(end - R->head + 1)))) return 0;
   if (F->scan->self) V->written = VSBIT(R->p->numparams) - 1;
   for (pc = R->head; pc <= F->scan->end; pc++) {
@@ -147,7 +151,8 @@ static unsigned char *vregion (TR *R) {
   int k;
   VDUMPS(vdumpfacts(R));
   if (R->ver->nfact + R->ver->ncallee > VMAXFACTS) { R->why = "v:facts"; return NULL; }
-  if ((V = (VC *)tmem(R, sizeof(VC))) == NULL) return NULL;
+  if ((V = (VC *)tmem(R, sizeof(VC))) == NULL ||
+      (R->goesby = (int *)tmem(R, (size_t)(R->ver->nfact + 1) * sizeof(int))) == NULL) return NULL;
   V->R = R; V->max = luaJ_t2_stats(G(R->L)->jit)->max.values;
   if (!vfirstframe(V) || !vtables(V)) return NULL;
   if (!vbuild(V) || !vneeds(V) || !vfnsmade(V) || vworse(V) || !vlint(V) || !vregs(V)) return NULL;
@@ -165,14 +170,12 @@ static unsigned char *vregion (TR *R) {
 int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) {
   Proto *p = r->owner->p;
   TR R_, *R = &R_;
-  int k;
   unsigned char *code = NULL;
   void **kept = &luaJ_t2_stats(G(L)->jit)->mem;
   memset(R, 0, sizeof(*R));
-  if (g == NULL) luaJ_keepfn(L, NULL);
   if ((R->ver = newver(L, r, g)) == NULL) return 0;
   R->L = L; R->p = p; R->ref = r; R->head = r->head; R->end = r->end;
-  R->early = r->fun && g == NULL && r->owner->later == NULL;
+  R->early = r->fun && g == NULL;
   R->call = g ? g->call : VFLD;  /* (none, in a first version) */
   R->base = ci->func.p + 1; R->cl = clLvalue(s2v(ci->func.p));
   if ((R->mem = (TRChunk *)*kept) != NULL) { R->mem->next = NULL; *kept = NULL; }
@@ -186,10 +189,11 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     do {
       if (R->mem) { R->top = (char *)(R->mem + 1); R->left = R->mem->size; }
       R->nofns |= (R->rounds++ == VMAXROUNDS); R->again = 0; R->why = NULL;
+      R->nmade = 0;
       code = vregion(R);
+      if (code || R->again) settle(R);
     } while (R->again);  /* (before it had any code) */
-    for (k = 0; code != NULL && k < R->nfn; k++)
-      if (!luaJ_t2_adddep(L, r, (Proto *)(uintptr_t)R->fn[k])) code = NULL;
+    if (code != NULL && !luaJ_t2_adddeps(L, r, &R->ver->fns)) code = NULL;
   }
   if (luaJ_statson(L)) {
     const char *what = r->fun ? "function" : "loop";
@@ -200,14 +204,15 @@ int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const TRGuard *g) 
     else
       fprintf(stderr, "[jit] tier2: compiled %s at pc %d-%d (line %d): "
               "%d bytes, %d inlined, version %d\n", what, r->head + 1,
-              r->end + 1, line, (int)R->ver->size, R->nfn, r->nver + 1);
+              r->end + 1, line, (int)R->ver->size, R->ver->fns.n, r->nver + 1);
   }
   if (code == NULL) freever(G(L)->jit, R->ver);
   else {
     JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
     R->ver->next = r->ver; r->ver = R->ver; r->nver++; r->size += R->ver->size;
     costadd(2, R->ver->size);
-    t->ncompiled++; t->ninlcomp += (R->nfn > 0);
+    t->code += R->ver->size;
+    t->ncompiled++; t->ninlcomp += (R->ver->fns.n > 0);
     r->entry = code;
     if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, code);  /* (else the probe goes there) */
   }

@@ -13,11 +13,10 @@
 ** goes by way of a slot, with its tag ('vany', 'vsetany').
 **   Memory is of several kinds (VK_*), and the state has a version of each: a load of
 ** the same place in the same version is the same value.  A store makes a new version
-** of the kinds that it may change ('vwrite', 'vtagged').
+** of the kinds that it may change ('vwrite', 'vwriteat').
 */
 
 
-#define VAT_(f,pc)	((pc) - V->frames[f].scan->head)
 #define UPAT(op,ty,a,k)	vemit(V, op, ty, a, 0, 0, k, VK_UPAT, 0)
 #define VTMP	VSPARE	/* the first of these */
 
@@ -32,46 +31,34 @@ static void vchanges (VC *V, int which, VSet m) {
   int l;
   for (l = VLOOP; l; l = V->loops[l].outer) {
     const VLoop *L = &V->loops[l];
-    const VScan *S = V->frames[L->frame].scan;
-    int at = VAT_(L->frame, L->head);
+    VRow *w = &V->frames[L->frame].scan->rows[L->row];
     if (L->mem || (m & ~(which ? L->up : L->kill)) == 0) continue;
-    if (which) S->up[at] |= m;
-    else S->kill[at] |= (uint64_t)m;
-    V->redo = l; V->R->why = "v:again";
+    if (which) w->up |= m;
+    else w->kill |= (uint64_t)m;
+    (void)vagain(V, l);
   }
 }
 
 /* one that changes something: here, and no exit from before it is good after it */
 static VR veffect (VC *V, int op, int ty, VR a, VR b, VR c, int k) {
-  VR r = append(V, op, ty, a, b, c, k, V->st.block);
+  VR r;
+  VCHECKSUM(V->told = (VR)V->nir);
+  r = append(V, op, ty, a, b, c, k, V->st.block);
   vstored(V, r, V->st.snap);
   V->st.snap = 0;
   return r;
 }
 
-static void vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
-  VR r, sn = VHASX(op) ? vsnapnow(V) : 0;  /* (after it there is another one) */
-  vchanges(V, 0, VBIT(mem));
-  r = veffect(V, op, ty, a, b, c, k);
-  VNEW(r)->d = d; VNEW(r)->mem = V->st.v[mem]; VNEW(r)->exit = sn;
-  V->st.v[mem] = r;
-}
-
-/* 'r' changed memory of these kinds */
+/* memory of these kinds has changed: its version is 'r' now */
 static void vchangedby (VC *V, uint64_t kinds, VR r) {
   int k;
   vchanges(V, 0, kinds);
   for (k = 0; k < 64; k++) if (kinds >> k & 1) V->st.v[k] = r;
 }
 
-/* what was read of memory of these kinds does not hold any more */
-static void vclobber (VC *V, uint64_t kinds) {
-  int k;
-  for (k = 0; k < 64; k++) if (kinds >> k & 1) vchangedby(V, VBIT(k), vmarker(V));
-}
-
-/* A tag of type 'ty' (0: any; TY_MIX: a number) in a table became 'to' */
-static void vtagged (VC *V, int ty, int to, VR r) {
+/* the kinds that tell of a tag of type 'ty' (0: any; TY_MIX: a number) in a table, when it
+   becomes 'to' */
+static uint64_t vtagkinds (int ty, int to) {
   int num = ISNUMTY(ty) || ty == TY_MIX, tonum = ISNUMTY(to) || to == TY_MIX;
   uint64_t m = VBIT(VK_TAGS);
   if (ty == 0) m |= VBIT(VK_TAGINT) | VBIT(VK_TAGFLT) | VBIT(VK_NUM) | VBIT(VK_OTHER);
@@ -81,13 +68,31 @@ static void vtagged (VC *V, int ty, int to, VR r) {
     if (ty != TY_INT && to != TY_FLT) m |= VBIT(VK_TAG(TY_FLT));
     if (!tonum) m |= VBIT(VK_NUM) | VBIT(VK_OTHER);
   }
-  vchangedby(V, m, r);
+  return m;
+}
+
+/* An operation that changes memory.  'mem': the kind of the place that it writes to (W_PLACE:
+   'vwriteat' knows what else that changes), or -1: 'vopinfo' says what it changes */
+static VR vwrite (VC *V, int op, int ty, VR a, VR b, VR c, VR d, int k, int mem) {
+  VR sn = VHASX(op) ? vsnapnow(V) : 0;  /* (after it there is another one) */
+  VR r = veffect(V, op, ty, a, b, c, k);
+  uint64_t kinds = mem >= 0 ? VBIT(mem) : VBIT(VK_ARR);
+  if (vopinfo[op].memory & W_ITEMS)
+    kinds |= vtagkinds(0, 0) | VBIT(VK_ITEM(TY_INT)) | VBIT(VK_ITEM(TY_FLT)) |
+             VBIT(VK_ITEM(TY_TAB)) | VBIT(VK_KEYS);
+  if (op == VO_SET && c) kinds |= VFROM(VK_FIELD0) | VBIT(VK_WORLD);  /* (it may move the nodes) */
+  vmust(V, (mem >= 0) == !!(vopinfo[op].memory & W_PLACE), r, "changes other memory");
+  VNEW(r)->d = d; VNEW(r)->exit = sn;
+  if (mem >= 0) VNEW(r)->mem = V->st.v[mem];
+  vchangedby(V, kinds, r);
+  return r;
 }
 
 /* the kind of memory of a 'ty' at 'P' */
 static int vplacemem (const VPlace *P, int ty) {
   return P->kind == VP_ITEM ? ty == TY_MIX ? VK_NUM : VK_ITEM(ty) :
-         P->kind == VP_UPV ? ty == TY_MIX ? VK_UPNUM : VK_UPV(ty) : P->kind;
+         P->kind == VP_UPV ? ty == TY_MIX ? VK_UPNUM : VK_UPV(ty) :
+         P->kind == VP_ANY ? VK_FIELD0 : P->kind;
 }
 
 /* where VO_ITEMN and VO_PUTNUM have the number at 'P' */
@@ -106,7 +111,7 @@ static VPlace vfieldat (VR a, int off, int kind, const TValue *seen) {
 
 static VR vputop (VC *V, int op, int ty, const VPlace *P, VR c, VR d, int k, int mem) {
   VR r;
-  if (mem >= 0) { vwrite(V, op, ty, P->base, P->index, c, d, k, mem); r = V->st.v[mem]; }
+  if (mem >= 0) r = vwrite(V, op, ty, P->base, P->index, c, d, k, mem);
   else {
     r = append(V, op, ty, P->base, P->index, c, k, V->st.block);
     VNEW(r)->d = d;
@@ -127,18 +132,19 @@ static VR vputat (VC *V, const VPlace *P, VR v, int ty, int mem) {
   return vputop(V, VO_STAG, to, P, v, 0, P->tagoff, -1);
 }
 
-/* 'v' becomes the value at 'P', where one of type 'ty' is ('vtagged') */
+/* 'v' becomes the value at 'P', where one of type 'ty' is (0: any) */
 static void vwriteat (VC *V, const VPlace *P, VR v, int ty) {
-  int to = VI(v)->ty;
+  int to = VI(v)->ty, up = (P->kind == VP_UPV), item = (P->kind == VP_ITEM);
+  uint64_t more = 0;
   VR r = vputat(V, P, v, ty, vplacemem(P, to));
-  if (to != ty || to == TY_MIX) {
-    if (P->kind != VP_UPV) vtagged(V, ty, to, r);
-    else vchangedby(V, VBIT(VK_UPTAG), r);
+  if (to != ty || to == TY_MIX) vchangedby(V, up ? VBIT(VK_UPTAG) : vtagkinds(ty, to), r);
+  if (up || item) {  /* a number may also be read as one of its type, and the reverse */
+    if (to == TY_MIX) more = VBIT(vplacemem(P, TY_INT)) | VBIT(vplacemem(P, TY_FLT));
+    else if (ISNUMTY(to) || up) more = VBIT(vplacemem(P, TY_MIX));
   }
-  if (P->kind != VP_ITEM && P->kind != VP_UPV) return;
-  if (to == TY_MIX)  /* a number may also be read as one of its type, and the reverse */
-    vclobber(V, VBIT(vplacemem(P, TY_INT)) | VBIT(vplacemem(P, TY_FLT)));
-  else if (ISNUMTY(to) || P->kind == VP_UPV) vclobber(V, VBIT(vplacemem(P, TY_MIX)));
+  else if (ty == 0 || (ty == TY_NIL) != (to == TY_NIL)) more = VBIT(VK_KEYS);
+  if (P->kind == VP_ANY) more |= VFROM(VK_FIELD0);
+  if (more) vchangedby(V, more, vmarker(V));
 }
 
 /* the type of the value at 'P', '*ty' being that of the one seen there: what was stored
@@ -317,7 +323,7 @@ static void vitemchk (VC *V, VR t, VPlace *P, int *pty) {
     int kf;
     const VFrame *F = &V->frames[L->frame];
     if (L->run == ty && L->tab == t && inv == 0 && k == 0 &&  /* counted, and as they were */
-        F->seen[L->head - F->scan->head].at.tver == L->in.v[VK_TAG(ty)]) {
+        F->seen[L->row].at.tver == L->in.v[VK_TAG(ty)]) {
       P->guard = vhere(V, L->first); return;
     }
     V->st = L->in;
@@ -392,10 +398,10 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
     vsetany(V, t, 0, i, 0, v);
     return 0;
   }
-  P = vfieldat(WORLD(VO_FIND, TY_TAB, t, i, 0), 0, VK_FIELD0, &o);
+  P = vfieldat(WORLD(VO_FIND, TY_TAB, t, i, 0), 0, VP_ANY, &o);
   vcheckat(V, &P, &ty);
   if (V->R->why) return 1;
-  if (v == 0) {  /* (any field may be this one: it stays here) */
+  if (v == 0) {  /* (it stays here) */
     if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
     r = append(V, VO_LOAD, ty, P.base, 0, 0, ty == TY_BOOL ? P.tagoff : 0, V->st.block);
     vprove(V, r, P.guard);
@@ -403,7 +409,6 @@ static VR vkeyed (VC *V, VR t, VR i, VR v) {
     return r;
   }
   vwriteat(V, &P, v, ty);
-  vchangedby(V, VFROM(VK_FIELD0), vmarker(V));
   return 0;
 }
 
@@ -422,40 +427,45 @@ int vistab (VC *V, VR r) {
   return VI(r)->ty == TY_TAB || fail(V->R, "v:no table");
 }
 
-/* what is in slot 'at' (as k >> 2 of a VO_TMP), a 'ty', left there by 'g' */
-VR vtmp (VC *V, VR g, int at, int ty, VR sn) {
+/* what is in slot 'at' (as k >> 2 of a VO_TMP), a 'ty', left there by 'g': read in 'block' */
+VR vtmp (VC *V, VR g, int at, int ty, VR sn, int block) {
   VR r = appendx(V, VO_TMP, ty == TY_MIX ? TY_FLT : ty, g, 0, 0,
-                 at << 2 | (ty == TY_MIX), V->st.block, sn);
+                 at << 2 | (ty == TY_MIX), block, sn);
   if (ty == TY_NIL) return vconstbits(V, TY_NIL, 0);
   if (ty != TY_MIX) return r;
-  g = append(V, VO_TMPI, TY_INT, g, 0, 0, at << 2, V->st.block);
-  return append(V, VO_NUM, TY_MIX, r, g, 0, 0, V->st.block);
+  g = append(V, VO_TMPI, TY_INT, g, 0, 0, at << 2, block);
+  return append(V, VO_NUM, TY_MIX, r, g, 0, 0, block);
+}
+
+/* the memory that tells what field 'key' of a table and all that it leads to is */
+static uint64_t vlookups (VC *V, const TString *key) {
+  const uint64_t ups = VBIT(VK_UPNUM) | VBIT(VK_UPTAG) | VBIT(VK_UPAT) | (uint64_t)7 << VK_UPV(1);
+  return ((VBIT(VK_FIELD0) - 1) & ~ups) | VBIT(vfieldkind(V, key)) |
+         VBIT(vfieldkind(V, VEVENT(V, TM_INDEX)));
 }
 
 /* the item b + k of 't' of type 'ty', or that with the key 'name', wherever it is: by
    way of a slot */
 static VR vany (VC *V, VR t, VR b, VR name, int k, int ty) {
-  VR sn = vsnapnow(V), g = appendx(V, VO_GET, 0, t, b, name, k, V->st.block, sn), r;
+  const TString *key = name && ISK(name) && VI(name)->ty == TY_STR ?
+                       (const TString *)V->example[name] : NULL;
+  int at = key && strisshr(key) ?  /* (a long one may be there twice) */
+           vearliest(V, VO_GET, t, name, 0, vlookups(V, key), 0) : V->st.block;
+  VR sn = (at == V->st.block) ? vsnapnow(V) : V->blocks[at].snap;
+  VR g = appendx(V, VO_GET, 0, t, b, name, k, at, sn), r;
   vnewspare(V, 0);
   if (ty == TY_WAYS) {  /* (it stays, so in a slot of its own) */
     int to = vnewspare(V, 1);
     if (to == 0) return 1;
     VNEW(g)->d = (VR)to;
-    return vanyin(V, to, 0, V->st.block);
+    return vanyin(V, to, 0, V->st.block);  /* (here: checks of its type stay on their ways) */
   }
   if (ty >= TY_OPT) {  /* that, or a nil */
-    r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, V->st.block, sn);
-    g = appendx(V, VO_TMPIS, TY_INT, g, 0, 0, ty, V->st.block, sn);
-    return append(V, VO_OPT, TY_OPT, r, g, 0, 0, V->st.block);
+    r = appendx(V, VO_TMP, ty -= TY_OPT, g, 0, 0, 2, at, sn);
+    g = appendx(V, VO_TMPIS, TY_INT, g, 0, 0, ty, at, sn);
+    return append(V, VO_OPT, TY_OPT, r, g, 0, 0, at);
   }
-  return vtmp(V, g, 0, ty, sn);
-}
-
-/* any items may have changed by the last store to VK_ARR, to values of type 'ty' (0: any) */
-static void vitemsset (VC *V, int ty) {
-  vtagged(V, 0, ty, V->st.v[VK_ARR]);
-  vclobber(V, VBIT(VK_ITEM(TY_INT)) | VBIT(VK_ITEM(TY_FLT)) | VBIT(VK_ITEM(TY_TAB)) |
-              VBIT(VK_KEYS));
+  return vtmp(V, g, 0, ty, sn, at);
 }
 
 /* that item becomes 'v', by way of a slot, too */
@@ -465,10 +475,7 @@ static void vsetany (VC *V, VR t, VR b, VR name, int k, VR v) {
   vnewspare(V, 0);
   append(V, VO_PUT, 0, mix ? VI(v)->a : v, 0, 0, VTMP, V->st.block);
   if (mix) append(V, VO_PUT, 0, VI(v)->b, 0, 0, VTAGOF | VTMP, V->st.block);
-  vwrite(V, VO_SET, 0, t, b, name, 0, k, VK_ARR);
-  vitemsset(V, VI(v)->ty == TY_WAYS ? 0 : VI(v)->ty);
-  if (name)  /* (a new key may move the nodes) */
-    vclobber(V, VFROM(VK_FIELD0) | VBIT(VK_WORLD));
+  vwrite(V, VO_SET, 0, t, b, name, 0, k, -1);
 }
 
 /* the item b + k of 't' becomes 'v'; 'ty': what was there, TY_NIL: that or nil, or
@@ -485,7 +492,7 @@ static void vputitem (VC *V, VR t, VR b, lua_Integer k, VR v, int ty) {
     if (vt == TY_NIL) { WORLD(VO_BOUND, 0, t, b, (int)k - 1); ty = 0; }
     else {
       vislike(V, t, vt);
-      vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, VK_ARR);
+      vwrite(V, VO_GROW, ISNUM(v) ? TY_MIX : vt, t, b, 0, 0, (int)k - 1, -1);
       if (ISNUM(v)) ty = TY_MIX;
       else if (vt != TY_TAB && vt != TY_STR && vt != TY_BOOL) ty = 0;  /* (variants) */
     }
@@ -586,9 +593,7 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
     if (ty == TY_MIX && f->tag == 0 && !(f->types & 1 << TY_FLT) &&
         (is = vonetype(vtier1saw(VF->scan->p, V->pc))) > TY_OPT && is < TY_WAYS)
       ty = is - TY_OPT;  /* (it was the nil that failed) */
-    seen = vtypesat(V);
-    if (ty) seen |= ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty;
-    vgoesby(V, seen);
+    seen = vtypesat(V, ty == 0 ? 0 : ty == TY_MIX ? 1 << TY_INT | 1 << TY_FLT : 1 << ty);
     is = vonetype(seen);
     if (level > LEVEL_SEEN && is < TY_OPT) is = TY_WAYS;
     if (is >= TY_OPT) return vmanyitem(V, t, b, k, is, ty, o);
@@ -607,6 +612,15 @@ static VR vgetitem (VC *V, VR t, VR b, lua_Integer k, int ty, TValue *o) {
   return V->R->why ? 1 : vreadat(V, &P, ty);
 }
 
+/* may the key 'i', a number or a value of any type, be a float without an integer value? */
+static int vfltkey (VC *V, VR i) {
+  const TRFact *f = vfactat(V, siteof(VF->code + V->pc, AT_OPERAND));
+  lua_Integer n;
+  if (VI(i)->ty == TY_INT) return 0;
+  if (ISK(i)) return !luaV_flttointeger(knum(V, i), &n, F2Ieq);
+  return f != NULL && (f->failed & FAILED_KEY) != 0;
+}
+
 /* t[i], or 'v' is stored there */
 static VR vitem (VC *V, VR t, VR i, VR v) {
   TValue o;
@@ -614,7 +628,7 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
   VR b, r;
   int ty;
   if (!ISTAB(t)) return 1;
-  if (ISNUM(i)) i = vtoint(V, i);
+  if (ISNUM(i) && !vfltkey(V, i)) i = vtoint(V, i);
   if (V->R->why) return 1;
   if (VI(i)->ty != TY_INT) return vkeyed(V, t, i, v);
   b = vbase(V, i, &k);
@@ -640,7 +654,7 @@ static VR vitem (VC *V, VR t, VR i, VR v) {
 static VR vtake (VC *V, VR t, VR i) {
   lua_Integer k;
   VR r = vitem(V, t, i, 0), b = vbase(V, i, &k);
-  if (V->R->why || VI(r)->ty == TY_NIL) return (VR)!fail(V->R, "v:item type");
+  if (V->R->why || visnil(V, r)) return (VR)!fail(V->R, "v:item type");
   if (VI(r)->ty > TY_NIL) vsetany(V, t, b, 0, (int)k, vconstbits(V, TY_NIL, 0));
   else vputitem(V, t, b, k, vconstbits(V, TY_NIL, 0), VI(r)->ty);
   return r;
@@ -712,13 +726,13 @@ static int vnametypes (VC *V, const void *key, int types) {
   return V->names[vfieldkind(V, key)].types |= types;
 }
 
-/* the types that were seen of the field 'key' of 't', a set; '*o': its value in the table
+/* the types that the field 'key' of 't' has now, a set; '*o': its value in the table
    that was seen, or one like it.  '*has': that table, or what it inherits from, was looked
    at (1), and has the field by its metatable (2) */
 static int vfieldtypes (VC *V, VR t, VR key, TValue *o, int *has) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
-  int seen = vtypesat(V), i;
+  int seen = 0, i;
   TValue k;
   setnilvalue(o);
   *has = 0;
@@ -753,14 +767,13 @@ static VR vanyfield (VC *V, VR t, VR key) {
   int seen, ty, has;
   VR r;
   if (!ISTAB(t)) return 1;
-  seen = vfieldtypes(V, t, key, &o, &has);
+  seen = vtypesat(V, vfieldtypes(V, t, key, &o, &has));
   if (ISK(key) && (ty = vnametypes(V, V->example[key], seen)) && seen == 0)
-    seen = ty;
+    seen = vtypesat(V, ty);
   if ((seen & ~(1 << TY_NIL | 1 << TY_POS)) == (1 << TY_INT | 1 << TY_FLT) &&
       f && f->tag && novariant(f->tag) != LUA_TNIL)
     ty = TY_MIX;  /* (only an example had a nil: maybe one for another way) */
   else if ((ty = vonetype(seen)) == 0) ty = TY_FLT;  /* (it will tell) */
-  vgoesby(V, seen);
   if (seen != 0 && ISK(key) && strisshr((const TString *)V->example[key]) &&
       !(seen >> TY_POS & 1) &&
       ty != TY_NIL && ty != TY_WAYS &&
@@ -783,18 +796,19 @@ static VR vrawany (VC *V, VR t, VR key) {
   const Table *h = vtable(V, t);
   GCObject *ob = vseenobj(V, key);
   TValue o, k;
-  int seen = VFACT ? VFACT->types : 0, ty;  /* (and by tier 1 only if there is no example) */
+  int seen, ty;
   VR r;
   setnilvalue(&o);
   if (h && ob) {
     setgcovalue(V->R->L, &k, ob);
     vrawget(h, &k, &o);
-    seen |= 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
+    seen = 1 << (ttisnil(&o) ? TY_NIL : vtypeof(&o));
   }
-  else seen |= vtier1saw(VF->scan->p, V->pc);
+  else seen = vtier1saw(VF->scan->p, V->pc);
+  if (VFACT != NULL) seen = vtypesat(V, seen);  /* (only then: one type is much faster) */
   if ((ty = vonetype(seen)) == 0) ty = TY_NIL;  /* (it will tell) */
-  vgoesby(V, seen);
-  r = vany(V, t, 0, VI(key)->ty == TY_STR ? key : vways(V, key), VRAW, ty);
+  r = vany(V, t, 0, VI(key)->ty == TY_STR || VI(key)->ty == TY_INT ? key :
+           vways(V, key), VRAW, ty);
   return vanylike(V, r, &o);
 }
 
@@ -908,7 +922,19 @@ static void vputfield (VC *V, VR t, const VPlace *P, VR v, int ty) {
   vbarrier(V, t, v, VB_TABLE);
   if (ty != TY_MIX || P->off >= VFIELD / 2) v = vonlyflt(V, v);
   vwriteat(V, P, v, ty);
-  if (ty == 0 || (ty == TY_NIL) != (VI(v)->ty == TY_NIL)) vclobber(V, VBIT(VK_KEYS));
+}
+
+/* The type to expect of field 'key' of 't', which has nil in the table that was seen.  If that is
+   the model of a table made here, the nil is what it was made with, and what was stored there
+   since then is not known, but its type is probably that of the other fields of this name */
+static int vstoredty (VC *V, VR t, const TString *key) {
+  const Table *h = vtable(V, t);
+  int ty;
+  VR r;
+  if (ISFRESH(t)) return TY_NIL;
+  for (r = V->chain[VO_NEW]; r && V->example[r] != h; r = VI(r)->prev) ;
+  ty = r ? vonetype(vnametypes(V, key, 0) & ~(1 << TY_NIL)) : 0;
+  return ty != 0 && ty < TY_OPT ? ty : TY_NIL;
 }
 
 /* field 'key' of table 't': loaded, or 'v' is stored.  'guard': what 't' needs */
@@ -933,6 +959,7 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
   seen = f && ISNUMTY(ty) && (f->failed & FAILED_INT) ? nums : 1 << ty;
   seen = vnametypes(V, key, seen);  /* (integers at first, and then floats: most often in
                                        the fields of this name everywhere) */
+  if (ty == TY_NIL && !meta) ty = vstoredty(V, t, key);
   if (!ISFRESH(t)) {
     if (v && f && ((f->failed & FAILED_OTHER) || f->level > LEVEL_SEEN))
       ty = 0;  /* (it was another each time) */
@@ -945,7 +972,11 @@ VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard) {
       P.guard = vemit(V, VO_TAG, TY_STR, P.base, 0, 0, P.off + (int)offsetof(Node, u.key_tt),
                       VK_TAGS, P.guard);
   }
-  if (v) { vputfield(V, t, &P, v, ty); return 0; }
+  if (v) {
+    (void)vnametypes(V, key, VI(v)->ty == TY_MIX ? nums : 1 << VI(v)->ty);
+    vputfield(V, t, &P, v, ty);
+    return 0;
+  }
   if (ty != TY_NIL) return vreadat(V, &P, ty);
   if (!meta) return vinherit(V, t, key);
   V->R->why = "v:field"; return 1;  /* (metamethods are not inherited) */
@@ -964,6 +995,19 @@ static VR vrawnamed (VC *V, VR t, const TString *key) {
   return vreadat(V, &P, ty);
 }
 
+/* is 's' one of the three slots that a 'for' loop around here has for itself?  2: the one of a
+   counter's index, which is a variable, too */
+int vforslot (const VC *V, int s) {
+  int l;
+  for (l = VLOOP; l; l = V->loops[l].outer) {
+    const VLoop *L = &V->loops[l];
+    if (L->own < 0 || s < L->own || s > L->own + 2) continue;
+    if (s < L->own + 2) return 1;
+    return GET_OPCODE(V->frames[L->frame].code[L->head - 1]) == OP_FORPREP ? 2 : 1;
+  }
+  return 0;
+}
+
 /* the slot of the region's function that upvalue 'n' is, now at 'o', or -1.  When a check
    of that failed: as where the closure is made (each turn of a loop may make one, and
    that of the turn before has its own variables).  What a loop around here or the call that
@@ -972,16 +1016,14 @@ static int vupslot (const VC *V, int n, const TValue *o) {
   const Proto *p = V->frames[0].scan->p, *q = VF->scan->p;
   const TValue *base = s2v(V->R->base);
   const VFrame *F = VF;
-  int i = 0, l, s = (o >= base && o < s2v(V->R->base + p->maxstacksize)) ?
-                    (int)((const StackValue *)o - V->R->base) : -1;
+  int i = 0, s = ((uintptr_t)o >= (uintptr_t)base &&  /* ('o' may be anywhere) */
+                  (uintptr_t)o < (uintptr_t)s2v(V->R->base + p->maxstacksize)) ?
+                (int)((const StackValue *)o - V->R->base) : -1;
   if ((VFAILED & FAILED_OTHER) && q->upvalues[n].instack)
     for (; i < p->sizep; i++) if (p->p[i] == q) { s = q->upvalues[n].idx; break; }
-  for (l = VLOOP; l; l = V->loops[l].outer) {
-    int a = V->loops[l].a;
-    if (a >= 0 && (s == a || s == a + 1)) return -1;
-  }
+  if (vforslot(V, s) == 1) return -1;
   while (F->parent > 0) F = &V->frames[F->parent];
-  return V->frame > 0 && s >= VFUNC(F) - (F->pcall == 1) ? -1 : s;
+  return V->frame > 0 && s >= VCFUNC(F) ? -1 : s;
 }
 
 /* the variable in slot 's' of a frame around this one is read, or 'v' is stored */
@@ -989,7 +1031,7 @@ static VR vslotvar (VC *V, int s, VR v) {
   if (v == 0) return RDSLOT(s);
   vchanges(V, 1, VSBIT(s));
   V->written |= VSBIT(s);
-  V->st.s[s] = v; V->st.snap = 0;
+  WRSLOT(s, v); V->st.snap = 0;
   return 0;
 }
 

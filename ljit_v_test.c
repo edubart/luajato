@@ -38,6 +38,47 @@ void vprogress (CallInfo *ci, TRGuard *g) {
   abort();
 }
 
+/*
+** C code that is called where values may be in registers only (JIT_QUIET): it must not
+** collect, raise, call hooks or Lua code, or move the stack.  Some of that shows at once, a
+** raise at the next such call: this one has not come back.  Marks that count as true, too,
+** show what puts back a 0 or 1: a full collection, and a hook.  (With assertions there is no
+** mark for the collection: 'luaC_step' asserts that there is none, also where the collector is
+** off, as in luaJ_f_calls.)  luaJ_h_pushpcall is not one of them, as it sets L->ci
+*/
+#define QUIETMARK	2
+#if defined(LUAI_ASSERT)
+#define QUIETGC	0
+#else
+#define QUIETGC	QUIETMARK
+#endif
+static _Thread_local struct { int line; StkId stack; CallInfo *ci; lu_byte hooks; } quiet;
+
+void luaJ_mayact (const char *what) {
+  int line = quiet.line;
+  if (line == 0) return;
+  quiet.line = 0;
+  fprintf(stderr, "quiet call check: C code that is called at line %d of ljit_?_t%c*.c %s%s\n",
+          line >> 8, line & 0xff, what, *what == 'r' ? "" : ", or has raised");
+  abort();
+}
+
+void luaJ_h_quiet (lua_State *L, int line) {
+  global_State *g = G(L);
+  if (line) {
+    luaJ_mayact("raises, or calls Lua code");
+    quiet.line = line; quiet.stack = L->stack.p; quiet.ci = L->ci; quiet.hooks = L->allowhook;
+    if (quiet.hooks) L->allowhook = QUIETMARK;
+    g->gcemergency = QUIETGC;
+    return;
+  }
+  if (g->gcemergency != QUIETGC) luaJ_mayact("does a full collection");
+  if (quiet.hooks && L->allowhook != QUIETMARK) luaJ_mayact("calls a hook");
+  if (L->stack.p != quiet.stack) luaJ_mayact("moves the stack");
+  if (L->ci != quiet.ci) luaJ_mayact("leaves another frame");
+  L->allowhook = quiet.hooks; g->gcemergency = 0; quiet.line = 0;
+}
+
 /* LUA_JIT_VCHECK=0: no VO_VERIFY, so that values get the same places as in other builds */
 int vckoff (void) {
   static int off = -1;
@@ -290,7 +331,7 @@ static VAt vplacein (const VC *V, VR r) {
     case VO_ITEM: k = -1; P.ty = 0; break;
     case VO_RUN: case VO_RUNM: P.ty = k; k = 0; break;
     case VO_ALL: k = (k & 255) - 127 - 1; break;
-    case VO_KEY: P.in = IN_NODES; P.at = (uint64_t)(k >> 8); P.ty = 0; return P;
+    case VO_KEY: P.in = IN_NODES; P.at = (uint32_t)k >> 8; P.ty = 0; return P;
     case VO_LID: P.in = IN_NODES; P.ty = 0; return P;
     case VO_ATIS: case VO_ATTAG: P.in = IN_FOUND; P.ty = k; return P;
     case VO_LOAD: case VO_STORE: case VO_TAG: case VO_STAG:
@@ -303,7 +344,8 @@ static VAt vplacein (const VC *V, VR r) {
              x->op == VO_UPV ? IN_UPVAL : IN_ELSE;
       if (x->op == VO_PTR && !ISK(x->a)) {
         const VIns *y = VI(x->a);
-        if (y->op == VO_PTR && VI(y->a)->ty != TY_TAB) P.in = IN_UPVAL;  /* (of a function) */
+        if (y->op == VO_PTR && VI(y->a)->ty != TY_TAB && !ISK(y->a)) P.in = IN_UPVAL;  /* (of a
+                       function; a constant one is that of strings, the metatable) */
         else if (y->ty == TY_TAB) {
           P.in = x->k == (int)offsetof(Table, array) ? IN_ARRAY :
                  x->k == (int)offsetof(Table, node) ? IN_NODES : IN_ELSE;
@@ -437,7 +479,7 @@ static VR vframefn (const VC *V, VR f) {
   int s = VFUNC(VF);
   VR r;
   if (V->frame == 0) return 0;
-  r = V->st.s[s];
+  r = V->st.s[s].raw;
   if (r != VDEAD && (r & VLAZY)) r = V->loops[r & 0xff].phiof[s];  /* (no loop changes it) */
   return r == f || vinslot(V, f, s) ? V->callee[V->frame] : 0;
 }
@@ -466,6 +508,10 @@ void vmade (VC *V, VR r) {
     st = &V->loops[l].in; at = V->loops[l].pre;
   }
   memcpy(Q->before, &st->v[VK_TAGINT], sizeof(Q->before));
+  vmust(V, !(vopinfo[i->op].memory & (W_PLACE | W_ARRAY | W_ITEMS)) || V->told == r ||
+           VISMADE(i->a) || (x->op == VO_PTR && VISMADE(x->a)) ||
+           (i->op == VO_STAG && VI(r - 1)->op == VO_STORE && VI(r - 1)->a == i->a),
+        r, "changes memory, which has no new version");
   if (i->op == VO_LID) Q->nodes = sizenode(vtable(V, i->a));
   if (V->R->why || !(vopinfo[i->op].memory & N_OBJECT)) return;
   if (x->op == VO_PTR && x->ty == TY_TAB && VI(x->a)->ty == TY_TAB &&
@@ -485,6 +531,7 @@ void vprove (VC *V, VR r, VR guard) {
   if (V->R->why || !(needs & (N_PLACE | N_TYPE | N_UPVALS | N_VALUE))) return;
   if (r < V->mark.nir) vkeep(V, Q, sizeof(*Q));
   Q->guard = guard ? guard : VF->guard; Q->a = i->a; Q->early = 0;
+  Q->here = guard && VI(guard)->op == VO_NOP && !VISCHK(i->op);  /* (a check may go early) */
   if (needs & N_UPVALS) {
     int ty = VI(i->a)->ty;
     VR fn;
@@ -493,6 +540,8 @@ void vprove (VC *V, VR r, VR guard) {
     Q->by = vsaysfn(V, i->a, NULL);
     /* (newer than what the call checked: read again in the function, so never before that) */
     if ((fn = vframefn(V, i->a)) != 0 && (Q->by == 0 || i->a > fn)) Q->guard = Q->by = fn;
+    else if (Q->by && Q->by == V->proof[i->a].fn && i->a > Q->by)  /* ('vnewfn') */
+      Q->guard = Q->by;
   }
   else if ((needs & N_VALUE) && i->k) Q->by = vsaysnot0(V, VI(i->k)->b, 0);
   else {
@@ -516,8 +565,10 @@ static int vbefore (const VC *V, VR u, VR r) {
 /* is 'r' behind 'by' because of the guards that it and its operands name? */
 static int vnames (const VC *V, VR r, VR by) {
   const VProof *Q = &V->proof[r];
+  int here;
   if (r == 0 || ISK(r)) return 0;
-  return r == by || (Q->guard && vbefore(V, by, Q->guard) && vbefore(V, Q->guard, r)) ||
+  here = Q->here && VI(by)->block == VI(Q->guard)->block;
+  return r == by || (Q->guard && (here || vbefore(V, by, Q->guard)) && vbefore(V, Q->guard, r)) ||
          (Q->a && vnames(V, Q->a, by)) || VI(r)->b == by;
 }
 
@@ -527,10 +578,13 @@ static void vlintproof (VC *V, VR r) {
   const VIns *i = VI(r);
   int needs = vopinfo[i->op].memory, j, n;
   VR o[4];
+  vmust(V, i->op != VO_ARG || (i->next && (n = VI(i->next)->op, n == VO_ARG || n == VO_FAST ||
+           n == VO_CHANGE)), r, "is parted from what takes it");
   vmust(V, vbefore(V, Q->obj, r) && vbefore(V, Q->by, r), r, "comes before what makes it safe");
   vmust(V, i->ty != TY_POS || i->op == VO_NODE || i->op == VO_NEXT || i->op == VO_PHI ||
            i->op == VO_SLOT, r, "is no node of a table");
-  if (Q->by && !VISEFF(i->op) && !(needs & N_VALUE))  /* (these stay where they are made) */
+  if (Q->by && (VISCHK(i->op) || !VISEFF(i->op)) && !(needs & N_VALUE))
+    /* (these stay where they are made) */
     vmust(V, vnames(V, r, Q->by), r, "has not the guard that it needs");
   if ((needs & N_PLACE) && Q->by == 0)
     vmust(V, ISK(i->a) || i->k == (int)offsetof(Table, metatable), r, "was not proved");
@@ -612,6 +666,7 @@ static l_noret vplacefailed (VC *V, const char *what, VR o, VR is, VR r, int b) 
 /* the place of 'r', or -1: it needs none, or has one of its own */
 static int vplaceof (VC *V, VR r) {
   int c = V->loc[r];
+  if (VI(r)->op == VO_ANY || VI(r)->op == VO_SLOTA) return 15 - c;  /* (a spare slot) */
   if (VNOWHERE(r) || VI(r)->ty == TY_WAYS || VI(r)->ty == TY_OBJ || VISPUT(VI(r)->op) ||
       VI(r)->op == VO_FNEW) return -1;
   if (c == VNOLOC || c == VSPILL || (VI(r)->ty == TY_BOOL && c < 0 && -1 - c < V->top) ||
@@ -698,8 +753,11 @@ static int vlintjoin (VC *V, VR *in, char *seen, const VR *has, int to) {
 static void vlintloses (VC *V, VR *has, VR r) {
   const VIns *i = VI(r);
   int c = i->op == VO_LIB ? vlib[i->k].code : 0, at;
-  if ((i->op == VO_PUT || i->op == VO_COPY || i->op == VO_EXTRA) && !(i->k & VSPARE) &&
-      (i->k & (VTAGOF - 1)) < V->top) has[16 + (i->k & (VTAGOF - 1))] = 0;
+  if (i->op == VO_PUT || i->op == VO_COPY || i->op == VO_EXTRA) {
+    if (i->k & VSPARE) has[16 + V->top + (i->k & 0xff)] = 0;
+    else if ((i->k & (VTAGOF - 1)) < V->top) has[16 + (i->k & (VTAGOF - 1))] = 0;
+  }
+  if (i->op == VO_GET) has[16 + V->top + i->d] = 0;
   if (i->op == VO_FAST || i->op == VO_CHANGE || i->op == VO_NEW || c == C_STRINGS ||
       c == C_CALL || (c == C_MOD && !(ISK(i->b) && knum(V, i->b) >= 1 && ispow2f(knum(V, i->b)))))
     for (at = 8 + vfloats(V, r); at < 16; at++) has[at] = 0;
@@ -724,7 +782,7 @@ static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
     vlintloses(V, has, r);
     if (sure && vexitof(VI(r))) vlintexit(V, has, r, VI(r)->exit, b);
     if (r == tested) skip = 1;  /* (one item for all from here on) */
-    if (!skip && !vnoreg(V, r) && (at = vplaceof(V, r)) >= 0) has[at] = r;
+    if (!skip && (VI(r)->ty == TY_WAYS || !vnoreg(V, r)) && (at = vplaceof(V, r)) >= 0) has[at] = r;
   }
   if (sure && VENDEXIT(V, b)) vlintexit(V, has, B->last, B->snap, b);
   if (B->term == VT_EXIT || B->term == VT_LAST) return 0;
@@ -744,23 +802,6 @@ static int vlintblock (VC *V, VR *in, char *seen, VR *has, int b, int sure) {
   return more;
 }
 
-/* Block 'b' gives spare slots the values of the next turn: no exit after that may need what was
-   there before */
-static void vlintspares (const VC *V, int b) {
-  const VBlock *B = &V->blocks[b];
-  VR put[VMAXSPARE] = {0}, r;
-  int j;
-  for (r = B->first; r; r = VI(r)->next) {
-    int sn = vexitof(VI(r)) ? VI(r)->exit : r == B->last && VENDEXIT(V, b) ? B->snap : 0;
-    if (VI(r)->op == VO_PUT && (VI(r)->k & VSPARE)) put[VI(r)->k & 0xff] = r;
-    for (j = 0; sn && j < V->snaps[sn].n; j++) {
-      VR v = V->snapslots[V->snaps[sn].at + j].v;
-      vmust(V, v == 0 || v >= VDEAD || VI(v)->ty != TY_WAYS || put[VSPARED(VI(v))] <= v, v,
-            "is overwritten before an exit that needs it");
-    }
-  }
-}
-
 /* is every value still where it is read? */
 int vlintregs (VC *V) {
   size_t n = (size_t)VPLACES(V);
@@ -777,7 +818,6 @@ int vlintregs (VC *V) {
       more |= vlintblock(V, in, seen, has, b, sure);
     }
   } while (more || !sure++);
-  for (b = 0; b < V->nblocks; b++) vlintspares(V, b);
   return 1;
 }
 
@@ -796,7 +836,7 @@ void vmust (const VC *V, int ok, VR r, const char *what) {
 void vlintnames (const VC *V) {
   int s;
   for (s = 0; s < V->nobnames; s++) {
-    VR r = V->st.s[s], t = VOBNAME(r) ? OB(r)->real : 0;
+    VR r = V->st.s[s].raw, t = VOBNAME(r) ? OB(r)->real : 0;
     vmust(V, t == 0 || !vdom(V, VI(t)->block, V->st.block), r, "is an old name of a table");
   }
 }
@@ -824,7 +864,12 @@ uint64_t vlintsum (const VC *V) {
     h = sumof(h, L, offsetof(VLoop, in)); h = sumof(h, L->phiof, sizeof(L->phiof));
     h = sumof(h, &L->nphi, sizeof(L->nphi));
   }
-  for (r = V->chain[VO_NEW]; r; r = VI(r)->prev) h = sumof(h, vmodel(V, r), sizeof(VModel));
+  for (r = V->chain[VO_NEW]; r; r = VI(r)->prev) {
+    VModel m;
+    memcpy(&m, vmodel(V, r), sizeof(m));
+    m.t.flags = 0;  /* ('fasttm' notes there what is absent, for itself) */
+    h = sumof(h, &m, sizeof(m));
+  }
 #if defined(LUAJ_T2CHECK)
   h = sumof(h, V->proof, n * sizeof(VProof));
 #endif
@@ -861,6 +906,12 @@ static uint64_t mixbits (uint64_t x) {
 /* 1 to 1023, small ones as likely as large ones */
 static uint32_t forcenum (uint64_t h) {
   return 1 + ((uint32_t)(h >> 8) & ((1u << (h & 0xff) % 11) - 1));
+}
+
+unsigned luaJ_moment (unsigned n, uint64_t place) {
+  static uint64_t count = 0;
+  if (n <= INT_MAX) return n;
+  return forcenum(mixbits(mixbits(n) + (place ? place : ++count))) - 1;
 }
 
 /* a stencil 'st' that counts for the exit 'x', before the item 't' */
@@ -924,7 +975,7 @@ static int forces (void) {
 /* true for one of 'n' places: 'what' decides at 'pc' of 'frame' */
 static int vchance (const VC *V, int frame, int pc, unsigned what, unsigned n) {
   const TR *R = V->R;
-  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why || V->redo) return 0;
+  if (!forces() || !forcing.all || !(forcing.seed & 1) || R->why) return 0;
   return (mixbits(mixbits(forcing.seed << 32 |
                           (uint32_t)V->frames[frame].scan->p->linedefined) +
                   ((uint64_t)pc << 32 | (uint64_t)R->ref->nver << 16 | (uint64_t)frame << 2 |
@@ -954,9 +1005,9 @@ int vchancepeel (const VC *V, int pc) { return vchance(V, V->frame, pc, 2, 8); }
 int vchancereal (VC *V, int pc) {
   int s;
   for (s = 0; s < V->nobnames; s++)
-    if (VISOBJ(V->st.s[s]) && vchance(V, V->frame, pc + s, 3, 32)) {
-      vreal(V, V->st.s[s]);
-      if (V->R->why && !V->full) { vcut(V, VTHISINSTR); vforgive(V); }
+    if (VISOBJ(V->st.s[s].raw) && vchance(V, V->frame, pc + s, 3, 32)) {
+      vreal(V, V->st.s[s].raw);
+      if (V->R->why && V->cure != CURE_FULL) { vcut(V, VTHISINSTR); vforgive(V); }
       break;
     }
   return V->R->why == NULL;
@@ -966,14 +1017,12 @@ int vchancereal (VC *V, int pc) {
    another type.  Not what a loop around here has for itself: no instruction asks for that */
 void vchancetype (VC *V, int pc) {
   static const unsigned char other[] = {TY_INT, TY_FLT, TY_STR, TY_TAB, TY_BOOL, TY_NIL, TY_FN};
-  int s, l;
+  int s;
   for (s = 0; s < V->top; s++) {
-    VR r = V->st.s[s];
+    VR r = V->st.s[s].raw;
     if (!VKNOWN(r) || !VGUESSED(r) || VI(r)->guess != 0 ||
-        !vchance(V, V->frame, pc + s * 8, 3, 8)) continue;
-    for (l = VLOOP; l; l = V->loops[l].outer)
-      if (V->loops[l].a >= 0 && s >= V->loops[l].a && s <= V->loops[l].a + 2) break;
-    if (l == 0) vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
+        !vchance(V, V->frame, pc + s * 8, 3, 8) || vforslot(V, s)) continue;
+    vwant(V, r, other[(forcing.seed + (unsigned)s + (unsigned)pc) % sizeof(other)]);
   }
 }
 

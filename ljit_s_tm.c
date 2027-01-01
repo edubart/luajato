@@ -154,9 +154,23 @@ JIT_STENCIL(vanyeq_5) {
 /* is it the integer PC0 (a small one: a float has it, too)? */
 JIT_STENCIL(vanyeqi_5) {
   const TValue *a = JIT_vRA;
-  const lua_Integer k = l_castU2S(JIT_U64(PC0));
+  const lua_Integer k = l_castU2S(JIT_V64(PC0));
   if (jit_likely(ttisinteger(a))) I(5) = ivalue(a) == k;
   else I(5) = ttisfloat(a) && luai_numeq(fltvalue(a), cast_num(k));
+  JIT_NEXT();
+}
+/* are the values in slots RA and RB equal, whatever their '__eq'? */
+JIT_STENCIL(vraweq_5) {
+  const TValue *a = JIT_vRA, *b = JIT_vRB;
+  int same;
+  if (jit_likely(rawtt(a) == rawtt(b) && !ttisfloat(a) && !ttislngstring(a)))
+    same = a->value_.i == b->value_.i || ttisnil(a) || ttisboolean(a);
+  else if (ttype(a) != ttype(b)) same = 0;
+  else {
+    T_COLDREGS();
+    T2_KEEP(same = luaV_rawequalobj(a, b))
+  }
+  I(5) = same;
   JIT_NEXT();
 }
 JIT_STENCIL(vbool_5) { I(5) = rawtt(JIT_vRA) >> 4; JIT_NEXT(); }
@@ -314,6 +328,22 @@ JIT_STENCIL(nm##_5_##t) {  \
   VGETS_(vgets, t, (uintptr_t)I(5), VSHORT, 0)  \
   VGETS_(vgetsr, t, (uintptr_t)I(5), VSHORT, 1)  \
   VGETF_(vgetv, t, (uintptr_t)I(5), , 0, t_hgetobj(h, key, ctb(key->tt)), 0)
+/* slot RA becomes the item I5 of table t, without metatables */
+#define VGETI(t)  \
+JIT_STENCIL(vgetir_5_##t) {  \
+  const Table *h = PH(t);  \
+  lua_Unsigned u = l_castS2U(I(5)) - 1u;  \
+  setnilvalue(JIT_vRA);  \
+  if (jit_likely(u < h->asize)) {  \
+    lu_byte tt = *getArrTag(h, u);  \
+    JIT_vRA->value_ = *t_arrval(h, u);  \
+    if (!tagisempty(tt)) { settt_(JIT_vRA, tt); }  \
+  }  \
+  else if (!isdummy(h)) {  \
+    const TValue *v = t_hgetint(h, l_castU2S(u + 1u));  \
+    if (v != NULL && !isempty(v)) { setobj(L, JIT_vRA, v); }  \
+  }  \
+  JIT_NEXT(); }
 /* needs a store of 'r' to 'h' no barrier? */
 #define NOBARRIER(h,r)	(!isblack(obj2gco(h)) || !iscollectable(r) || !iswhite(gcvalue(r)))
 /* the field I5, as in 'vgets' and 'vgetv', becomes slot RA; or X1: tier 1 does it */
@@ -475,7 +505,7 @@ JIT_STENCIL(vbnd_##x##_##t) {  \
   VGROW(x, t) VGET(x, t) VSET(x, t) VGETAS(x, t)  \
   T2_FD7(VF, x, t) T2_IS(VI, x, t)
 #define VTABLE(t)  \
-  VGETF(t) VSETV(t) T2_IR(VPLACE, t) VPLACE(t, k) T2_IS(VBND, t) VBND(t, k)
+  VGETF(t) VGETI(t) VSETV(t) T2_IR(VPLACE, t) VPLACE(t, k) T2_IS(VBND, t) VBND(t, k)
 T2_ID(VTABLE)
 
 /* }====================================================== */

@@ -161,6 +161,8 @@ typedef struct TRSite { const Instruction *pc; int part; } TRSite;
 #define FAILED_FLT	(1 << TY_FLT)
 #define FAILED_NUM	8	/* a number of either type, or one of several types */
 #define FAILED_TYPE	(FAILED_OTHER | FAILED_NUM)
+#define FAILED_ABSENT	16	/* an item, where '__index' or '__newindex' is a function */
+#define FAILED_KEY	16	/* AT_OPERAND: that is a key, a float without an integer value */
 #define FAILED_PLACE	32	/* a field where it was seen; an item that exists */
 #define FAILED_TURNS	64	/* in many turns of a loop in a row; then as FAILED_ALL */
 #define FAILED_EARLY	128	/* all items of a loop, before it; a layout */
@@ -175,15 +177,14 @@ typedef struct TRCheck {
   unsigned char ty;    /* of a slot: the type that it did not have, or 0 */
 } TRCheck;
 
-/* What checks at one site have taught.  A version is compiled from these and changes none, so
-   that it comes out the same when it is begun again ('R->again'); 'vfnreal' adds some */
+/* What checks at one site have taught.  They are only read while a version is compiled from
+   them, so that it comes out the same when it is begun again; 'settle' adds what that found */
 typedef struct TRFact {
   TRSite at;
   int failed;          /* the bits above */
   int level;
   uint32_t tag;        /* 0x100 and the tag that was there last, or 0 */
   int types;           /* the types that it had, or that a slot did not have */
-  int used;            /* those that the version went by: for the next one only */
 } TRFact;
 
 /* a function that the CALL 'at' has met */
@@ -206,6 +207,7 @@ typedef struct TRVer {
   size_t size;
   struct TRGuard *guards;
   struct VTpl *tpls;
+  T2Fns fns;
   TRCheck *checks; int ncheck, maxcheck;  /* those of its exits */
   int nseen;
   uint64_t seen[MAXSEEN];  /* 'luaJ_changes' when all that leads to a
@@ -214,9 +216,11 @@ typedef struct TRVer {
   struct { int check, tag, n; } failed[MAXFAILED];  /* which ones, with what tag last,
                                    and how often */
   int nt1;             /* instructions of loops that run as in tier 1 */
+  int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */
   TRCallee *callee; int ncallee;  /* behind 'fact' */
   int nfact, maxfact;
-  TRFact fact[1];      /* [maxfact]: what it was compiled with */
+  TRFact fact[1];      /* [maxfact]: what it was compiled with, and for the next one the types
+                          that it went by */
 } TRVer;
 
 /* a way out where the region may learn */
@@ -229,7 +233,8 @@ typedef struct TRGuard {
   int call;            /* the slots of the region's function from here on belong to a call */
   int tried;
   uint32_t n;          /* failures */
-  uint32_t nturn; lua_Unsigned turn;  /* of FAILED_TURNS: how many in a row, the last turn */
+  lua_Unsigned turn;   /* the turn of the region's loop that failed last, by its counter */
+  lua_Unsigned nturn;  /* turns between all failures; of FAILED_TURNS: how many in a row */
 #if defined(LUAJ_T2CHECK)
   uint64_t frame; uint32_t same;  /* 'vprogress' */
 #endif
@@ -280,23 +285,25 @@ typedef struct Exit {
    instruction there does what it seldom does (a table grows, an error, a hook).  All of them
    have to bring the program on ('vprogress') */
 enum { EX_T1, EX_INTERP, EX_GUARD };
-#define TR_MAXFN	40
 typedef struct TRChunk { struct TRChunk *next; size_t size; } TRChunk;
+
+#define VMAXFNS	16	/* closures that are not made */
 
 typedef struct TR {
   lua_State *L;
   Proto *p; LClosure *cl; StkId base;  /* the running function, and its frame */
   JitT2Ref *ref; TRVer *ver;
   int head, end;
-  const Proto *fn[TR_MAXFN]; int nfn;  /* functions whose code is in the region */
   int early;           /* the function has just begun: earlier calls, or others, have left what
                           is in the slots after its arguments */
   int call;            /* from this slot on they are those of a call that runs (TRGuard) */
-  int again, rounds;   /* once more, as a closure has to be made ('vfnreal'); how often so far */
+  int again, rounds;   /* once more, with closures or tables made ('vfnreal'); how often so far */
+  int *goesby;         /* of each fact: the types that 'vtypesat' told */
+  const Instruction *made[VMAXFNS]; int nmade;  /* the OP_CLOSURE of such closures */
   int nofns;           /* no closure is a value */
+  int notabs;          /* no new table is one: the program asks how much memory is in use */
   int steps;           /* instructions compiled so far, see VMAXSTEPS */
   int usesci;          /* a value is in the register of 'ci' */
-  int looksahead;      /* it has a VO_ALL, VO_RUN or VO_RUNM */
   int pc, role, pop;   /* of the items emitted now; the frame pushed */
   Item *items; int nitems, maxitems;
   Exit *exits; int nexits, maxexits;
@@ -331,7 +338,6 @@ __extension__ typedef unsigned __int128 VSet;  /* of slots of a frame */
 #define VFLD	188	/* names below: slots of all frames; from it on: fields of objects */
 #define VNAMES	284
 #define VMAXFR	64	/* frames */
-#define VMAXFNS	16	/* closures that are not made */
 #define VMAXROUNDS	4	/* until all closures of a version are made */
 #define VMAXSTEPS	16	/* times the largest region: instructions compiled, those of
 				   loops that begin again counted each time */
@@ -360,8 +366,7 @@ enum {
   VO_MAX };
 
 /* what an operation is, which of its operands are values, and its template ('ljit_v_ops.h') */
-enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_WORLD = 16, V_PART = 32,
-  V_LONG = 64, V_RAND = V_VAL | V_WORLD };
+enum { V_DO, V_VAL = 1, V_CHK = 2, V_PUT = 4, V_EXIT = 8, V_PART = 16, V_LONG = 32 };
 enum { U_AB = 3, U_AC = 5, U_ABC = 7, U_ACD = 13, U_ABCD = 15 };
 enum { H_K = 1, H_SLOT = 2, H_TAG = 4, H_KTAG = 8, H_MEMA = 16, H_MEMB = 32, H_WHY = 64,
   H_T1 = 128, H_A5 = 256, H_B5 = 512, H_C5 = 1024, H_IN5 = 2048,
@@ -370,8 +375,9 @@ enum { N_OBJECT = 1, N_PLACE = 2, N_TYPE = 4, N_UPVALS = 8, N_VALUE = 16,  /* ne
   P_PLACE = 32, P_TYPE = 64,  /* says */
   M_OBJ = N_OBJECT, M_PTR = N_OBJECT | N_UPVALS, M_AT = N_PLACE, M_READ = N_PLACE | N_TYPE,
   M_SOME = N_VALUE, M_THERE = N_OBJECT | P_PLACE, M_ITEMS = M_THERE | P_TYPE,
-  M_TAG = N_PLACE | P_PLACE | P_TYPE, M_TYPE = P_TYPE };
-static const struct { const char *st; unsigned char what, uses; short holes; unsigned char memory; }
+  M_TAG = N_PLACE | P_PLACE | P_TYPE, M_TYPE = P_TYPE,
+  W_PLACE = 128, W_ARRAY = 256, W_ITEMS = 512, W_OTHER = 1024 };  /* changes */
+static const struct { const char *st; unsigned char what, uses; short holes, memory; }
   vopinfo[] = {
 #define OPINFO(what,uses,memory,st,holes,...)	{st, what, uses, holes, memory},
 #define OP(name,...)	OPINFO(__VA_ARGS__, NULL, 0, 0)
@@ -379,7 +385,7 @@ static const struct { const char *st; unsigned char what, uses; short holes; uns
 #undef OP
 };
 
-#define VISEFF(op)	(vopinfo[op].what & (V_PUT | V_WORLD))
+#define VISEFF(op)	(vopinfo[op].memory & (W_PLACE | W_ARRAY | W_ITEMS | W_OTHER))
 #define VISCHK(op)	(vopinfo[op].what & V_CHK)
 #define VHASX(op)	(vopinfo[op].what & (V_CHK | V_EXIT))  /* with an exit */
 enum { VC_LT, VC_LE, VC_EQ };
@@ -404,12 +410,14 @@ typedef struct VIns {
 } VIns;
 
 typedef struct VBlock {
-  VR idom, loop, depth, deep;  /* depth: of idom; deep: loops around it, one less
-                                  where not each turn comes */
+  VR idom, far, loop;  /* far: another block that dominates it, half the way up or so */
+  VR depth, deep;      /* depth: of idom; deep: loops around it, one less where not each
+                          turn comes */
   VR era;
   VR phi, last, first; /* its instructions */
   VR snap;             /* of what is put here later; VT_EXIT: its exit */
-  VR store, osnap;     /* its first store, and the exit that is good there, or 0 */
+  VR store, ahead;     /* its first store, and what is just before that, or 0 */
+  VR osnap;            /* the exit that is good there, or 0 */
   VR succ[2], pred[2];
   unsigned char term, kind;  /* kind: of the exit */
   unsigned char np, likely;  /* number of 'pred'; which of 'succ' comes next */
@@ -417,8 +425,14 @@ typedef struct VBlock {
   int kept;            /* 'vblock' */
 } VBlock;
 
+/* What a name has: its value, or 0: it is still in its slot, VDEAD: none, or VLAZY | a loop: what
+   that had at its start.  A type of its own, as only 'vread' makes a value of all that */
+typedef struct VName { VR raw; } VName;
+#define NAMED(r)	((VName){r})
+
 typedef struct VState {
-  VR s[VNAMES], v[64]; /* values of names; versions of kinds of memory */
+  VName s[VNAMES];
+  VR v[64];            /* versions of kinds of memory */
   VR block, snap;      /* snap: an exit that is good from here on, or 0 */
   VR open;             /* VOPENTO(s): what an open call or '...' left ends before slot s, and
                           the next instruction takes it; 0: nothing is open; or VOPENMEM */
@@ -460,7 +474,10 @@ typedef struct VSizes { VSIZES } VSizes;
 typedef struct VHeads { VHEADS } VHeads;
 
 typedef struct VLoop {
+  int row;             /* in 'VScan.rows' of its function */
   int head, end, a;    /* pcs; a: of a counted loop: its slots, else -1 */
+  int own;             /* the first of the three slots that a 'for' has for itself, else -1:
+                          see 'vforslot' */
   int run;             /* over 'ipairs': the type of the items, else 0 */
   int left;            /* it may end before the last turn */
   int slow;            /* a turn may take long: it has a loop or a V_LONG.  (Loop 0: the
@@ -475,7 +492,7 @@ typedef struct VLoop {
   VSet set, up;        /* it writes: slots of its frame, of the region's
                               function by upvalues, kinds of memory */
   VState in;
-  VR phiof[VNAMES], start[VNAMES];  /* start: of its turns */
+  VR phiof[VNAMES]; VName start[VNAMES];  /* start: of its turns */
   VR slots[VNAMES]; int nphi;
   VSizes was; VHeads heads;  /* before it */
   uint64_t sum;        /* (check build) of all tables then: 'vcut' */
@@ -489,14 +506,25 @@ typedef struct VPend { int frame, pc, cold; VState st; } VPend;
    0: that way is never taken.  'vtakeway' leads into one of them */
 typedef struct VWays { VState st; int to[2]; } VWays;
 
+/* a loop of the bytecode */
+typedef struct VRow {
+  VSet set, up; uint64_t kill;  /* see 'VLoop' */
+  int head, end;       /* its first instruction, or that of the turns of a 'for'; the last one:
+                          other jumps back go to that jump.  NOEND: a 'for' of which that is not
+                          in the region, as each turn leaves it */
+  int isfor;           /* it is one with a counter or an iterator */
+} VRow;
+
+#define NOEND	(-1)
+
 /* what 'vscan' finds out about the pcs head to end of a function: [pc - head] */
 typedef struct VScan {
   const Proto *p; int head, end;
   VSet *live;          /* registers that are read later */
-  VSet *set, *up; uint64_t *kill;  /* of the loop from here, see 'VLoop' */
   unsigned char *nlocal;  /* 'vnlocal' */
-  int *lend;           /* the last instruction of the loop from here: other jumps
-                          back go to that jump */
+  VRow *rows; int nrows;  /* its loops in the order of their heads, outer ones first (but one
+                             without an end last) */
+  int *row;            /* the first one from here, or 'nrows' ('vrowof') */
   int self;            /* 1: calls of itself in the place of a return are one more loop, over all
                           of it; it ends at 'end' + 1, where no instruction is */
   unsigned char *again;  /* does a way lead from here to such a call? */
@@ -551,7 +579,7 @@ typedef struct VLoopAt {
   unsigned char peel;  /* PEEL_* */
 } VLoopAt;
 
-/* the loop from a pc */
+/* what 'vbuild' knows of a loop of a frame */
 typedef struct VSeen {
   VLoopAt at;
   unsigned char *want; /* what was learnt for the next try: [slot]: what else than its type at
@@ -570,6 +598,7 @@ typedef struct VFrame {
   int mm;              /* called by an instruction that is no call */
   int cm;              /* a '__call' of what is called, which is its first argument */
   int pcall;           /* 1: 'pcall' calls it, 2: something in what that calls */
+  int by;              /* then: which C function that really is (BY_...) */
   int self;            /* its function is the region's own closure */
   int result, want;    /* the slot for its results, and how many, or -1: all */
   int nextra;          /* of one with '...': so many slots before it have its function
@@ -580,8 +609,16 @@ typedef struct VFrame {
   unsigned char *way;  /* only its ways to a return without an effect are inlined: where
                           they go on ('vshortway'); or NULL */
   int nargs;           /* then: slots of the call: they stay as they are, see 'vnoway' */
-  struct VSeen *seen;  /* [pc - head] */
+  struct VSeen *seen;  /* [row] */
 } VFrame;
+
+/* What helps when an instruction has failed: only this tells it, and the later ones win */
+typedef enum VCure {
+  CURE_NONE,           /* nothing; but in an inlined function, the call to it as in tier 1 */
+  CURE_T1,             /* this instruction is as in tier 1 */
+  CURE_LOOP,           /* a loop around it begins again: 'redo' */
+  CURE_FULL            /* nothing: no more room in one of the tables */
+} VCure;
 
 /* the compiler of one region.  [nir]: as long as 'ir', and so on */
 typedef struct VC {
@@ -635,15 +672,16 @@ typedef struct VC {
   struct { VR t, b; lua_Integer k; int ty; } read;  /* the item that was read last */
   struct { const void *key; int types; } names[64];  /* by their kinds of memory:
                           'vfieldkind', 'vnametypes' */
-  VR bad;              /* see 'vobclose' */
   int deep;            /* 'vnamed' in itself */
   int again;           /* so many tables that follow are like 'like': 'vallturns' */
   Table *like;
-  int redo;            /* a loop to begin again: it changes more than was known */
-  int peel;            /* the loop whose first turn is to come apart then, or 0 */
   int alt;             /* 'st.alt' where this instruction began */
-  int refused;         /* the last instruction needs a VO_T1 */
-  int full;            /* no more room in one of the tables: nothing else helps */
+  VCure cure;          /* how the instruction in work goes on when 'R->why' says that it failed */
+  struct {
+    int loop;          /* the one that begins again (CURE_LOOP) */
+    int apart;         /* the loop whose first turn is to come apart then, or 0 */
+    VR bad;            /* an object that has to be a table before it ('vobclose'), or 0 */
+  } redo;
   int raw;             /* 'vitem' is for 'rawget' or 'rawset': no metamethod counts */
 
   /* registers and code: of 'vneeds', 'vregs' and what comes after */
@@ -657,10 +695,13 @@ typedef struct VC {
   VR *hint;            /* [nir] a value that would like the same register */
   short *loc;          /* [nir] its register, or the slot in memory -1 - loc, or none */
   int usesflt;         /* a float is in a register */
+#if defined(TR_CHECK)
+  VR told;             /* the last change of memory that 'veffect' made */
+#endif
 #if defined(LUAJ_T2CHECK)
   VR now;              /* the instruction whose code is made, or 0: 'vlintnamed' */
   struct VProof *proof;  /* [nir] see 'vprove' */
-  VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
+  VR callee[VMAXFR + 1];  /* [nframes] what says which function that of a frame is */
 #endif
   int nspill, fewregs;  /* fewregs: register 7 (2: and 6) is for values in memory */
 } VC;
@@ -679,6 +720,8 @@ typedef struct VC {
 #define VAT(S,pc)	((S)->self && (pc) == (S)->end + 1 ? (S)->head : (pc))
 #define VFUNC(F)	((F)->off - (F)->nextra - 1)  /* the slot of its function: before its R[0]
 				   are its extra arguments */
+/* the slot of what is called there: that, or before it the C function with its handler */
+#define VCFUNC(F)	(VFUNC(F) - ((F)->pcall != 1 ? 0 : (F)->by == BY_XPCALL ? 2 : 1))
 #define VISMMBIN(op)	((op) >= OP_MMBIN && (op) <= OP_MMBINK)
 #define VISCMP(op)	((op) >= OP_EQ && (op) <= OP_TESTSET)
 #define VISLAST(op)	((op) >= OP_TAILCALL && (op) <= OP_RETURN1)
@@ -751,6 +794,9 @@ typedef struct VModel {
 #define RDANY(a)	RDSLOT(VF->off + (a))
 #define RDOPT(a)	vnotany(V, VF->off + (a))
 #define RD(a)	vsome(V, RDOPT(a))
+/* writing them: a slot, or a register of the frame */
+#define WRSLOT(name,r)	((void)(V->st.s[name] = NAMED(r)))
+#define WR(a,r)	WRSLOT(VF->off + (a), r)
 
 /* what a slot gets, instead of a value: */
 #define VTAGOF	0x1000	/* | slot: the tag of the number stored there before as a float */
@@ -803,7 +849,7 @@ typedef struct VPlace {
   VR guard;            /* the check that what is there may be read, or 0 */
 } VPlace;
 
-enum { VP_ITEM = -1, VP_UPV = -2 };
+enum { VP_ITEM = -1, VP_UPV = -2, VP_ANY = -3 };  /* ANY: a field, by any name */
 
 #define VFIELD	(1 << 28)  /* k of a VO_ITEMN and so on: a field, and its offset (indices are
 			      smaller) */
@@ -837,7 +883,7 @@ enum { VCSAME = 1, VCSTORED, VCMOVED, VCLOADED };
 
 /* rows of 'vlib' (ljit_v_lib.c); from VL_NAMED on they have names */
 enum { VL_MOD, VL_POW, VL_TOI, VL_LTTAG, VL_LEN, VL_CHARS, VL_CHAR, VL_EQ, VL_LESS, VL_TABEQ,
-       VL_HIDDEN, VL_JOIN, VL_CALL, VL_CALLS, VL_FORMATS, VL_FINDS, VL_SURE,
+       VL_SAME, VL_HIDDEN, VL_JOIN, VL_CALL, VL_CALLS, VL_FORMATS, VL_FINDS, VL_SURE,
        VL_NAMED, VL_FLOOR = VL_NAMED, VL_CEIL, VL_IMIN, VL_FMIN, VL_FMAX };
 /* k of a VO_BARR: the number of an upvalue, or: */
 enum { VB_TABLE = -1, VB_WATCH = -2 };
@@ -865,6 +911,7 @@ enum { VB_TABLE = -1, VB_WATCH = -2 };
 /* ljit_v_learn.c */
 V_FUNC void freever (struct JitState *js, TRVer *v);
 V_FUNC TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g);
+V_FUNC void settle (TR *R);
 V_FUNC const TRFact *vfact (const VC *V, const Instruction *pc);
 V_FUNC int vfailed (const VC *V, const Instruction *pc);
 #define VFACT	vfact(V, VF->code + V->pc)  /* of the current instruction */
@@ -878,6 +925,9 @@ V_FUNC int vturnsat (const JitT2Ref *r);
 V_FUNC VSet vsets (Instruction i);
 V_FUNC int vfieldkind (VC *V, const void *key);
 V_FUNC const VScan *vscan (VC *V, const Proto *p, int h, int e);
+V_FUNC int vforslot (const VC *V, int s);
+V_FUNC int vrowof (const VScan *S, int head, int isfor);
+V_FUNC int vbegins (const VScan *S, int pc);
 
 
 /* ljit_v_ir.c */
@@ -890,6 +940,7 @@ V_FUNC int vnewspare (VC *V, int n);
 V_FUNC VR vread (VC *V, VState *q, int s);
 V_FUNC VR vnotany (VC *V, int s);
 V_FUNC VR vsnapnow (VC *V);
+V_FUNC void vsnapput (VC *V, int s, VR v);
 V_FUNC VR vemit (VC *V, int op, int ty, int a, int b, int c, int k, int mem,
                 VR guard);
 V_FUNC VR vhere (VC *V, int b);
@@ -899,7 +950,7 @@ V_FUNC VR vfloatof (VC *V, VR r, VState *q, int pc, VR *tag);
 
 /* ljit_v_table.c */
 V_FUNC int vistab (VC *V, VR r);
-V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn);
+V_FUNC VR vtmp (VC *V, VR g, int at, int ty, VR sn, int block);
 V_FUNC VR vtyped (VC *V, VR any, int ty);
 V_FUNC VR vnamed (VC *V, VR t, const TString *key, VR v, VR guard);
 
@@ -928,11 +979,14 @@ V_FUNC int vfnmake (VC *V, VR r, int s, const VSlot *e, int n, int top);
 
 /* ljit_v_lib.c */
 V_FUNC int vfloats (const VC *V, VR r);
+V_FUNC int vsubis (VC *V, VR *x, VR *y);
 
 
 /* ljit_v_call.c */
 V_FUNC int vtop (VC *V, int to);
 V_FUNC VR vevent (VC *V, VR x, TMS e);
+V_FUNC int visindexed (const VC *V, VR t, TMS e);
+V_FUNC int vkeycall (VC *V, int pc, VR t, VR key, VR v, int res);
 V_FUNC int vlacks (VC *V, VR t, const TString *key, VR *guard);
 
 
@@ -1051,6 +1105,7 @@ V_FUNC void vlintnamed (const VC *V, VR v);
 typedef struct VProof {  /* of a value, see 'vprove' */
   VR by, obj;          /* what says that it is safe, and that 'a' is an object; or 0 */
   VR guard, a;         /* the guard and 'a' that it was made with */
+  int here;            /* the guard is one of 'vhere': it stands for all of its block */
   VR world, tags[VK_UPTAG - VK_TAGINT + 1];  /* the versions of memory then, ... */
   VR before[VK_UPTAG - VK_TAGINT + 1];  /* ... and where it stands, maybe before loops */
   VR fn;               /* what says which function this value is */

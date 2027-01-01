@@ -8,7 +8,6 @@
 ** V_VAL    a value
 ** V_CHK    a check: if it is not so, the region is left by its 'exit', and may learn
 ** V_PUT    it changes memory, and has no value
-** V_RAND   it changes memory, and has a value
 ** V_EXIT   it is no check, but has an exit too
 ** V_DO     anything else
 ** V_PART   (and) it reads nothing but the place that 'a', 'b' and k name, or what no metatable
@@ -26,6 +25,11 @@
 ** M_ITEMS  the same, and the items have its type
 ** M_TAG    M_AT, and there is a value of type 'ty' (VO_PUTNUM: a number)
 ** M_TYPE   the value that a VO_FIND led to has type k
+** and what it changes in memory, if anything ('vwrite'):
+** W_PLACE  what is at a + b + k, or the metatable of a: its kinds of memory ('vwriteat')
+** W_ARRAY  where the array of table a is
+** W_ITEMS  any items of any table; VO_SET with a key: any fields, too
+** W_OTHER  only what no value here is loaded from
 ** The template of a usual operation; 'vvaluecode' and 'veffectcode' (ljit_v_code.c) have the
 ** code of the others.  In its name (see 'vtemplate'):
 ** %r       the register of the result
@@ -76,9 +80,10 @@ OP(SHR,     V_VAL,          U_AB, 0)
 OP(NEG,     V_VAL,          U_AB, 0)
 OP(I2F,     V_VAL,          U_AB, 0)
 OP(LIB,     V_VAL | V_LONG, U_AB, 0)   /* row k of 'vlib' of a and b */
+OP(SUBIS,   V_VAL,          U_ABC, 0)   /* is a:sub(b, c) the constant string k? */
 OP(BYTE,    V_VAL,          U_AB, M_OBJ)   /* the byte at a + b + k, which stays the same */
-OP(RAND,    V_RAND,         U_AB, M_OBJ)   /* the next random number of the state at a: a float, or
-                                       0 to b */
+OP(RAND,    V_VAL,          U_AB, M_OBJ | W_OTHER)
+            /* the next random number of the state at a: a float, or 0 to b */
 OP(NUM,     V_VAL,          U_AB, 0)   /* the number a, a float, which stands for an integer if
                                        b is the tag of one (no code: exits store it, the
                                        rest uses a) */
@@ -90,6 +95,8 @@ OP(SOME,    V_VAL,          U_AB, M_SOME)   /* the table a, on the way where the
 OP(ANY,     V_VAL,          U_AB, 0)   /* what the ways to this block put into spare slot k:
                                        only moved, and stored by exits */
 OP(ANYEQ,   V_VAL,          U_AB, 0)   /* is the VO_ANY or VO_SLOTA a the constant b? */
+OP(RAWEQ,   V_VAL | V_LONG, U_AB, 0,       "tm_vraweq_5", H_MEMA | H_MEMB | H_OUT)
+            /* are the values a and b, of any type, equal without '__eq'? */
 OP(LAST,    V_VAL,          U_AB, 0)   /* a + b after the loop with index a, which has made its
                                        last step */
 OP(NEXTRA,  V_VAL,          U_AB, 0,       "tm_vnextra_%r", 0)
@@ -115,8 +122,8 @@ OP(ATIS,    V_VAL | V_CHK,  U_AB, M_TYPE)   /* 1, or 0 if a, which is a VO_FIND 
 OP(FAST,    V_VAL | V_CHK | V_PART | V_LONG, U_ABC, 0)
             /* function k & 255 of 'vlib', of k >> 8 & 255 values, a, b and c the last ones (a
                check, too) */
-OP(CHANGE,  V_RAND | V_EXIT | V_LONG, U_ABC, 0)  /* the same for one that changes items */
-OP(ARG,     V_PUT,          U_ABC, 0)  /* a, b and c are values k and on for the next
+OP(CHANGE,  V_VAL | V_EXIT | V_LONG, U_ABC, W_ITEMS)  /* the same for one that changes items */
+OP(ARG,     V_PUT,          U_ABC, W_OTHER)  /* a, b and c are values k and on for the next
                                        VO_FAST */
 OP(RUN,     V_VAL | V_CHK,  U_AB, M_ITEMS, "tm_vrun%e_5_%a7", H_B5 | H_KTAG | H_WHY | H_OUT)
             /* how many items from b + 1 on have type k, up to where 'ipairs' ends (a check,
@@ -137,10 +144,11 @@ OP(ITEMN,   V_VAL | V_CHK | V_PART, U_AB, M_READ)
                as a float (a check, too: that it is the same, if 'exact') */
 OP(GETA,    V_VAL | V_CHK,  U_AB, M_OBJ)   /* item b + k of table a, in its array or not (a check,
                                        too: its type) */
-OP(GET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ)
-            /* spare slot d becomes item b + k of table a, of any type; or, if c is a string, the
-               field c of it, or of what its metatables lead to (unless k is VRAW) */
-OP(SET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ)  /* item b + k of table a becomes slot VTMP */
+OP(GET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ | W_OTHER)
+            /* spare slot d becomes item b + k of table a, of any type; or, if c is a key, what is
+               there, or what its metatables lead to (unless k is VRAW) */
+OP(SET,     V_PUT | V_EXIT | V_LONG, U_ABC, M_OBJ | W_ITEMS)
+            /* item b + k of table a becomes slot VTMP */
 OP(TMPI,    V_VAL,          U_AB, 0,       "tm_vsloti_5", H_SLOT | H_OUT)
             /* the tag of what is in slot k */
 OP(MTOF,    V_VAL | V_CHK,  U_AB, 0,       "tm_vmtof_5", H_SLOT | H_WHY | H_OUT)
@@ -150,13 +158,14 @@ OP(ITEMT,   V_VAL | V_PART, U_AB, M_AT)   /* the tag at a + b + k, or of that fi
                                        VO_ITEMN there */
 OP(LOAD,    V_VAL | V_PART, U_AC, M_READ,  "tm_vget%t_%r_%C7_%a", H_K)
             /* of memory at a + 8 * c + k, where c is -b */
-OP(STORE,   V_PUT,          U_ACD, M_AT,    "tm_vput%t_%c_%D7_%a", H_K)
+OP(STORE,   V_PUT,          U_ACD, M_AT | W_PLACE,  "tm_vput%t_%c_%D7_%a", H_K)
             /* c := memory at a + 8 * d + k, where d is -b */
-OP(STAG,    V_PUT,          U_ABC, M_TAG)  /* the tag of c, whose type is 'ty', := the byte at a +
-                                       b + k */
-OP(BARR,    V_PUT,          U_AB, M_OBJ)   /* see 'vbarrier' */
-OP(PUTNUM,  V_PUT,          U_ABCD, M_TAG) /* item b + k, or that field, becomes the number (d, c)
-                                       as in VO_NUM, or the TY_WAYS c (then b is 0) */
+OP(STAG,    V_PUT,          U_ABC, M_TAG | W_PLACE)
+            /* the tag of c, whose type is 'ty', := the byte at a + b + k */
+OP(BARR,    V_PUT,          U_AB, M_OBJ | W_OTHER)   /* see 'vbarrier' */
+OP(PUTNUM,  V_PUT,          U_ABCD, M_TAG | W_PLACE)
+            /* item b + k, or that field, becomes the number (d, c) as in VO_NUM, or the TY_WAYS
+               c (then b is 0) */
 OP(NEW,     V_VAL | V_EXIT, U_AB, 0)   /* a table with the keys of object k; no store. Its
                                        metatable is c while the world is d; it is like
                                        the one that was seen while the tags are 'mem' */
@@ -181,8 +190,9 @@ OP(BELOW,   V_CHK,          U_AB, 0,       "tm_vbelow_%a_%b", H_K | H_WHY)
 OP(FIT,     V_CHK,          U_AB, 0)   /* the integer a is the same as a float: -2^53 .. 2^53;
                                        the float a, if b is the tag of an integer, as VO_FIX
                                        says (no result is -0.0) */
-OP(GROW,    V_CHK,          U_AB, M_THERE)   /* item b + k of table a is there, and nil or as 'ty'
-                                       says; or the array was full up to it and grows */
+OP(GROW,    V_CHK,          U_AB, M_THERE | W_ARRAY)
+            /* item b + k of table a is there, and nil or as 'ty' says; or the array was full up
+               to it and grows */
 OP(TMP,     V_VAL | V_CHK,  U_AB, 0)   /* what a VO_GET left in its slot, a 'ty'; TY_MIX: as a
                                        float. k & 3: 1: it may be an integer; 2: a VO_TMPIS
                                        says that it is one. k >> 2: not that, but this

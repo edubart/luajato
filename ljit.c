@@ -41,6 +41,8 @@
 #define JIT_STENCIL_TABLES
 #include "ljit_stencils.h"
 
+_Static_assert(LUA_FLOORN2I == F2Ieq, "the JIT needs another LUA_FLOORN2I (build with JIT=0)");
+
 /* trampoline into compiled code (backend) */
 #if !defined(luaJ_enter_asm)
 extern JIT_HIDDEN JIT_ENTERABI uintptr_t luaJ_enter_asm (lua_State *L,
@@ -86,6 +88,13 @@ JIT_FINGERPRINT(JIT_FPCHK)
 /* the start of the data part: a byte for each unit of the arena, 1 if used */
 #define ARENA_MAP	(ARENA_SIZE / CODE_ALIGN)
 
+/* Much code was made: the program may go on loading functions that run once, or has more of
+   them than the caches hold.  Then new functions wait longer ('luaJ_initproto'), and one that
+   gets hot by calls has to do so twice ('toorare') */
+#define MUCHCODE(js)	((js)->made >= LUAJ_MUCHCODE && (js)->threshold > 1)
+#define LATER(js)	(8 * (js)->threshold)	/* calls and turns more */
+#define NRECENT	512
+
 typedef struct JitState {
   JitHint hint;     /* first (ljit.h) */
   JitLibEntry libtab[JIT_LIBTAB + JIT_LIBPAD];  /* second: luaJ_libtab */
@@ -98,9 +107,13 @@ typedef struct JitState {
   short st[NUM_OPCODES];  /* default stencil of each opcode, 'jit_st_<OPNAME>' */
   unsigned char *arena;  /* NULL until the first compilation */
   size_t maxcode;
+  size_t used[3];   /* 'heapalloc': units of each part before the first free one */
   size_t fresh;     /* pages of ARENA_OWN from here on were never used: RW */
   unsigned nwant;   /* how often one was wanted */
   size_t given;     /* bytes of code since 'luaJ_makeroom' ran last */
+  size_t made;      /* bytes of tier-1 code so far, less what is freed and had 'paid' */
+  unsigned nrare;   /* how often a function got hot by calls since then */
+  const Proto *recent[NRECENT];  /* the last ones, by their addresses */
   void *helpers[JIT_NHELPERS + 1];
   int own;          /* 'luaJ_own' was made */
   JitT2Stats t2;
@@ -176,9 +189,9 @@ void luaJ_initstate (lua_State *L) {
     return;  /* JIT off */
   js->on = 1; js->hint.changes = 1; js->t2.nfree = 1;
   luaJ_libinit(js->libtab);
-  js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, 0, INT_MAX);
-  js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, 0, INT_MAX);
-  js->t2guard = limit("LUA_JIT_THRESHOLD", LUAJ_HOTFAIL, 0, INT_MAX);
+  js->threshold = limit("LUA_JIT_THRESHOLD", LUAJ_HOT1, LUAJ_MINHOT, INT_MAX);
+  js->t2region = limit("LUA_JIT_THRESHOLD", LUAJ_HOT2, LUAJ_MINHOT, INT_MAX);
+  js->t2guard = limit("LUA_JIT_THRESHOLD", LUAJ_HOTFAIL, LUAJ_MINHOT, INT_MAX);
   js->maxcode = (size_t)limit("LUA_JIT_MAXCODE", LUAJ_MAXCODE, 1, MAXMAXCODE) << 20;
   js->t2.max.region = limit("LUA_JIT_MAXREGION", LUAJ_MAXREGION, 0, 0xffff);
   js->t2.max.inl = limit("LUA_JIT_MAXINLINE", LUAJ_MAXINLINE, 0, 0xffff);
@@ -205,6 +218,9 @@ void luaJ_initstate (lua_State *L) {
 void luaJ_closestate (lua_State *L) {
   JitState *js = G(L)->jit;
   if (js == NULL) return;
+#if defined(LUAJ_T2CHECK)
+  luaJ_mayact("raises");
+#endif
   if (js->stats) luaJ_t2_printstats(&js->t2);
 #if defined(LUAJ_STATS)
   luaJ_costprint();
@@ -217,10 +233,10 @@ void luaJ_closestate (lua_State *L) {
 }
 
 
-/* what 'js' has as its key in 't': a table, or NULL */
-static Table *tableof (const JitState *js, Table *t) {
+/* what has the key 'at', an address in the JIT's state, in 't': a table, or NULL */
+static Table *tableof (const void *at, Table *t) {
   TValue k, v;
-  setpvalue(&k, (void *)(uintptr_t)js);
+  setpvalue(&k, (void *)(uintptr_t)at);
   return (t != NULL && luaH_get(t, &k, &v) == LUA_VTABLE) ? hvalue(&v) : NULL;
 }
 
@@ -247,12 +263,13 @@ void luaJ_initproto (lua_State *L, Proto *p) {
   if (js != NULL && !js->own) {
     lu_byte stop = G(L)->gcstopem;
     G(L)->gcstopem = 1;  /* (nothing refers to 'p' yet) */
-    (void)luaD_rawrunprotected(L, newown, js);
+    JIT_NEWKEYS(L, (void)luaD_rawrunprotected(L, newown, js))
     G(L)->gcstopem = stop;
   }
   p->jit = NULL;
   p->jit_entry = NULL;
-  p->jithot = (js != NULL && js->on) ? js->threshold : JIT_HOT_NEVER;
+  p->jithot = (js == NULL || !js->on) ? JIT_HOT_NEVER
+            : (int)luaJ_moment((unsigned)(js->threshold + (MUCHCODE(js) ? LATER(js) : 0)), 0);
 }
 
 /* }====================================================== */
@@ -305,6 +322,9 @@ const uint64_t luaJ_modk[32][2] = { MODK4(0), MODK4(4), MODK4(8), MODK4(12),
 
 /* does a call from anywhere in the arena reach 'p'? */
 static int reachable (JitState *js, const void *p) {
+#if defined(LUAJ_T2CHECK)
+  if (p == (const void *)luaJ_modk) return 0;  /* (its copy is tried, too) */
+#endif
   int64_t d1 = (int64_t)((uintptr_t)p - (uintptr_t)js->arena);
   int64_t d2 = (int64_t)((uintptr_t)p - (uintptr_t)(js->arena + ARENA_SIZE));
   int64_t lim = JIT_ARCH_CALLRANGE - ((int64_t)1 << 20);
@@ -345,11 +365,14 @@ static int arenainit (JitState *js) {
     void *h = jit_helper_addr[i];
     if (reachable(js, h))
       js->helpers[i] = h;
-    else {  /* e.g. a libc function: go through a veneer */
-      if (off + JIT_ARCH_VENEERSIZE > ARENA_PAGE) goto fail;
-      jit_arch_veneer(js->arena + off, h);
+    else {  /* e.g. a libc function: go through a veneer; or data: a copy */
+      int data = (h == (void *)luaJ_modk);
+      size_t n = data ? sizeof(luaJ_modk) : JIT_ARCH_VENEERSIZE;
+      if (off + n > ARENA_PAGE) goto fail;
+      if (data) memcpy(js->arena + off, h, n);
+      else jit_arch_veneer(js->arena + off, h);
       js->helpers[i] = js->arena + off;
-      off += (JIT_ARCH_VENEERSIZE + 15) & ~(size_t)15;
+      off += (n + 15) & ~(size_t)15;
     }
   }
   if (jit_arch_flush(js->arena, off) &&
@@ -362,16 +385,32 @@ static int arenainit (JitState *js) {
 }
 
 
+/* 'p' has 'n' bytes from 'malloc', many pages, of which few are used: each costs
+   only itself */
+void luaJ_sparse (void *p, size_t n) {
+  size_t page = jit_os_pagesize();
+  char *from = (char *)p + (0 - (uintptr_t)p) % page;
+  jit_os_nohuge(from, (n - (size_t)(from - (char *)p)) / page * page);
+}
+
+
+#define HEAPPART(off)	((off) < ARENA_OWN ? 0 : (off) < ARENA_CODE ? 1 : 2)
+
 /* allocate 'size' bytes (rounded up to CODE_ALIGN) between two offsets in the
    arena: the first place that is large enough; returns its offset, or 0 when
    there is none */
 static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
   unsigned char *map = js->arena + ARENA_CODE;
+  size_t *used = &js->used[HEAPPART(from)];
   unsigned char *p = map + from / CODE_ALIGN, *end = map + to / CODE_ALIGN;
   size_t n = alignup(size) / CODE_ALIGN;
+  int first = 1;
+  if (p < map + *used) p = (map + *used < end) ? map + *used : end;
   while ((p = (unsigned char *)memchr(p, 0, (size_t)(end - p))) != NULL &&
          (size_t)(end - p) >= n) {
     unsigned char *q = (unsigned char *)memchr(p, 1, n);
+    if (first) *used = (size_t)(p - map) + (q == NULL ? n : 0);
+    first = 0;
     if (q == NULL) {
       memset(p, 1, n);
       return (uint32_t)((size_t)(p - map) * CODE_ALIGN);
@@ -384,6 +423,8 @@ static uint32_t heapalloc (JitState *js, size_t from, size_t to, size_t size) {
 
 
 static void heapfree (JitState *js, uint32_t off, size_t size) {
+  size_t *used = &js->used[HEAPPART(off)];
+  if (*used > off / CODE_ALIGN) *used = off / CODE_ALIGN;
   memset(js->arena + ARENA_CODE + off / CODE_ALIGN, 0,
          alignup(size) / CODE_ALIGN);
 }
@@ -533,7 +574,7 @@ static int selectst (Comp *C, int pc) {
 }
 
 
-/* structural validation (invariant I20) */
+/* structural validation (invariant I20), also of code that never runs */
 static int validate (const Proto *p) {
   int pc, n = p->sizecode;
   for (pc = 0; pc < n; pc++) {
@@ -541,6 +582,9 @@ static int validate (const Proto *p) {
     OpCode op = GET_OPCODE(i);
     OpCode next = (pc + 1 < n) ? GET_OPCODE(p->code[pc + 1])
                                  : cast(OpCode, NUM_OPCODES);
+    if ((int)op >= NUM_OPCODES) return 0;
+    if ((op == OP_JMP || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP) &&
+        (unsigned)luaJ_target(p->code, pc) >= (unsigned)n) return 0;
     if (isarith(op) && !ismmbin(next)) return 0;
     if (iscmp(op) && next != OP_JMP) return 0;
     if (usesextra(i) && next != OP_EXTRAARG) return 0;
@@ -860,7 +904,20 @@ static void t2probed (Comp *C, JitProto *jp) {
 }
 
 
+/* did the code of a function run so often that making it paid? */
+static int paid (const JitState *js, const JitT2Proto *tp) {
+  int i;
+  for (i = 0; tp != NULL && i < tp->n; i++) {
+    const JitT2Ref *r = &tp->r[i];
+    if (r->state != T2S_NEW || r->waited ||
+        r->nhot + (unsigned)(LUAJ_PAYS * js->threshold) <= (unsigned)js->t2region) return 1;
+  }
+  return 0;
+}
+
 static void freejp (JitState *js, JitProto *jp) {
+  if (jp->codesize && paid(js, (const JitT2Proto *)jp->t2))
+    js->made -= jp->codesize < js->made ? jp->codesize : js->made;
   if (jp->codesize) luaJ_codefree(js, jp->code, jp->codesize);
   if (jp->datasize) heapfree(js, jp->dataoff, jp->datasize);
   luaJ_t2_free(js, jp->t2);
@@ -1063,21 +1120,27 @@ static int compile (lua_State *L, JitState *js, Proto *p) {
 
 
 /* Is the innermost loop around 'pc', or 'p' if there is none, longer than LUAJ_MAXBODY, and
-   has each turn or call to run more than a third of that?  Counted are the instructions that
-   no jump within it passes over, up to the first way out */
+   has each turn or call to run more than an eighth of that?  Counted are the instructions that
+   no jump within it passes over, up to the first way out.  Or has it a way out for every four
+   instructions of LUAJ_MAXBODY, each after a test that none of the others passes over?  Then
+   many are tried each time (in a tree of tests only few) */
 static int longbody (const Proto *p, int pc) {
-  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0;
+  int n = p->sizecode - 1, end = pc, from, far, t = -1, run = 0, out = 0, left = 0;
   if (n < LUAJ_MAXBODY) return 0;
   while (end < n && ((t = luaJ_target(p->code, end)) < 0 || t > pc)) end++;
   from = far = end < n ? t : 0;
   for (pc = from; pc < end; pc++) {
     OpCode op = GET_OPCODE(p->code[pc]);
     t = luaJ_target(p->code, pc);
-    if ((op >= OP_TAILCALL && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) break;
-    run += (pc >= far);
-    if (t > far) far = t;
+    run += (!left && pc >= far);
+    if ((op >= OP_RETURN && op <= OP_RETURN1) || t > end || (t >= 0 && t < from)) {
+      left = 1;
+      if (GET_OPCODE(p->code[pc + 1]) == OP_JMP) pc++;  /* (over an 'else', never run) */
+      out += (pc + 1 >= far);
+    }
+    else if (t > far) far = t;
   }
-  return end - from > LUAJ_MAXBODY && run > LUAJ_MAXBODY / 3;
+  return end - from > LUAJ_MAXBODY && (run > LUAJ_MAXBODY / 8 || out > LUAJ_MAXBODY / 4);
 }
 
 
@@ -1137,13 +1200,48 @@ static int compilehot (lua_State *L, CallInfo *ci, Proto *p) {
 
 /* One closure of each Proto that a call in a region found (up to NFNS): its upvalues
    show what those of others will be.  They are in a table with weak values, which
-   'luaJ_own' has */
+   'luaJ_own' has, as it has the function of 'luaJ_t2_hold' */
 #define NFNS	64
+#define HELD(js)	(&(js)->t2)
+
+/* the function at L->top gets a Proto that only returns */
+static Proto *newreturn (lua_State *L) {
+  LClosure *cl = luaF_newLclosure(L, 0);
+  Proto *p;
+  setclLvalue2s(L, L->top.p, cl);
+  L->top.p++;
+  p = cl->p = luaF_newproto(L);
+  luaC_objbarrier(L, cl, p);
+  p->maxstacksize = 2;
+  p->code = luaM_newvector(L, 1, Instruction);
+  p->sizecode = 1;
+  p->code[0] = CREATE_ABCk(OP_RETURN0, 0, 1, 0, 0);
+  return p;
+}
+
+/* A function whose Proto has room for TR_MAXFN others inside of it: a Proto must not be the
+   value of a table, where a program could find it */
+static void newholder (lua_State *L, Table *own) {
+  Proto *p = newreturn(L), *none = newreturn(L);
+  TValue k;
+  int i;
+  p->p = luaM_newvector(L, TR_MAXFN, Proto *);
+  for (i = 0; i < TR_MAXFN; i++) p->p[i] = none;
+  p->sizep = TR_MAXFN;
+  luaC_objbarrier(L, p, none);
+  setpvalue(&k, HELD(G(L)->jit));
+  L->top.p--;
+  luaH_set(L, own, &k, s2v(L->top.p - 1));
+  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
+}
+
 static void newfns (lua_State *L, void *ud) {
   JitState *js = (JitState *)ud;
-  Table *own = luaJ_own(L), *mt, *t = luaH_new(L);
+  Table *own = luaJ_own(L), *mt, *t;
   TValue k, v;
-  sethvalue2s(L, L->top.p, t); L->top.p++;
+  newholder(L, own);
+  t = luaH_new(L);
+  sethvalue2s(L, L->top.p - 1, t);
   luaH_resize(L, t, NFNS, 0);
   t->metatable = mt = luaH_new(L);
   luaC_objbarrier(L, t, mt);
@@ -1180,6 +1278,33 @@ LClosure *luaJ_keptfn (lua_State *L, const Proto *p) {
   TValue v;
   if (t == NULL || luaH_getint(t, FNAT(p), &v) != ctb(LUA_VLCL)) return NULL;
   return clLvalue(&v)->p == p ? clLvalue(&v) : NULL;
+}
+
+
+/* is it such a Proto?  (One from the parser with others inside has more code) */
+#define ISHOLDER(p)	((p)->sizecode == 1 && (p)->sizep == TR_MAXFN)
+
+/* An exit is about to make what a region left unmade, and that may collect.  Of the functions
+   'f' it needs constants, templates and Protos until all is made, and nobody else may have
+   these any more: they stay, in a Proto, until the next time.  (Up to there those that it
+   needs were alive: a region collects nowhere else while it has something unmade.  Others may
+   be dead by now, or freed.)  'f' is NULL: is there that Proto? */
+int luaJ_t2_hold (lua_State *L, const T2Fns *f) {
+  Table *own = luaJ_own(L);
+  Proto *holder;
+  TValue at, v;
+  int k;
+  setpvalue(&at, HELD(G(L)->jit));
+  if (own == NULL || luaH_get(own, &at, &v) != LUA_VLCL || !ISHOLDER(clLvalue(&v)->p)) return 0;
+  holder = clLvalue(&v)->p;
+  for (k = 0; f != NULL && k < f->n; k++) {
+    Proto *p = (Proto *)(uintptr_t)f->p[k];
+    if (p == NULL || isdead(G(L), obj2gco(p))) continue;
+    if (ISHOLDER(p)) continue;  /* (a program called it: none may be inside of itself) */
+    holder->p[k] = p;
+    luaC_objbarrier(L, holder, p);
+  }
+  return 1;
 }
 
 
@@ -1225,6 +1350,18 @@ void **luaJ_t2_depsof (lua_State *L, Proto *p) {
 ** =======================================================
 */
 
+/* has 'p' got hot by calls, but not twice before NRECENT others or so did? */
+static int toorare (JitState *js, Proto *p) {
+  const Proto **o;
+  if (js == NULL || !js->on || p->jit != NULL || !MUCHCODE(js)) return 0;
+  if (js->nrare++ % NRECENT == 0) memset(js->recent, 0, sizeof(js->recent));
+  o = &js->recent[(uintptr_t)p / 64 % NRECENT];
+  if (*o == p) { *o = NULL; return 0; }
+  if (*o == NULL) *o = p;
+  p->jithot = js->threshold;
+  return 1;
+}
+
 /* the interpreter is about to run 'ci' at 'savedpc' (a call, a return
    into it or a resume) and either its prototype is compiled or its
    hotness counter underflowed: compile if needed; can we enter compiled
@@ -1233,7 +1370,7 @@ int luaJ_hotentry (lua_State *L, CallInfo *ci) {
   Proto *p = ci_func(ci)->p;
   if (L->hookmask != 0)  /* compiled code never runs with hooks on */
     return 0;
-  return (p->jit_entry != NULL || compilehot(L, ci, p));
+  return (p->jit_entry != NULL || (!toorare(G(L)->jit, p) && compilehot(L, ci, p)));
 }
 
 
@@ -1314,6 +1451,7 @@ unsigned char *luaJ_codealloc (lua_State *L, size_t size, int tier) {
     return NULL;
   }
   js->given += room;
+  if (tier == 1) js->made += size;
   /* not all at the start of their pages: they would share a few sets of the cache */
   spread = off / ARENA_PAGE * 11 % ((room - size) / CODE_ALIGN + 1);
   return js->arena + off + spread * CODE_ALIGN;

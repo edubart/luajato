@@ -9,6 +9,8 @@
 
 #include "lprefix.h"
 
+#include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -31,6 +33,7 @@
 #include "lvm.h"
 
 #include "ljit_emit.h"
+#include "ljit_limits.h"
 #include "ljit_stencils.h"
 
 
@@ -266,13 +269,15 @@ static int newfield (lua_State *L, Table *t, const TValue *key, const TValue *v)
 ** no table with that number has it as a key.)
 */
 #define LIDBITS	4	/* log2 of the most nodes */
-#define MAXLIDS	1024
+#define MAXLIDS	LUAJ_MAXLAYOUTS
+#define LIDHASH	(1 << 12)
 #define MAXMISSES	100
 typedef struct JitLid {
   unsigned short next;  /* with the same hash */
   lu_byte lsize, misses;  /* tables that a region took to have it */
   const void *key[1 << LIDBITS];
 } JitLid;
+#define LIDBYTES	(MAXLIDS * sizeof(JitLid) + LIDHASH * sizeof(unsigned short))
 #define KEYOF(n)	(keyisshrstr(n) ? (const void *)keystrval(n) : NULL)
 
 #if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
@@ -317,6 +322,7 @@ int luaJ_h_inherits (lua_State *L, Table *t, lua_Integer i) {
 /* the number of the layout of 't', or 0 */
 int luaJ_givelid (lua_State *L, Table *t) {
   JitHint *h = HINT(L);
+  unsigned short *lidof;  /* the first one with each hash, after the layouts */
   JitLid y;
   unsigned k, id, n = sizenode(t), x = n;
   if (isdummy(t) || t->lsizenode > LIDBITS) return 0;
@@ -328,16 +334,20 @@ int luaJ_givelid (lua_State *L, Table *t) {
     y.key[k] = KEYOF(gnode(t, k));
     x = x * 31 + (unsigned)((uintptr_t)y.key[k] >> 4);
   }
-  x = (x ^ x >> 8 ^ x >> 16) & 255;
-  for (id = h->lidof[x]; id != 0; id = h->lids[id].next)
+  x = (x ^ x >> 12 ^ x >> 20) & (LIDHASH - 1);
+  if (h->lids == NULL) {
+    if ((h->lids = (JitLid *)calloc(1, LIDBYTES)) == NULL) return 0;
+    luaJ_sparse(h->lids, LIDBYTES);
+  }
+  lidof = (unsigned short *)(h->lids + MAXLIDS);
+  for (id = lidof[x]; id != 0; id = h->lids[id].next)
     if (h->lids[id].lsize == y.lsize &&
         memcmp(h->lids[id].key, y.key, sizeof(y.key)) == 0) break;
   if (id == 0) {
-    if (h->lids == NULL) h->lids = (JitLid *)calloc(MAXLIDS, sizeof(JitLid));
-    if (h->lids == NULL || h->nlids + 1 >= MAXLIDS) return 0;
-    y.next = h->lidof[x];
+    if (h->nlids + 1 >= MAXLIDS) return 0;
+    y.next = lidof[x];
     h->lids[id = ++h->nlids] = y;
-    h->lidof[x] = (unsigned short)id;
+    lidof[x] = (unsigned short)id;
   }
   gnode(t, 0)->u.lid = (unsigned short)id;
   return cast_int(id);
@@ -449,7 +459,7 @@ JitTpl *luaJ_tplkey (lua_State *L, const JitTpl *tpl, TString *key) {
   if (key != NULL) setsvalue(L, &k, key);
   u.tpl = (JitTpl *)(uintptr_t)tpl; u.c = NULL; u.key = key != NULL ? &k : NULL;
   L->top.p = L->ci->top.p; g->gcstopem = 1;
-  luaD_rawrunprotected(L, tplkey, &u);  /* (no memory: no new one) */
+  JIT_NEWKEYS(L, luaD_rawrunprotected(L, tplkey, &u))  /* (no memory: no new one) */
   *L->ci->top.p = old;
   L->top.p = top; g->gcstopem = stop;
   return u.c;
@@ -531,7 +541,7 @@ static int hasdead (const Table *t, const TValue *key) {
 __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
     const TValue *key, const TValue *v, int hres) {
   int name = ttisshrstring(key), room = 0;
-  if (ttisnil(key) || ttisfloat(key) ||
+  if (ttisnil(key) || (ttisfloat(key) && luai_numisnan(fltvalue(key))) ||
       isextstr(key) ||  /* ('luaH_finishset' would use the stack above 'top') */
       !checknoTM(t->metatable, TM_NEWINDEX)) return 0;
   if (ttisnil(v)) {  /* no new key */
@@ -550,7 +560,7 @@ __attribute__((noinline)) static int newitem (lua_State *L, Table *t,
     return name && G(L)->GCdebt > (l_mem)NODEBYTES(t->lsizenode + 1) && newfield(L, t, key, v);
   if (hres == HOK) hres = luaH_pset(t, key, cast(TValue *, v));
   if (hres != HOK) {
-    luaH_finishset(L, t, key, cast(TValue *, v), hres);
+    JIT_NEWKEYS(L, luaH_finishset(L, t, key, cast(TValue *, v), hres))
     invalidateTMcache(t);
   }
   luaC_barrierback(L, obj2gco(t), v);
@@ -590,9 +600,35 @@ int luaJ_setitem (lua_State *L, Table *t, lua_Integer key, const TValue *v) {
   return 1;
 }
 
+/* the node of the key 'k', or NULL, by its hash (as 'mainpositionTV', ltable.c) */
+const Node *luaJ_nodeof (const Table *t, const TValue *k) {
+  const Node *n = gnode(t, 0);
+  int isbool = ttisboolean(k);  /* (it has no 'keyval') */
+  if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
+  else if (ttisinteger(k)) n = hashint(t, ivalue(k));
+  else if (ttislngstring(k)) n += luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u);
+  else if (isbool) n += (unsigned)ttistrue(k) & (sizenode(t) - 1u);
+  else  /* (an object, a C function or a light userdata: its address) */
+    n += (ttisfloat(k) ? luaJ_hashfloat(fltvalue(k)) : point2uint(val_(k).p)) %
+         ((sizenode(t) - 1u) | 1u);
+  while (keytt(n) != rawtt(k) || (keyval(n).i != val_(k).i && !isbool)) {
+    if (gnext(n) == 0) return NULL;
+    n += gnext(n);
+  }
+  return n;
+}
+
 /* the same for a key that is no integer.  ('luaH_set' tells of a WATCHED table) */
 static int setobject (lua_State *L, Table *t, const TValue *key, const TValue *v) {
   TValue o;
+  if (!ttisstring(key)) {
+    const Node *n = luaJ_nodeof(t, key);
+    if (n == NULL || isempty(gval(n)))
+      return newitem(L, t, key, v, n == NULL ? HNOTFOUND : HOK);
+    setobj2t(L, (TValue *)(uintptr_t)gval(n), v);
+    luaC_barrierback(L, obj2gco(t), v);
+    return 1;
+  }
   if (tagisempty(luaH_get(t, key, &o))) return newitem(L, t, key, v, HOK);
   luaH_set(L, t, key, (TValue *)(uintptr_t)v);
   luaC_barrierback(L, obj2gco(t), v);
@@ -628,25 +664,6 @@ int luaJ_getany (Table *t, const TValue *key, TValue *v, int raw) {
   setnilvalue(v);
   return raw || t->metatable == NULL;
 }
-/* the node of the key 'k', or NULL.  A loop over a large table may be entered often: only
-   strings, integers and objects are looked for by their hash, others in all nodes */
-const Node *luaJ_nodeof (const Table *t, const TValue *k) {
-  const Node *n = gnode(t, 0), *e = n + sizenode(t);
-  int chain = 1;
-  if (ttisshrstring(k)) n = strhome(t, tsvalue(k));
-  else if (ttisinteger(k)) n = hashint(t, ivalue(k));
-  else if (iscollectable(k) && !ttisstring(k))  /* ('hashpointer', ltable.c) */
-    n += point2uint(gcvalue(k)) % ((sizenode(t) - 1u) | 1u);
-  else if (ttislngstring(k))
-    n = gnode(t, luaS_hashlongstr(tsvalue(k)) & (sizenode(t) - 1u));
-  else chain = 0;
-  while (keytt(n) != rawtt(k) || keyval(n).i != val_(k).i) {
-    if (chain ? gnext(n) == 0 : n + 1 == e) return NULL;
-    n += chain ? gnext(n) : 1;
-  }
-  return n;
-}
-
 /* 'luaH_next' (the entry after 'key' goes to 'out') that raises no error: it gives -1 */
 int luaJ_nextkey (lua_State *L, Table *t, const TValue *key, StkId out) {
   unsigned asize = t->asize, size = sizenode(t), i = 0;
@@ -858,13 +875,13 @@ void luaJ_h_newtable (lua_State *L, StkId ra, unsigned nh, unsigned na) {
 ** due ('luaC_condGC' after OP_NEWTABLE) or memory that is short are for
 ** the stock way (NULL, and nothing has happened).
 */
-Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
+static inline __attribute__((always_inline))
+Table *copytpl (lua_State *L, const JitTpl *tpl, unsigned asize, unsigned abytes, l_mem total) {
 #if defined(HARDMEMTESTS) || defined(EMERGENCYGCTESTS)
-  UNUSED(L); UNUSED(tpl);
+  UNUSED(L); UNUSED(tpl); UNUSED(asize); UNUSED(abytes); UNUSED(total);
   return NULL;  /* (these collect at every allocation) */
 #else
   global_State *g = G(L);
-  l_mem total = tpl->total;
   Table *t;
   char *a = NULL, *n = NULL;
   lu_byte *tag;
@@ -874,12 +891,13 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
   t = (Table *)tplalloc(g, NULL, LUA_TTABLE, sizeof(Table));
   if (l_unlikely(t == NULL)) return NULL;
   *t = tpl->t;
-  if (tpl->abytes > 0) {
-    a = (char *)tplalloc(g, NULL, 0, tpl->abytes);
+  if (abytes > 0) {
+    a = (char *)tplalloc(g, NULL, 0, abytes);
     if (l_unlikely(a == NULL)) goto nomem;
-    t->array = (Value *)a + t->asize;  /* between values and tags */
-    *lenhint(t) = t->asize / 2u;
+    t->array = (Value *)a + asize;  /* between values and tags */
+    *lenhint(t) = asize / 2u;
     tag = getArrTag(t, 0);
+    /* (the template's size, read each time, or GCC calls memset; 0 for 'luaJ_f_copylist') */
     NOVECTOR _Pragma("GCC unroll 1")
     for (i = 0; i < tpl->t.asize; i++) tag[i] = LUA_VEMPTY;
   }
@@ -899,10 +917,14 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
   g->allgc = obj2gco(t);
   return t;
  nomem:
-  if (a != NULL) tplalloc(g, a, tpl->abytes, 0);
+  if (a != NULL) tplalloc(g, a, abytes, 0);
   tplalloc(g, t, sizeof(Table), 0);
   return NULL;
 #endif
+}
+
+Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
+  return copytpl(L, tpl, tpl->t.asize, tpl->abytes, tpl->total);
 }
 
 
@@ -913,8 +935,10 @@ Table *luaJ_h_newtpl (lua_State *L, JitTpl *tpl) {
 int luaJ_f_copylist (lua_State *L, StkId a, int n) {
   const Table *mt;
   Table *t = hvalue(s2v(a)), *c;
-  JitTpl d = *(const JitTpl *)(uintptr_t)ivalue(s2v(a + 1));
-  unsigned i, size;
+  const JitTpl *tpl = (const JitTpl *)(uintptr_t)ivalue(s2v(a + 1));
+  unsigned i, size, abytes;
+  l_mem total;
+  int full = 1;
   UNUSED(n);
   mt = t->metatable;
   if (!checknoTM(mt, TM_LEN)) return -1;
@@ -922,19 +946,23 @@ int luaJ_f_copylist (lua_State *L, StkId a, int n) {
   if (size > t->asize ||  /* (some are in the hash part) */
       size >= 100000) return -1;  /* ("too many results to unpack") */
   if (size > 0) {
-    if (!luaJ_manyfull(getArrTag(t, 0), size) && !checknoTM(mt, TM_INDEX)) return -1;
-    d.t.asize = size; d.abytes = (unsigned)ARRBYTES(size); d.total += d.abytes;
+    full = luaJ_manyfull(getArrTag(t, 0), size);
+    if (!full && !checknoTM(mt, TM_INDEX)) return -1;
   }
-  if ((c = luaJ_h_newtpl(L, &d)) == NULL) {
-    if (d.total < 4096 && G(L)->GCdebt > 0) luaE_setdebt(G(L), 0);
+  abytes = (size > 0) ? (unsigned)ARRBYTES(size) : 0;
+  total = tpl->total + (l_mem)abytes;
+  if ((c = copytpl(L, tpl, size, abytes, total)) == NULL) {
+    if (total < 4096 && G(L)->GCdebt > 0) luaE_setdebt(G(L), 0);
     return -1;
   }
   if (size > 0) {
+    c->asize = size;
     memcpy(c->array - size, t->array - size, size * sizeof(Value));
     memcpy(getArrTag(c, 0), getArrTag(t, 0), size);
   }
-  for (i = 0; i < size; i++)  /* (nil, as SETLIST has it) */
-    if (tagisempty(*getArrTag(c, i))) *getArrTag(c, i) = LUA_VNIL;
+  if (!full)
+    for (i = 0; i < size; i++)  /* (nil, as SETLIST has it) */
+      if (tagisempty(*getArrTag(c, i))) *getArrTag(c, i) = LUA_VNIL;
   sethvalue2s(L, L->top.p, c);
   L->top.p++;
   return 1;

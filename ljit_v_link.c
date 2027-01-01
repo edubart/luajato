@@ -134,11 +134,13 @@ int shiftk (TR *R, const char *op, int d, lua_Integer n) {
 
 /*
 ** Id = Id % c or Id // c ('mod') for a constant c > 0: a mask or a shift
-** when it is a power of 2, else a product (t2_imodk).  With 2^s < c < 2^(s+1)
-** and m = floor(2^(64+s) / c) + 1, floor(n / c) is floor(n * m / 2^(64+s)) for
-** all n < 2^63: m*c exceeds 2^(64+s) by c at most, so the product is too large
-** by less than 1/c.  (And m < 2^64.)  'mod' 2: the value is probably below 2^32.
-** For such n and c, n % c is floor((n * w mod 2^64) * c / 2^64) with w = ceil(2^64 / c):
+** when it is a power of 2, else a product (t2_imodk).  With 2^s < c < 2^(s+1),
+** N = 2^(64+s) and m = N / c rounded to the nearest, floor(n / c) is
+** floor((n * m + floor(m / 2)) / N) for all n: m is N / c + d with |d| <= 1/2, and
+** more than 2^63 (and less than 2^64), so what is added to n * N / c, that is
+** n * d + floor(m / 2), is not negative and less than N / c.  'mod' 2: the value is
+** probably below 2^32.
+** For n and c below 2^32, n % c is floor((n * w mod 2^64) * c / 2^64) with w = ceil(2^64 / c):
 ** w*c exceeds 2^64 by e < c, which adds n*e / 2^64 < 1 to the remainder (t2_imods).
 */
 int idivk (TR *R, int mod, int d, lua_Integer c) {
@@ -148,13 +150,13 @@ int idivk (TR *R, int mod, int d, lua_Integer c) {
                : shiftk(R, "sar", d, s);
   else {
     int small = (mod == 2 && c >> 32 == 0);
-    uint64_t k[3];
+    uint64_t k[4];
     Item *it;
-    k[0] = (uint64_t)(((unsigned __int128)1 << (64 + s)) / (uint64_t)c) + 1;
-    k[1] = (uint64_t)c;
-    if (small) k[2] = ~(uint64_t)0 / (uint64_t)c + 1;
+    k[0] = (uint64_t)((((unsigned __int128)1 << (64 + s)) + (uint64_t)c / 2) / (uint64_t)c);
+    k[1] = k[0] / 2; k[2] = (uint64_t)c;
+    if (small) k[3] = ~(uint64_t)0 / (uint64_t)c + 1;
     it = item(R, stencilnamed(small ? "t2_imods_%d" : mod ? "t2_imodk_%d" : "t2_idivk_%d", d));
-    if (it != NULL) { it->kc = poolk(R, k, 2 + small); it->a = (uint32_t)s; }
+    if (it != NULL) { it->kc = poolk(R, k, mod ? 3 + small : 2); it->a = (uint32_t)s; }
     return it != NULL;
   }
 }

@@ -49,6 +49,33 @@
 LUAJ_HELPER l_noret luaJ_h_assertfail (int line) LUAJ_COLD;
 #endif
 
+/*
+** The statement 'call', of C code that must not collect, raise, call hooks or Lua code, nor
+** move the stack: values are where nobody else would find them, or what those need is not set
+** (I1 to I5 in ljit.h).  Test builds look (ljit_v_test.c)
+*/
+#if defined(LUAJ_T2CHECK)
+LUAJ_HELPER void luaJ_h_quiet (lua_State *L, int line);
+#define JIT_QUIET(call)  \
+	{ T2_KEEP7(luaJ_h_quiet(L, __LINE__ * 256 + __FILE_NAME__[8]))  \
+	  call; T2_KEEP7(luaJ_h_quiet(L, 0)) }
+#define T2_KEEP7(call)	call;  /* (ljit_t2regs.h) */
+#else
+#define JIT_QUIET(call)	call;
+#endif
+
+/*
+** The statement 'call' may add a key to a table where no collection may run: stock Lua
+** collects there only if a request for memory fails, which cannot be or is held off
+** ('gcstopem'), but with HARDMEMTESTS at every new key
+*/
+#if defined(HARDMEMTESTS)
+#define JIT_NEWKEYS(L,call)  \
+	{ lu_byte stp_ = G(L)->gcstp; G(L)->gcstp |= GCSTPGC; call; G(L)->gcstp = stp_; }
+#else
+#define JIT_NEWKEYS(L,call)	{ call; }
+#endif
+
 /* 'return' of a call that must be a tail call.  GCC 14 has no word for it, but
    makes one of each when it optimizes (see the makefile) */
 #if __has_attribute(musttail)
@@ -294,6 +321,15 @@ LUAJ_FUNC int luaJ_statson (lua_State *L);
 LUAJ_FUNC int luaJ_counted (lua_State *L, int tier, const Proto *p, int pc,
                             const char *what);
 LUAJ_FUNC unsigned luaJ_threshold (lua_State *L, int guard);
+/* the threshold 'n' itself; but in test builds LUA_JIT_THRESHOLD=-SEED, which is more than
+   INT_MAX, gives each 'place' one of its own by chance (0: each time another one) */
+#if defined(LUAI_ASSERT) || defined(LUAJ_T2CHECK)
+#define LUAJ_MINHOT	INT_MIN
+LUAJ_FUNC unsigned luaJ_moment (unsigned n, uint64_t place);
+#else
+#define LUAJ_MINHOT	0
+#define luaJ_moment(n,place)	((unsigned)(n))
+#endif
 /* tier-1 items inside a region (ljit_v.c): the stencils tier 1 selects
    for every pc of the compiled 'p', the value of a value/data
    hole at 'pc', and the pc a code hole leads to (-1: none) */
@@ -403,6 +439,8 @@ LUAJ_HELPER lua_Number luaJ_h_numpow (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_numidiv (lua_State *L, lua_Number a, lua_Number b);
 LUAJ_HELPER lua_Number luaJ_h_nummod (lua_Number a, lua_Number b);
 /* call */
+/* the C function in whose place a region has the function that it calls */
+enum { BY_PCALL, BY_TOSTRING, BY_XPCALL };
 LUAJ_HELPER void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                                    l_uint32 fsize);
 LUAJ_HELPER JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci,
@@ -473,6 +511,8 @@ LUAJ_HELPER void luaJ_h_moreroom (lua_State *L, CallInfo *ci,
 
 /* for the main position of integers and objects: 'jit_hashmod' */
 LUAI_DDEC(const uint64_t luaJ_modk[32][2];)
+
+LUAI_FUNC void luaJ_sparse (void *p, size_t n);
 
 /* functions of the libraries whose address compiled code compares */
 #define JIT_LIBFN(n)	LUAI_FUNC int luaJ_##n (lua_State *L);

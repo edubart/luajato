@@ -16,6 +16,7 @@
 
 #if defined(LUA_USE_JIT)
 
+#include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +63,8 @@ static int funcand (const JitCtx *J) {
 static JitT2Ref *addcand (const JitCtx *J, JitT2Proto *tp, int head, int end) {
   JitT2Ref *r = &tp->r[tp->n++];
   r->head = head; r->end = end;
-  if ((r->nhot = luaJ_threshold(J->L, 0)) == 0) r->nhot = 1;
+  r->nhot = luaJ_moment(luaJ_threshold(J->L, 0), (uint64_t)J->p->linedefined << 32 | (unsigned)end);
+  if (r->nhot == 0) r->nhot = 1;
   r->owner = tp; r->state = T2S_NEW;
   luaJ_t2_stats(tp->js)->ncand++;
   return r;
@@ -102,6 +104,20 @@ JitT2Ref *luaJ_t2_ref (void *t2, int pc) {
   return &tp->r[lo];
 }
 
+/* the address of 'pc', before a region that goes back there: from a loop at the end of a
+   'while' whose next turn that is.  Then it is that of the probe of the 'while', which counts
+   the turn or enters the region of all of it */
+const void *luaJ_t2_turnaddr (const Proto *p, int pc) {
+  const JitT2Proto *tp = luaJ_t2_of(p);
+  int i;
+  for (i = tp->n - 1; i >= tp->r[0].fun; i--) {  /* (the last one: a 'while' has one) */
+    const JitT2Ref *r = &tp->r[i];
+    if (r->head == pc && GET_OPCODE(p->code[r->end]) == OP_JMP && r->probe.code != NULL)
+      return r->probe.at;
+  }
+  return luaJ_pcaddr(p, pc);
+}
+
 /* }====================================================== */
 
 
@@ -113,20 +129,38 @@ JitT2Ref *luaJ_t2_ref (void *t2, int pc) {
 
 typedef struct T2Dep {
   JitT2Ref *r;
+  const Proto **at;              /* where its version has the Proto: NULL once it is freed */
   struct T2Dep *pnext, **pprev;  /* the Proto's list (pprev NULL: off it) */
   struct T2Dep *rnext;           /* the region's list */
 } T2Dep;
 
-int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p) {
-  void **head = luaJ_t2_depsof(L, p);
-  T2Dep *d;
-  if (head == NULL || (d = (T2Dep *)malloc(sizeof(T2Dep))) == NULL) return 0;
-  d->r = r;
-  d->rnext = r->deps; r->deps = d;
-  d->pnext = (T2Dep *)*head;
-  d->pprev = (T2Dep **)head;
-  if (d->pnext) d->pnext->pprev = &d->pnext;
-  *head = d;
+static void freedeps (JitT2Ref *r, int n) {  /* the last 'n' */
+  for (; n-- > 0 && r->deps != NULL; ) {
+    T2Dep *d = r->deps;
+    r->deps = d->rnext;
+    if (d->pprev != NULL) {
+      *d->pprev = d->pnext;
+      if (d->pnext) d->pnext->pprev = d->pprev;
+    }
+    free(d);
+  }
+}
+
+/* a new version of 'r' has inlined 'f'.  0: no memory */
+int luaJ_t2_adddeps (lua_State *L, JitT2Ref *r, T2Fns *f) {
+  int k;
+  if (f->n > 0 && !luaJ_t2_hold(L, NULL)) return 0;
+  for (k = 0; k < f->n; k++) {
+    void **head = luaJ_t2_depsof(L, (Proto *)(uintptr_t)f->p[k]);
+    T2Dep *d = head == NULL ? NULL : (T2Dep *)malloc(sizeof(T2Dep));
+    if (d == NULL) { freedeps(r, k); return 0; }
+    d->r = r; d->at = &f->p[k];
+    d->rnext = r->deps; r->deps = d;
+    d->pnext = (T2Dep *)*head;
+    d->pprev = (T2Dep **)head;
+    if (d->pnext) d->pnext->pprev = &d->pnext;
+    *head = d;
+  }
   return 1;
 }
 
@@ -138,50 +172,13 @@ void luaJ_t2_depsfree (void *deps) {
   for (; d != NULL; d = next) {
     next = d->pnext;
     luaJ_t2_unprobe(d->r);
+    *d->at = NULL;
     d->pnext = NULL; d->pprev = NULL;
   }
 }
 
-
-static void freedeps (JitT2Ref *r) {
-  T2Dep *d = r->deps, *next;
-  for (; d != NULL; d = next) {
-    next = d->rnext;
-    if (d->pprev != NULL) {
-      *d->pprev = d->pnext;
-      if (d->pnext) d->pnext->pprev = d->pprev;
-    }
-    free(d);
-  }
-  r->deps = NULL;
-}
-
 /* }====================================================== */
 
-
-/* a function that has just begun has nothing in its slots that its region could be compiled
-   for.  If it has a loop with a region, the last such one tells the time: its next turn comes
-   to the probe again */
-#define LATERCALLS	64	/* (after so many calls that did not get there it is no more waited) */
-
-static int waitforloop (JitT2Proto *tp) {
-  JitT2Ref *r = &tp->r[tp->n - 1];
-  while (r > tp->r && !(r->state == T2S_ON && r->nentry)) r--;
-  if (r == tp->r) return 0;
-  tp->later = r; tp->laterentry = r->entry;
-  if (r->nhot - 1 >= PROBES) luaJ_t2_relink(r, r->probe.at);
-  r->entry = NULL; r->nhot = 1;
-  tp->r[0].nhot = LATERCALLS;
-  return 1;
-}
-
-/* the loop has its region again */
-static void endwait (JitT2Proto *tp) {
-  JitT2Ref *r = tp->later;
-  if (r->state == T2S_ON && r->entry == NULL) r->entry = tp->laterentry;
-  r->nhot = PROBES;
-  tp->later = NULL;
-}
 
 /* compile a version of 'r' ('luaJ_tr_compile').  If there was no room for the last one
    ('r->full'), it is not tried again before code is freed */
@@ -189,9 +186,10 @@ int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGua
   JitT2Stats *t = luaJ_t2_stats(G(L)->jit);
   int ok;
   if (r->full == t->nfree) return 0;
+  if (g == NULL) luaJ_keepfn(L, NULL);  /* (may collect, as 'luaJ_makeroom') */
   do {
     t->full = 0;
-    ok = costof(2, luaJ_tr_compile(L, ci, r, g));
+    JIT_QUIET(ok = costof(2, luaJ_tr_compile(L, ci, r, g)))
   } while (!ok && g == NULL && luaJ_makeroom(L));  /* (at a check that failed, values are
                        where the collector does not see them: in frames not made yet) */
   r->full = ok ? 0 : t->full;
@@ -213,26 +211,44 @@ static void *enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
   return r->entry;
 }
 
+/* is 'r' a loop that counts, with 'n' turns or more to go?  A 'break' may end it before; one
+   with 2^31 turns, as up to 'math.huge', is made for that, so its count tells nothing */
+static int hasturns (const CallInfo *ci, const JitT2Ref *r, lua_Unsigned n) {
+  Instruction i = r->owner->p->code[r->end];
+  const StackValue *ra = ci->func.p + 1 + GETARG_A(i);  /* ('forprep', lvm.c) */
+  return GET_OPCODE(i) == OP_FORLOOP && ttisinteger(s2v(ra + 1)) &&
+         l_castS2U(ivalue(s2v(ra))) >= n && l_castS2U(ivalue(s2v(ra))) >> 31 == 0;
+}
+
+/* does 'r' wait longer?  Functions do, and what comes after much other code (LUAJ_HOTFUN,
+   LUAJ_HOTCODE).  What has waited enough is compiled now, and a loop that will run so long.
+   For that, some of that code counts no more (LUAJ_HOTPAID) */
+static int waits (lua_State *L, const CallInfo *ci, JitT2Ref *r) {
+  size_t *code = &luaJ_t2_stats(G(L)->jit)->code;
+  size_t k = *code / ((size_t)LUAJ_HOTCODE << 10) + 1;
+  unsigned t = luaJ_threshold(L, 0);
+  unsigned n = (unsigned)(k < LUAJ_HOTMOST ? k : LUAJ_HOTMOST) * (r->fun ? LUAJ_HOTFUN : 1) - 1;
+  if (n > r->waited && hasturns(ci, r, (lua_Unsigned)(n - r->waited) * t)) r->waited = n;
+  if (n <= r->waited) {
+    size_t paid = (size_t)(r->end - r->head + 1) * (r->waited + 1) * LUAJ_HOTPAID;
+    *code -= paid < *code ? paid : *code;
+    return 0;
+  }
+  r->nhot = (n - r->waited) * luaJ_moment(t, 0);
+  r->waited = n;
+  return r->nhot != 0;
+}
+
 /*
 ** The count of a probe ended: compile the region from the live frame, or go there
 ** directly from now on.  Never throws, runs no Lua code.
 */
 void *luaJ_h_t2enter (lua_State *L, CallInfo *ci, JitT2Ref *r) {
-  JitT2Proto *tp = r->owner;
-  if (r == tp->later) {
-    (void)enter(L, ci, &tp->r[0]);
-    endwait(tp);
-    return r->entry;
-  }
   if (r->state != T2S_NEW) {
     if (r->entry != NULL) luaJ_t2_relink(r, r->entry);
     return r->entry;
   }
-  if (r->fun) {
-    if (tp->later != NULL) endwait(tp);
-    else if (waitforloop(tp)) return NULL;
-  }
-  return enter(L, ci, r);
+  return waits(L, ci, r) ? NULL : enter(L, ci, r);
 }
 
 
@@ -246,7 +262,7 @@ void luaJ_t2_free (struct JitState *js, void *t2) {
     t->nentry += r->nentry;
     t->ndeopt += r->ndeopt;
     if (r->deps != NULL) t->ninlent += r->nentry;
-    freedeps(r);
+    freedeps(r, INT_MAX);
     luaJ_tr_free(js, r);
   }
   free(tp);
@@ -295,7 +311,6 @@ void luaJ_costprint (void) {  /* pieces, bytes, ns of tier 1, then tier 2 */
 static void realfn (lua_State *L, StkId base, StkId ra, const VTpl *d) {
   LClosure *cl;
   int k;
-  L->top.p = base + d->top;  /* (an emergency collection) */
   cl = luaF_newLclosure(L, d->n);
   cl->p = d->fn;
   setclLvalue2s(L, ra, cl);
@@ -321,11 +336,6 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
   StkId top = L->top.p;
   Table *t = d->tpl ? luaJ_h_newtpl(L, (JitTpl *)(uintptr_t)d->tpl) : NULL;
   int k, copy = (t != NULL);
-  if (d->fn != NULL) {
-    realfn(L, base, ra, d);
-    L->top.p = top;
-    return;
-  }
   if (d->whole && copy) {  /* (nothing can be collected meanwhile) */
     for (k = 0; k < d->n; k++) {
       const TValue *v = s2v(base + d->f[k].slot);
@@ -338,6 +348,12 @@ void luaJ_h_real (lua_State *L, StkId base, StkId ra, void *tpl) {
     return;
   }
   L->top.p = base + d->top;  /* (an emergency collection) */
+  (void)luaJ_t2_hold(L, d->fns);
+  if (d->fn != NULL) {
+    realfn(L, base, ra, d);
+    L->top.p = top;
+    return;
+  }
   if (copy) { sethvalue2s(L, ra, t); }
   else if (d->tpl == NULL || isdummy(&d->tpl->t)) {
     luaJ_h_newtable(L, ra, d->nh, d->na);

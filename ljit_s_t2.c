@@ -155,14 +155,15 @@ T2_ID(IMOV_D)
 /* (the divisor was checked by t2_idivchk) */
 T2_ID(IOP_D, mod) T2_ID(IOP_D, idiv)
 
-/* by a constant greater than 0 ('idivk' in ljit_v_link.c): a power of 2, or the
-   multiplier and divisor (for imods a second multiplier, too) at KC, the shift A.  A
-   negative n is floored through its complement: floor(n / c) == ~floor(~n / c) */
+/* floor(n / c) for a constant c > 0 that is no power of 2, with the shift A and at KC two
+   words, m and m / 2 ('idivk' in ljit_v_link.c, which has the proof): the upper half of
+   n * m + m / 2, shifted.  As a signed number m is m - 2^64, so n * 2^64 is added.  At KC
+   are also c and, for imods, a second multiplier */
 static inline __attribute__((always_inline))
-lua_Unsigned t2_idivk (lua_Integer i, const lua_Unsigned *k) {
-  lua_Unsigned neg = (lua_Unsigned)(i >> 63);
-  lua_Unsigned n = (lua_Unsigned)i ^ neg;
-  return JIT_SHIFTK(shr, >>, (lua_Unsigned)(((unsigned __int128)n * k[0]) >> 64), A) ^ neg;
+lua_Unsigned t2_idivk (lua_Integer n, const lua_Unsigned *k) {
+  unsigned __int128 p = (unsigned __int128)((__int128)n * (lua_Integer)k[0]);
+  p += (unsigned __int128)l_castS2U(n) << 64 | k[1];
+  return l_castS2U(JIT_SHIFTK(sar, >>, (lua_Integer)(p >> 64), A));
 }
 #define T2_KP	((const lua_Unsigned *)(const void *)&JIT_DATA(KC))
 /* (shifts by the constant A, 0 to 63) */
@@ -176,12 +177,12 @@ T2_STENCIL(idivk_##d) {  \
   I(d) = l_castU2S(t2_idivk(I(d), T2_KP)); T2_NEXT(); }  \
 T2_STENCIL(imodk_##d) {  \
   const lua_Unsigned *k = T2_KP;  \
-  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[1]); T2_NEXT(); }  \
+  I(d) = l_castU2S(l_castS2U(I(d)) - t2_idivk(I(d), k) * k[2]); T2_NEXT(); }  \
 T2_STENCIL(imods_##d) {  /* (short for 0 <= Id < 2^32) */  \
   const lua_Unsigned *k = T2_KP; lua_Unsigned n = l_castS2U(I(d));  \
   if (jit_likely(n >> 32 == 0))  \
-    n = (lua_Unsigned)(((unsigned __int128)(n * k[2]) * k[1]) >> 64);  \
-  else n -= t2_idivk(I(d), k) * k[1];  \
+    n = (lua_Unsigned)(((unsigned __int128)(n * k[3]) * k[2]) >> 64);  \
+  else n -= t2_idivk(I(d), k) * k[2];  \
   I(d) = l_castU2S(n); T2_NEXT(); }
 T2_ID(IDIVK)
 
@@ -257,6 +258,7 @@ T2_STENCIL(tless_5_7_##s) { I(5) = (lua_Integer)(F(7) < F(s)) << 4; T2_NEXT(); }
 T2_FD(TLESS) TLESS(k) TLESS(m)
 #define IMINMAX(d,s)  \
 T2_STENCIL(iult_##d##_##s) { I(d) = l_castS2U(I(d)) < l_castS2U(I(s)); T2_NEXT(); }  \
+T2_STENCIL(ieq_##d##_##s) { I(d) = I(d) == I(s); T2_NEXT(); }  \
 T2_STENCIL(imin_##d##_##s) { SETMIN(I(d), I(s)); T2_NEXT(); }  \
 T2_STENCIL(imax_##d##_##s) { SETMAX(I(d), I(s)); T2_NEXT(); }
 #define IMINMAX_D(d)	T2_IS(IMINMAX, d)
@@ -717,9 +719,10 @@ JIT_STENCIL(tr_moreroom) {
 /* frames of inlined calls, made real for a bridge or an exit in the
    callee: RB: its R[0] from the caller's (bytes), A: its frame size in
    bytes, CALLST: callstatus, PC0: the caller's savedpc, PC1: where the CALL
-   returns to in tier 1 */
+   returns to in tier 1.  (A hook that a signal set before that looks at no such frame) */
 #define TR_PUSH(h)  \
-  TR_FRAME(h, (StkId)((char *)base + JIT_U32(RB)), (void *)JIT_U64(PC1))
+  TR_FRAME(h, (StkId)((char *)base + JIT_U32(RB)), (void *)JIT_U64(PC1))  \
+  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;
 #define TR_FRAME(h,newbase,ret)  \
   CallInfo *nci = ci->next;  \
   lua_assert(nci != NULL);  /* (tr_room; frames in use are not freed) */  \
@@ -729,7 +732,7 @@ JIT_STENCIL(tr_moreroom) {
   nci->func.p = base - 1;  \
   JIT_SETU32(nci->callstatus, h);  \
   nci->top.p = (StkId)((char *)base + JIT_U32(A));  \
-  L->ci = nci; ci = nci;
+  *(CallInfo *volatile *)&L->ci = nci; ci = nci;  /* (first, then 'hookmask') */
 /* 'ci' again in its register, for code of tier 1 */
 JIT_STENCIL(tr_ci) { ci = L->ci; JIT_NEXT(); }
 JIT_STENCIL(tr_push) { TR_PUSH(CALLST) JIT_NEXT(); }
@@ -778,6 +781,7 @@ TR_CALL(tr_call,
   JIT_JUMP((void *)JIT_U64(PC1)))
 TR_CALL(tr_callself,
   s2v(ra)->value_ = s2v(base - 1)->value_; settt_(s2v(ra), ctb(LUA_VLCL)),
+  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
   JIT_GOTO(TARGET))
 JIT_STENCIL(tr_pop) {
   ci = ci->previous; L->ci = ci;

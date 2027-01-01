@@ -103,16 +103,19 @@ T2_IR(VALLS)
 /* I5 := how many items of the table in register t, from index I5 + 1 on, have the
    tag B ('e': or its variant without bit 4).  After them 'ipairs' must end:
    with no item in the array part, nor in the hash part, nor by '__index' ('m': which it
-   may have, a table) */
+   may have, a table).  Not further than to a multiple of LUAJ_RUN ('vlistend') */
+#define BREAKIF(c)	if (c) break;
 #define VRUN_(nm,t,M,INHERITS)  \
 JIT_STENCIL(nm##_5_##t) {  \
   Table *h = PH(t);  \
   lua_Unsigned u = l_castS2U(I(5)), n = h->asize;  \
   lua_Integer c = 0;  \
   if (jit_likely(u < n)) {  \
-    const lu_byte *b = getArrTag(h, u), *p = b, *e = b + (n - u);  \
+    lua_Unsigned m = (u | (LUAJ_RUN - 1)) + 1;  \
+    const lu_byte *b = getArrTag(h, u), *p = b, *e = b + ((m < n ? m : n) - u);  \
     uint64_t w, x = JIT_U32(B) * (uint64_t)0x0101010101010101u;  \
     __asm__("" : "+r"(x));  \
+    T2_TAGS32(p, e, x, M, BREAKIF)  \
     for (; e - p >= 8; p += 8) {  \
       __builtin_memcpy(&w, p, 8);  \
       if ((w = (w | (M)) ^ x) != 0) { p += JIT_CTZ(w) >> 3; goto end; }  \
@@ -341,6 +344,22 @@ JIT_STENCIL(vsub_5_##k) {  \
     I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }  /* (else floats are copied) */  \
   I(5) = (lua_Integer)(uintptr_t)r; JIT_NEXT(); }
 T2_FD7(VSUB)
+/* I5 = is that string PC0, a short one? */
+JIT_STENCIL(vsubis_5) {
+  const TString *s = gco2ts(JIT_vRA->value_.gc), *k = (const TString *)JIT_U64(PC0);
+  lua_Integer i = I(5), j, l = (lua_Integer)tsslen(s), n;
+  __builtin_memcpy(&j, &F(7), sizeof(j));
+  if (i <= 0) i = (i == 0 || i < -l) ? 1 : l + i + 1;  /* (as 'str_sub', lstrlib.c) */
+  if (j > l) j = l;
+  else if (j < 0) j = j < -l ? 0 : l + j + 1;
+  n = i > j ? 0 : j - i + 1;
+  if (n != (lua_Integer)k->shrlen) n = 0;
+  else {
+    const char *p = getstr(s) + i - 1, *q = getshrstr(k), *e = q + n;
+    while (q < e && *p == *q) { p++; q++; }
+    n = (q == e);
+  }
+  I(5) = n; JIT_NEXT(); }
 #define VSTR2  \
   uint64_t b_;  \
   TString *a = (TString *)(uintptr_t)I(5), *b;  \

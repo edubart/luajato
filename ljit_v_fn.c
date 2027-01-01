@@ -43,15 +43,10 @@ static int vfnist1 (const VC *V, int pc) {
 /* so it is from now on for that of 'r': the region begins again */
 static void vfnreal (VC *V, VR r) {
   TR *R = V->R;
-  TRVer *v = R->ver;
-  if (vfact(V, FNOF(r)->pc) == NULL) {
-    if (v->nfact < v->maxfact) {
-      TRFact *f = &v->fact[v->nfact++];
-      f->at = siteof(FNOF(r)->pc, AT_VALUE);
-      f->level = LEVEL_ANY;
-    }
-    else R->nofns = 1;
-  }
+  const Instruction *pc = FNOF(r)->pc;
+  int k;
+  for (k = 0; k < R->nmade && R->made[k] != pc; k++) ;
+  if (k == R->nmade && k < VMAXFNS && vfact(V, pc) == NULL) R->made[R->nmade++] = pc;
   R->again = 1;
   vfull(V, "v:closure");
 }
@@ -145,8 +140,8 @@ static void vfnsclosed (VC *V, int pc, int s) {
   if (V->nfns == 0) return;
   vheld(V, &V->st, pc + 1, &h);
   for (k = 0; k < V->nobnames; k++)
-    if (h.on[k] && vfnhas(V, V->st.s[k], s)) {
-      vfnreal(V, V->st.s[k]); return;
+    if (h.on[k] && vfnhas(V, V->st.s[k].raw, s)) {
+      vfnreal(V, V->st.s[k].raw); return;
     }
 }
 
@@ -182,10 +177,8 @@ static void vsnapfn (VC *V, VState *q, VR r, unsigned char *done) {
     if (v[j]) vsnapob(V, q, v[j], done);
     else if (!there && f->up[j].frame >= 0) { vfnreal(V, r); return; }
   }
-  if (V->nsnapslots >= VMAXSE - VMAXUPS - 2) { vfull(V, "v:exits"); return; }
-  V->snapslots[V->nsnapslots].s = VS_OBJ; V->snapslots[V->nsnapslots++].v = r;
-  for (j = 0; j < f->n; j++)
-    if (v[j]) { V->snapslots[V->nsnapslots].s = (VR)j; V->snapslots[V->nsnapslots++].v = v[j]; }
+  vsnapput(V, VS_OBJ, r);
+  for (j = 0; j < f->n; j++) if (v[j]) vsnapput(V, j, v[j]);
 }
 
 /* the code that makes closure 'r' in slot 's'; the 'n' values 'e' are in those after it

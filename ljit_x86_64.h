@@ -264,8 +264,8 @@ char *jit_plus (const void *p, const void *s) {
 
 enum { JIT_R_ABS64, JIT_R_ABS8, JIT_R_ABS32, JIT_R_ABS32S, JIT_R_PC32 };
 
-/* (stencils take addresses of functions of the executable only: they are
-   near, and need no veneer) */
+/* (an address that stencils take is that of a copy of the data, or of a function that
+   they only compare: 'arenainit') */
 #define JIT_ARCH_ISCALL(kind)	1
 
 

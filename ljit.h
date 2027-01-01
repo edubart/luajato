@@ -21,7 +21,8 @@
 **                         before tier 2 compiles it, and failures of a
 **                         check there before it compiles again (0: at once;
 **                         default 64, 1024 and 256; the last one times the
-**                         size of the region: 'worthwhile')
+**                         size of the region: 'worthwhile'; test builds,
+**                         -SEED: another number for each, by chance)
 **   LUA_JIT_MAXCODE=n     MB for the code of the state
 **   LUA_JIT_MAXREGION=n   bytecodes of a region, of the functions inlined
 **   LUA_JIT_MAXINLINE=n   into it, and values in it: ljit_limits.h has the
@@ -203,12 +204,14 @@ typedef struct JitHint {
   const Node *node; unsigned mask;
   TString *name[16];  /* those of types, then: */
   struct JitLid *lids; unsigned nlids;  /* layouts: 'luaJ_givelid' */
-  unsigned short lidof[256];
   uint64_t changes;  /* see WATCHED */
 } JitHint;
 enum { NM_INTEGER = 9, NM_FLOAT, NM_META, NM_TOSTRING, NM_TRUE, NM_FALSE,
        NM_PAIRS, NM_ALL };
 #define luaJ_name(L,nm)	(((const JitHint *)(const void *)G(L)->jit)->name[nm])
+/* A region counts the items of a list ahead only up to a multiple of this ('vlistend'), so
+   that a search that ends early does not look at a long list's rest.  A power of 2 */
+#define LUAJ_RUN	4096
 #define JIT_HINTSIZE	8	/* log2 of the smallest size */
 
 LUAI_FUNC void luaJ_initstate (lua_State *L);
@@ -348,6 +351,13 @@ void *lrp_alloc (void *ud, void *ptr, size_t osize, size_t nsize) {
   (fasttm(L, (t)->metatable, TM_LEN) == NULL &&  \
    fasttm(L, (t)->metatable, TM_NEWINDEX) == NULL)
 
+#if defined(LUAJ_T2CHECK)
+/* a step of the collector begins (lgc.c), see 'luaJ_h_quiet' */
+LUAI_FUNC void luaJ_mayact (const char *what);
+#undef luai_tracegc
+#define luai_tracegc(L,f)	((f) ? luaJ_mayact("collects") : (void)0)
+#endif
+
 #define luaJ_changes(g)	(((JitHint *)(void *)(g)->jit)->changes)
 #define luaJ_ifwatched(g,t)  \
 	{ if (l_unlikely((t)->flags & WATCHED)) {  \
@@ -360,8 +370,26 @@ LUAI_FUNC void luaJ_stores (lua_State *L, Table *t, const TString *key,
 #define luaJ_storingk(L,t,k,v)  \
 	(l_unlikely((t)->flags & WATCHED) && ttisstring(k)  \
 	 ? luaJ_stores(L, t, tsvalue(k), v) : (void)0)
+/* what 'l_hashfloat' (ltable.c) gives, without 'frexp' */
+l_sinline unsigned luaJ_hashfloat (lua_Number n) {
+  uint64_t b;
+  unsigned e, i;
+  int down = 1022;  /* n = i * 2^-31 * 2^(e - down), as 'frexp' has it */
+  memcpy(&b, &n, sizeof(b));
+  if ((b >> 52 & 0x7ff) == 0) {  /* too small for a leading 1 */
+    n *= cast_num(l_castS2U(1) << 54); down += 54;
+    memcpy(&b, &n, sizeof(b));
+  }
+  e = cast_uint(b >> 52 & 0x7ff);
+  if (e == 0 || e == 0x7ff) return 0;  /* 0; infinite or NaN */
+  i = cast_uint(((b & (((uint64_t)1 << 52) - 1)) | (uint64_t)1 << 52) >> 22);
+  i = e - cast_uint(down) + (b >> 63 ? 0u - i : i);
+  return i <= cast_uint(INT_MAX) ? i : ~i;
+}
 /* these do not know the state, but who calls them does */
-#if !defined(ltable_c)
+#if defined(ltable_c)
+#define l_hashfloat	luaJ_hashfloat
+#else
 #include "ltable.h"
 #define luaH_psetshortstr(t,k,v)  \
 	(luaJ_storing(L, t, k, v), luaH_psetshortstr(t, k, v))

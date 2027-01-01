@@ -146,12 +146,14 @@ JIT_SFLAGS_clang_riscv64= $(filter-out -fno-cse% -mno-explicit%,$(JIT_SFLAGS_ris
 # toolchain probe: GCC or clang for a system and a machine we know, 64-bit
 # and little-endian, with musttail; not Intel's clang, which was never tried
 # and has fast arithmetic by default (ljit.h checks the rest: C, longjmp errors).
+# clang 18 saves and restores the global register variables on riscv64, which is wrong.
 # PN: as JIT_PN in ljit_x86_64.h.  GCC 14 has no musttail, but makes the tail calls
 # when it optimizes (ljitgen looks at those of the stencils)
 JIT_PROBE_SRC= \#if !defined(__GNUC__) || defined(__INTEL_LLVM_COMPILER) || \
 	!defined($(word 1,$(JIT_PROBE))) || \
 	!(defined(__linux__) || defined(_WIN64) || (defined(__aarch64__) && \
 	  defined(__apple_build_version__) && __clang_major__ + 0 >= 21)) || \
+	(defined(__riscv) && defined(__clang__) && __clang_major__ + 0 < 20) || \
 	__SIZEOF_POINTER__ != 8 || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__\n\#error\n\#endif\n \
 	\#if __has_attribute(preserve_none)\n\#define PN preserve_none\n\#else\n \
 	\#define PN no_callee_saved_registers\n\#endif\n \

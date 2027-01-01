@@ -710,7 +710,8 @@ JIT_STENCIL(NEWTABLE__k)
 /* copy a template, when that is possible without a collection */
 JIT_STENCIL(NEWTABLE__t) {
   JitTpl *tpl = (JitTpl *)JIT_U64(TPL);
-  Table *t = luaJ_h_newtpl(L, tpl);
+  Table *t;
+  JIT_QUIET(t = luaJ_h_newtpl(L, tpl))
   if (jit_likely(t != NULL)) {
     sethvalue2s(L, JIT_RA, t);
     JIT_NEXT();

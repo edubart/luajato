@@ -61,7 +61,8 @@ typedef struct JitT2Probe {
 
 /* one candidate (C heap; the address is patched into its probe, so it
    never moves) */
-#define PROBES	1000	/* how often a region is entered through its probe */
+#define PROBES	20000	/* how often a region is entered through its probe: to send the
+				   tier-1 code there directly costs as much as many entries */
 typedef struct JitT2Ref {
   void *entry;            /* region code entry, or NULL */
   int state;              /* T2S_* */
@@ -70,6 +71,7 @@ typedef struct JitT2Ref {
                              (with '...': after OP_VARARGPREP) */
   uint32_t nhot;          /* the probe counts it down to 0, then compiles; and
                              again from PROBES, then only calls from C come there */
+  unsigned waited;        /* how many times the threshold it waited, less 1 */
   uint32_t nentry;        /* entries (counted by the region code) */
   uint32_t ndeopt;        /* type checks that failed */
   uint32_t nlack;         /* exits for a lack of room, up to T2_LACKS */
@@ -89,9 +91,6 @@ typedef struct JitT2Proto {
   int n;
   struct JitState *js;  /* (luaJ_t2_unprobe) */
   uint32_t work;        /* see LUAJ_MAXWORK */
-  JitT2Ref *later;      /* the loop in which the region of the function is compiled, or
-                           NULL, ... */
-  void *laterentry;     /* ... and the entry of its own region */
   JitT2Ref r[1];  /* [n] */
 } JitT2Proto;
 
@@ -114,6 +113,7 @@ typedef struct JitT2Stats {
   unsigned long ncand, ncompiled, nrejected, nentry, ndeopt;
   unsigned long ninlcomp, ninlent;  /* regions with an inlined body: compiled,
                                        entries */
+  size_t code;  /* bytes of all regions so far, less what LUAJ_HOTPAID says */
   int off;  /* LUA_JIT_TIER=1: no region is compiled */
   JitLimits max;
   void *mem;  /* kept from one compilation to the next (ljit_v.c), or NULL */
@@ -121,6 +121,10 @@ typedef struct JitT2Stats {
   unsigned full;   /* 'nfree' when there was no room for what was compiled last, or 0 */
   unsigned nfree;  /* another number each time that code is freed, never 0 */
 } JitT2Stats;
+
+/* the functions whose code is in a version of a region; NULL: freed since then */
+#define TR_MAXFN	40
+typedef struct T2Fns { int n; const Proto *p[TR_MAXFN]; } T2Fns;
 
 /* how a table that was not made (ljit_v_obj.c) is made after all, or a closure (ljit_v_fn.c) */
 #define VMAXKEYS	8
@@ -140,6 +144,7 @@ typedef struct VTpl {
                                 fields at offsets 'at' of its nodes: */
   int whole;            /* all are there */
   struct Proto *fn;     /* of a closure, whose upvalues 'f' has; or NULL */
+  const T2Fns *fns;     /* one of these, or the region's own, has all that */
 } VTpl;
 
 /* ljit_v.c, for ljit_r_t2.c */
@@ -149,9 +154,11 @@ T2_FUNC int luaJ_tr_compile (lua_State *L, CallInfo *ci, JitT2Ref *r,
 T2_FUNC void luaJ_tr_free (struct JitState *js, JitT2Ref *r);
 /* ljit_r_t2.c, for ljit_v.c */
 T2_FUNC int luaJ_t2_compile (lua_State *L, CallInfo *ci, JitT2Ref *r, const struct TRGuard *g);
-T2_FUNC int luaJ_t2_adddep (lua_State *L, JitT2Ref *r, Proto *p);
+T2_FUNC const void *luaJ_t2_turnaddr (const Proto *p, int pc);
 LUAJ_FUNC void luaJ_keepfn (lua_State *L, LClosure *cl);
 LUAJ_FUNC LClosure *luaJ_keptfn (lua_State *L, const Proto *p);
+T2_FUNC int luaJ_t2_hold (lua_State *L, const T2Fns *f);
+T2_FUNC int luaJ_t2_adddeps (lua_State *L, JitT2Ref *r, T2Fns *f);
 
 /* ljit_r_t2.c, for ljit.c */
 T2_FUNC void *luaJ_t2_select (struct JitCtx *J);

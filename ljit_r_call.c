@@ -10,6 +10,7 @@
 #include "lprefix.h"
 
 #include "lua.h"
+#include "lauxlib.h"
 
 #include "ljit.h"
 
@@ -101,17 +102,18 @@ static void callfirst (lua_State *L, void *ud) {
   UNUSED(ud);
 }
 
-/* 'pcall' in its frame, with the function in place: calls 'f' */
-static int protect (lua_State *L, Pfunc f, void *ud) {
+/* 'pcall' in its frame, with the function in place: calls 'f'.  'x': or 'xpcall' */
+static int protect (lua_State *L, Pfunc f, void *ud, int x) {
   StkId func = L->ci->func.p;
-  if (l_unlikely(luaD_pcall(L, f, ud, savestack(L, func + 2), 0) != LUA_OK)) {
+  if (l_unlikely(luaD_pcall(L, f, ud, savestack(L, func + (x ? 4 : 2)),
+                            x ? savestack(L, func + 2) : 0) != LUA_OK)) {
     setbfvalue(s2v(L->top.p));  /* false and the message, as 'finishpcall' */
     setobjs2s(L, L->top.p + 1, L->top.p - 1);
     L->top.p += 2;
     return 2;
   }
   adjustresults(L, LUA_MULTRET);
-  return cast_int(L->top.p - (L->ci->func.p + 1));
+  return cast_int(L->top.p - (L->ci->func.p + (x ? 3 : 1)));
 }
 
 static int fastpcall (lua_State *L) {
@@ -122,7 +124,7 @@ static int fastpcall (lua_State *L) {
   lua_lock(L);
   for (L->top.p++; o > func; o--) setobjs2s(L, o, o - 1);
   setbtvalue(s2v(func));  /* first result if no errors */
-  n = protect(L, callfirst, NULL);
+  n = protect(L, callfirst, NULL, 0);
   lua_unlock(L);
   return n;
 }
@@ -131,28 +133,36 @@ static int fastpcall (lua_State *L) {
 /*
 ** An inlined 'pcall' that its region leaves.  It called the function where the
 ** arguments were ('vcall', ljit_v_call.c); now that one moves to where 'pcall'
-** has it, with all it called (n / 4 slots; n % 2: it did a tail call; n / 2 % 2: of an
-** object with one '__call', never over more of them), and both
-** get their frames.  'base': its R[0] in the region; 'fsize': of its frame, in
-** bytes.  There are no pointers to these slots: a function that needs its
+** has it, with all it called (n / 16 slots; n % 2: it did a tail call; n / 2 % 2: of an
+** object with one '__call', never over more of them; n / 4 % 4: BY_...), and both get
+** their frames.  What the C function holds is before the function that runs, which may be
+** another one by now and have set its parameters: at 'cf' the argument of 'tostring', or the
+** function of 'xpcall', and then its handler.  'base': its R[0] in the region; 'fsize': of
+** its frame, in bytes.  There are no pointers to these slots: a function that needs its
 ** upvalues closed is not inlined.
 */
 void luaJ_h_pushpcall (lua_State *L, CallInfo *ci, StkId base, int n,
                        l_uint32 fsize) {
   CallInfo *nci = ci->next, *fci = nci->next;
-  StkId func = base - 1;
-  memmove(func + 1, func, cast_sizet(n / 4) * sizeof(StackValue));
-  setbtvalue(s2v(func));  /* first result if no errors */
-  setfvalue(s2v(func - 1), luaJ_pcall);
-  nci->func.p = func - 1;  /* (its callstatus: 'tr_pushpc') */
-  nci->u.c.k = NULL; nci->u.c.old_errfunc = 0; nci->u.c.ctx = 0;
+  int by = n / 4 % 4, up = 1 + (by == BY_XPCALL);
+  StkId func = base - 1, cf = func - up;  /* (that of the C function) */
+  memmove(func + up, func, cast_sizet(n / 16) * sizeof(StackValue));
+  func += up;
+  if (by == BY_XPCALL) { setobjs2s(L, cf + 2, cf + 1); }
+  if (by != BY_PCALL) { setobjs2s(L, cf + 1, cf); }
+  if (by != BY_TOSTRING) { setbtvalue(s2v(func - 1)); }  /* first result if no errors */
+  setfvalue(s2v(cf), by == BY_PCALL ? luaJ_pcall :
+                     luaJ_libfn('b', by == BY_XPCALL ? "xpcall" : "tostring"));
+  nci->func.p = cf;  /* (its callstatus: 'tr_pushpc') */
+  nci->u.c.k = NULL; nci->u.c.old_errfunc = 0; nci->u.c.ctx = by;  /* ('luaJ_h_pcallrest') */
   nci->top.p = func + 1 + LUA_MINSTACK;
-  fci->func.p = func + 1;
-  fci->callstatus = (LUA_MULTRET + 1) | CIST_FRESH |
+  fci->func.p = func;
+  fci->callstatus = cast_uint((by == BY_TOSTRING ? 1 : LUA_MULTRET) + 1) | CIST_FRESH |
                     (n % 2 ? CIST_TAIL : 0) |
                     (cast_uint(n / 2 % 2) << CIST_CCMT);
-  fci->top.p = (StkId)((char *)(func + 2) + fsize);
-  L->ci = fci;
+  fci->top.p = (StkId)((char *)(func + 1) + fsize);
+  *(CallInfo *volatile *)&L->ci = fci;
+  if (L->hookmask != 0) fci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
 }
 
 /* the rest of what 'pcall' called, from the frame 'ci' on ('luaV_execute' leaves
@@ -166,32 +176,64 @@ static void callrest (lua_State *L, void *ud) {
   luaV_execute(L, r.ci);
 }
 
-/* that, under 'pci', which is made as 'pcall' has it (in a coroutine: as
+/* that, under 'pci', which is made as 'pcall' or 'xpcall' has it (in a coroutine: as
    'lua_pcallk' does); returns the number of results */
 static __attribute__((noinline))  /* (its 'r' must not live in a tail call) */
 int runrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
   Rest r;
-  int yields = yieldable(L);
+  int yields = yieldable(L), x = (pci->u.c.ctx == BY_XPCALL);
   r.ci = ci;
   r.inc = (yields ? 1 : nyci) + mm;
   L->ci = pci;
-  if (!yields) return protect(L, callrest, &r);
+  if (!yields) return protect(L, callrest, &r, x);
   pci->u.c.k = luaJ_finishpcall;
-  pci->u2.funcidx = cast_int(savestack(L, pci->func.p + 2));
+  pci->u.c.ctx = x ? 2 : 0;  /* (what 'finishpcall' leaves out) */
+  pci->u2.funcidx = cast_int(savestack(L, pci->func.p + (x ? 4 : 2)));
   pci->u.c.old_errfunc = L->errfunc;
-  L->errfunc = 0;
+  L->errfunc = x ? savestack(L, pci->func.p + 2) : 0;
   setoah(pci, L->allowhook);
   pci->callstatus |= CIST_YPCALL;
   callrest(L, &r);
   pci->callstatus &= ~CIST_YPCALL;
   L->errfunc = pci->u.c.old_errfunc;
   adjustresults(L, LUA_MULTRET);
-  return cast_int(L->top.p - (pci->func.p + 1));
+  return cast_int(L->top.p - (pci->func.p + (x ? 3 : 1)));
+}
+
+/* the same under 'pci', which is as 'tostring' has it when it calls a '__tostring' */
+static __attribute__((noinline))
+int strrest (lua_State *L, CallInfo *pci, CallInfo *ci, l_uint32 mm) {
+  Rest r;
+  r.ci = ci; r.inc = nyci + mm;
+  callrest(L, &r);
+  lua_assert(L->ci == pci); UNUSED(pci);
+  lua_unlock(L);
+  if (!lua_isstring(L, -1))  /* (as 'luaL_tolstring') */
+    luaL_error(L, "'__tostring' must return a string");
+  lua_tolstring(L, -1, NULL);  /* (it may be a number) */
+  lua_lock(L);
+  return 1;
 }
 
 /*
+** The end of a helper that is TAIL-called: the function of 'ci' has returned, its results are
+** from its 'func' on.  Leave the driver for a fresh frame, else go on in the caller as
+** JIT_RETURNTO does: after its CALL, or (it is not compiled, or a hook was set) in the
+** interpreter.  POST takes the result slot + 1 (CALL__post).
+*/
+#define GOBACK(self)  { \
+  JitCont back; \
+  if (ci->callstatus & CIST_FRESH) return (uintptr_t)ci | J_DONE; \
+  base = ci->func.p + 1; ci = ci->previous; \
+  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
+  else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
+    { JIT_CONTINUE(back, self, ci, base, NULL, 0, 0); } \
+  return (uintptr_t)ci | J_CONT; }
+
+
+/*
 ** The region was left there: 'ci' is the innermost frame, its savedpc set.  The
-** rest runs as 'pcall' runs it, and compiled code goes on after the call.
+** rest runs as that C function runs it, and compiled code goes on after the call.
 ** Metamethods in between count already ('mmframe'), but not after an error.
 */
 JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId ra,
@@ -203,13 +245,21 @@ JIT_PN uintptr_t luaJ_h_pcallrest (lua_State *L, CallInfo *ci, StkId base, StkId
   for (; isLua(pci); pci = pci->previous)
     mm += (pci->u.l.jitret == (void *)luaJ_h_mmpost);
   old = L->nCcalls -= mm;
-  n = runrest(L, pci, ci, mm);
+  n = (pci->u.c.ctx == BY_TOSTRING ? strrest : runrest)(L, pci, ci, mm);
   L->nCcalls = old;
   luaD_poscall(L, pci, n);
   ci = pci->previous;
-  if (luaJ_trapped(L, ci))
-    return (uintptr_t)ci | J_INTERP;
+  if (luaJ_trapped(L, ci)) {
+    Instruction i = ci->u.l.savedpc[-1];
+    if (GET_OPCODE(i) != OP_TAILCALL) return (uintptr_t)ci | J_INTERP;
+    if (TESTARG_k(i)) luaF_closeupval(L, ci->func.p + 1);
+    if (GETARG_C(i)) ci->func.p -= ci->u.l.nextraargs + GETARG_C(i);
+    luaD_poscall(L, ci, cast_int(L->top.p - pci->func.p));  /* no hook sees another instruction */
+    GOBACK(luaJ_h_pcallrest)
+  }
   base = pci->func.p + 1;  /* (its results are from 'func' on) */
+  if (GET_OPCODE(ci->u.l.savedpc[-1]) == OP_TAILCALL)
+    base = ci->func.p + 1;  /* (there is nothing after such a call but the next instruction) */
   k = (JitCont)ci->u.l.jitret;
   { JIT_CONTINUE(k, luaJ_h_pcallrest, ci, base, NULL, 0, NULL); }
 }
@@ -282,22 +332,6 @@ JIT_PN uintptr_t luaJ_h_callslow (lua_State *L, CallInfo *ci, StkId base, StkId 
   base = res + 1;
   { JIT_CONTINUE(k, luaJ_h_callslow, ci, base, NULL, 0, NULL); }
 }
-
-
-/*
-** The end of a helper that is TAIL-called: the function of 'ci' has returned, its results are
-** from its 'func' on.  Leave the driver for a fresh frame, else go on in the caller as
-** JIT_RETURNTO does: after its CALL, or (it is not compiled, or a hook was set) in the
-** interpreter.  POST takes the result slot + 1 (CALL__post).
-*/
-#define GOBACK(self)  { \
-  JitCont back; \
-  if (ci->callstatus & CIST_FRESH) return (uintptr_t)ci | J_DONE; \
-  base = ci->func.p + 1; ci = ci->previous; \
-  if (l_unlikely(L->hookmask)) luaJ_mmreturned(L, ci); \
-  else if ((back = (JitCont)ci->u.l.jitret) != NULL) \
-    { JIT_CONTINUE(back, self, ci, base, NULL, 0, 0); } \
-  return (uintptr_t)ci | J_CONT; }
 
 
 /*

@@ -239,7 +239,7 @@ static int vdeoptcode (VC *V, const VSnap *s, const Instruction *u) {
   g->r = R->ref; g->v = R->ver; g->next = R->ver->guards; R->ver->guards = g;
   g->pc = u;
   for (F = &V->frames[s->frame]; F->parent > 0; F = &V->frames[F->parent]) ;
-  g->call = F->parent < 0 ? VFLD : VFUNC(F) - (F->pcall == 1);
+  g->call = F->parent < 0 ? VFLD : VCFUNC(F);
   g->slot = V->frames[s->frame].off;
   if (!(t = item(R, JIT_ST_tr_deopt))) return 0;
   t->pc1 = ADDR(g);
@@ -309,7 +309,8 @@ static int vexitcode (VC *V, Exit *x) {
   if ((first < s->n || x->due) && !vexitgc(V, x, s, u)) return 0;
   if (!(t = item(R, x->kind == EX_INTERP ? JIT_ST_exit : JIT_ST_t2_jmp))) return 0;
   t->target.kind = K_ABS;
-  t->pc0 = x->kind == EX_INTERP ? ADDR(u) : ADDR(luaJ_pcaddr(F->scan->p, s->pc));
+  t->pc0 = x->kind == EX_INTERP ? ADDR(u) : x->kind == EX_T1 && s->frame == 0 && s->pc < R->head ?
+             ADDR(luaJ_t2_turnaddr(R->p, s->pc)) : ADDR(luaJ_pcaddr(F->scan->p, s->pc));
   return 1;
 }
 
@@ -624,6 +625,13 @@ static int vallcode (VC *V, const VIns *i) {
   return 1;
 }
 
+/* is 'i' of an instruction that 'vkeycall' can do, for a table like the one that was seen? */
+static int vfnindex (const VC *V, const VIns *i) {
+  OpCode op = GET_OPCODE(V->frames[i->from >> 24].code[i->from & 0xffffff]);
+  if (op != OP_GETTABLE && op != OP_GETI && op != OP_SETTABLE && op != OP_SETI) return 0;
+  return visindexed(V, i->a, i->op == VO_GET ? TM_INDEX : TM_NEWINDEX);
+}
+
 /* VO_GET and VO_SET of an item or, with a key c, of what that finds */
 static int vanycode (VC *V, const VIns *i) {
   int get = i->op == VO_GET, ty = i->c ? VI(i->c)->ty : TY_NIL;
@@ -632,9 +640,9 @@ static int vanycode (VC *V, const VIns *i) {
   static const char *const names[3][5] = {
     {"tm_vset_%B7_%a", "", "tm_vsetw_%a7", "tm_vsets_5_%a7", "tm_vsetv_5_%a7"},
     {"tm_vget_%B7_%a", "tm_vgetf_5_%a7", "tm_vgetw_%a7", "tm_vgets_5_%a7", "tm_vgetv_5_%a7"},
-    {"", "tm_vgetfr_5_%a7", "tm_vgetwr_%a7", "tm_vgetsr_5_%a7", ""}};
+    {"", "tm_vgetfr_5_%a7", "tm_vgetwr_%a7", "tm_vgetsr_5_%a7", "tm_vgetir_5_%a7"}};
   int how = !i->c ? 0 : k ? 1 : ty == TY_WAYS ? 2 : ty == TY_STR ? 3 : 4;
-  int raw = i->c && i->k == VRAW;
+  int raw = i->c && i->k == VRAW, absent = !raw && vfnindex(V, i);
   TRCheck c = vcheckof(V, i);
   Item *t = vtemplate(V, i, 0, raw && !get ? "tm_vsetwr_%a7" : names[get + raw][how],
                       how >= 3 ? H_C5 : 0);
@@ -643,9 +651,9 @@ static int vanycode (VC *V, const VIns *i) {
   else if (ty == TY_WAYS) t->rb = SLOTS(vmemof(V, i->c));
   else if (k) t->pc0 = l_castS2U(KINT(i->c));
   t->ra = SLOTS(V->top + (int)i->d);
-  c.expected = get && i->c ? FAILED_ALL : FAILED_TURNS;  /* (a metamethod or a new key) */
-  *(get ? &t->x0 : &t->x1) = c.expected == FAILED_ALL ||
-                             (V->R->looksahead && vturnsat(V->R->ref) >= 0) ?
+  c.expected = absent ? FAILED_ABSENT : get && i->c ? FAILED_ALL : FAILED_TURNS;
+  *(get ? &t->x0 : &t->x1) = c.expected != FAILED_TURNS ||  /* (a metamethod or a new key) */
+                             (V->R->ver->looksahead && vturnsat(V->R->ref) >= 0) ?
                              vfailref(V, i->exit, c) : vexitref(V, i->exit, EX_T1);
   return 1;
 }
@@ -846,7 +854,7 @@ static int vvaluecode (VC *V, VR r) {
       if (!(VISFLT(r) ? vfltop(V, i, d) : vintbinop(V, i, d))) return 0;
       break;
     case VO_LIB: case VO_LIBX: if (!vlibcode(V, r, d)) return 0; break;
-    case VO_FAST: case VO_CHANGE: if (!vfastcode(V, r, d)) return 0; break;
+    case VO_FAST: case VO_CHANGE: case VO_SUBIS: if (!vfastcode(V, r, d)) return 0; break;
     case VO_RAND: if (!vrandcode(V, i, d)) return 0; break;
     case VO_NEW: if (!vnewcode(V, r, d)) return 0; break;
     case VO_SOME: if (!vinreg(V, i->a, d)) return 0; break;
@@ -1110,7 +1118,7 @@ static int vblockcode (VC *V, int b, int *next) {
     int op = VI(r)->op;
     VCODEOF(V, r);
     if (V->need[r] < 2 || op >= VO_CMP || op == VO_NOP) continue;
-    if (op == VO_ALL || op == VO_RUN || op == VO_RUNM) R->looksahead = 1;
+    if (op == VO_ALL || op == VO_RUN || op == VO_RUNM) R->ver->looksahead = 1;
     if (!(vopinfo[op].what & V_VAL ? vvaluecode : veffectcode)(V, r)) return 0;
   }
   VCODEOF(V, 0);

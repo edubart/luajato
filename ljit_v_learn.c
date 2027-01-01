@@ -8,9 +8,17 @@
 
 #define MAXINHERIT	16
 
-/* the value in slot 's' of the live frame, or NULL */
+/* the value in slot 's' of the live frame, or NULL.  A closure that lacks its function or an
+   upvalue, since memory was refused as it was made, may be left in a dead slot: it is no
+   example of one */
 static const TValue *frameval (TR *R, int s) {
-  return R->base + s < R->L->stack_last.p ? s2v(R->base + s) : NULL;
+  const TValue *o = s < R->L->stack_last.p - R->base ? s2v(R->base + s) : NULL;
+  if (o && ttisLclosure(o)) {
+    const LClosure *cl = clLvalue(o);
+    if (cl->p == NULL || (cl->nupvalues > 0 && cl->upvals[cl->nupvalues - 1] == NULL))
+      return &G(R->L)->nilvalue;
+  }
+  return o;
 }
 
 void freever (struct JitState *js, TRVer *v) {
@@ -113,14 +121,15 @@ static void inherit (TRVer *v, const JitT2Ref *r, int n) {
     if (o->r[i].ver == NULL) continue;
     for (f = o->r[i].ver->fact, e = f + o->r[i].ver->nfact; f < e; f++) {
       const Instruction *at = f->at.pc;
-      if (f->at.part != AT_VALUE || at < code + r->head || at > code + r->end) continue;
+      if (f->at.part != AT_VALUE || (uintptr_t)at < (uintptr_t)(code + r->head) ||
+          (uintptr_t)at > (uintptr_t)(code + r->end)) continue;  /* (or of an inlined function) */
       if (GET_OPCODE(*at) != OP_GETTABLE && GET_OPCODE(*at) != OP_GETI &&
           GET_OPCODE(*at) != OP_SETTABLE && GET_OPCODE(*at) != OP_SETI &&
           GET_OPCODE(*at) != OP_CLOSURE) continue;
       for (q = v->fact; q < v->fact + v->nfact && !samesite(q->at, f->at); q++) ;
       if (q == v->fact + v->nfact) {
         if (v->nfact == n) return;
-        *q = *f; q->types |= f->used; v->nfact++;
+        *q = *f; v->nfact++;
       }
       else { q->failed |= f->failed; if (q->level < f->level) q->level = f->level; }
     }
@@ -139,7 +148,6 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   if (g == NULL) { inherit(v, r, n); return v; }
   memcpy(v->fact, g->v->fact, (size_t)g->v->nfact * sizeof(TRFact));
   memcpy(v->callee, g->v->callee, (size_t)g->v->ncallee * sizeof(TRCallee));
-  for (i = 0; i < g->v->nfact; i++) v->fact[i].types |= v->fact[i].used;
   v->nfact = g->v->nfact; v->ncallee = g->v->ncallee;
   for (i = 0; i < g->v->nfailed; i++) {
     const TRCheck *c = &g->v->checks[g->v->failed[i].check];
@@ -152,6 +160,23 @@ TRVer *newver (lua_State *L, const JitT2Ref *r, const TRGuard *g) {
   return NULL;
 }
 
+/* the facts of the version get what compiling it found out: which closures have to be made if it
+   begins again, or which types it goes by */
+void settle (TR *R) {
+  TRVer *v = R->ver;
+  int k;
+  if (!R->again) {
+    for (k = 0; k < v->nfact; k++) v->fact[k].types |= R->goesby[k];
+    return;
+  }
+  for (k = 0; k < R->nmade; k++) {
+    TRFact *f = &v->fact[v->nfact];
+    if (v->nfact == v->maxfact) { R->nofns = 1; return; }
+    f->at = siteof(R->made[k], AT_VALUE); f->level = LEVEL_ANY;
+    v->nfact++;
+  }
+}
+
 /* what failed checks have taught there, or NULL */
 static const TRFact *vfactat (const VC *V, TRSite at) {
   const TRFact *f = V->R->ver->fact, *e = f + V->R->ver->nfact;
@@ -162,12 +187,6 @@ static const TRFact *vfactat (const VC *V, TRSite at) {
 /* the same for what instruction 'pc' does or gives */
 const TRFact *vfact (const VC *V, const Instruction *pc) {
   return vfactat(V, siteof(pc, AT_VALUE));
-}
-
-/* this version takes the value of the current instruction for one of the types 'seen' */
-static void vgoesby (VC *V, int seen) {
-  TRFact *f = (TRFact *)VFACT;
-  if (f) f->used |= seen;
 }
 
 /* and which checks of that failed (FAILED_*) */
@@ -203,7 +222,7 @@ static int vnolearn (const TRFact *f) {
   int isval = f->at.part == AT_VALUE;
   if (f->at.part == AT_OPERAND) return 0;  /* ('vnotany') */
   if (isval && f->level < LEVEL_T1) switch (GET_OPCODE(*f->at.pc)) {
-    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and new float keys) */
+    case OP_SETTABLE: case OP_SETI:  /* (VO_SET takes all but nil and NaN) */
     case OP_GETFIELD: case OP_GETTABUP: case OP_SELF:  /* ('vanyfield') */
     case OP_GETTABLE: case OP_GETI:  /* ('vitem' gives a TY_WAYS) */
     case OP_SETFIELD: case OP_SETTABUP:  /* (one of any type, 'vnamed') */
@@ -214,8 +233,8 @@ static int vnolearn (const TRFact *f) {
     default: break;
   }
   if (f->level > LEVEL_SEEN) return 1;
-  return (f->failed & FAILED_NUM) &&
-         !(isval && GET_OPCODE(*f->at.pc) == OP_CALL);  /* (table.remove) */
+  return (f->failed & FAILED_NUM) && !(isval &&  /* (table.remove, 'vlimit') */
+         (GET_OPCODE(*f->at.pc) == OP_CALL || GET_OPCODE(*f->at.pc) == OP_FORPREP));
 }
 
 /* the type that a slot has if it is no nil, when it had the types 'seen' and one of the
@@ -239,12 +258,15 @@ static int vtier1saw (const Proto *p, int pc) {
   return types;
 }
 
-/* the types that the current instruction gave, as far as checks and tier 1 tell.  (Not that
-   tier 1 saw numbers: what gave integers and floats most often gives one of them here) */
-static int vtypesat (const VC *V) {
+/* the types that the current instruction gave: those in 'now', of what is there, and as far as
+   tier 1 and checks tell.  (Not that tier 1 saw numbers: what gave integers and floats most often
+   gives one of them here.)  The next version will know them all */
+static int vtypesat (VC *V, int now) {
   const TRFact *f = VFACT;
-  return (f ? f->types : 0) |
-         (vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT));
+  now |= vtier1saw(VF->scan->p, V->pc) & ~(1 << TY_INT | 1 << TY_FLT);
+  if (f == NULL) return now;
+  V->R->goesby[f - V->R->ver->fact] |= now;
+  return now | f->types;
 }
 
 /* the types that slot 's' had in tier 1 at the exit 'sn', if an instruction just before
@@ -256,10 +278,11 @@ static int vslotsaw (const VC *V, int sn, int s) {
   for (k = pc - 1; k >= 0 && k > pc - 6; k--) {
     Instruction i = F->code[k];
     OpCode op = GET_OPCODE(i);
-    if (testAMode(op) && GETARG_A(i) == s) return vtier1saw(F->scan->p, k);
+    if (testAMode(op) && GETARG_A(i) == s)
+      return op == OP_CLOSURE ? 1 << TY_FN : vtier1saw(F->scan->p, k);
     if (op == OP_CALL && s > GETARG_A(i)) return 0;
     if (op == OP_SELF && s == GETARG_A(i) + 1) return 0;
-    if (op == OP_JMP || VISCMP(op) || op == OP_FORLOOP || op == OP_TFORLOOP ||
+    if (op == OP_JMP || VISCMP(op) || op == OP_FORPREP || op == OP_FORLOOP || op == OP_TFORLOOP ||
         op == OP_TFORCALL || op == OP_LOADNIL) return 0;
   }
   return 0;
@@ -369,6 +392,11 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
       if (GET_OPCODE(*q) >= OP_GETTABUP && GET_OPCODE(*q) <= OP_SELF)
         c.expected = FAILED_EARLY;  /* (see 'vfixed') */
       break;
+    case VO_LIBX:
+      if (i->k == VL_TOI && (GET_OPCODE(*q) == OP_GETTABLE || GET_OPCODE(*q) == OP_SETTABLE)) {
+        c.at.part = AT_OPERAND; c.expected = FAILED_KEY;
+      }
+      break;
     default: break;
   }
   return c;
@@ -378,7 +406,8 @@ TRCheck vcheckof (const VC *V, const VIns *i) {
    code was made for the region, the longer, to learn from several of them at once; the first
    versions soon, as short programs have no others */
 static uint64_t worthwhile (lua_State *L, const JitT2Ref *r) {
-  uint64_t n = luaJ_threshold(L, 1), k = (uint64_t)(r->nver < 4 ? r->nver : 4);
+  uint64_t n = luaJ_moment(luaJ_threshold(L, 1), (r->failed + 1) << 32 | (unsigned)(r->end + r->nver));
+  uint64_t k = (uint64_t)(r->nver < 4 ? r->nver : 4);
   uint64_t bycode = (n * r->size * k) >> 16;
   return bycode > n / 8 ? bycode : n / 8;
 }
@@ -403,17 +432,46 @@ static int everyturn (CallInfo *ci, TRGuard *g) {
   return g->nturn >= 1000;
 }
 
+/* may the loop of region 'r' end before its last turn, by a jump or a return? */
+static int endsearly (const JitT2Ref *r) {
+  const Instruction *code = r->owner->p->code;
+  int pc;
+  for (pc = r->head; pc < r->end; pc++) {
+    OpCode op = GET_OPCODE(code[pc]);
+    if (op == OP_RETURN || op == OP_RETURN0 || op == OP_RETURN1 || op == OP_TAILCALL ||
+        (op == OP_JMP && luaJ_target(code, pc) > r->end)) return 1;
+  }
+  return 0;
+}
+
+/* the turns since guard 'g' of a counted loop failed last, by the counter in the loop's register,
+   which falls; in another run of the loop at least those that were left then, if they came */
+static lua_Unsigned turnssince (CallInfo *ci, TRGuard *g) {
+  const JitT2Ref *r = g->r;
+  const TValue *o = s2v(ci->func.p + 1 + vturnsat(r));
+  lua_Unsigned last = g->turn;
+  if (vturnsat(r) < 0 || GET_OPCODE(r->owner->p->code[r->end]) != OP_FORLOOP ||
+      !ttisinteger(o)) return 0;  /* (a loop over floats has no counter) */
+  g->turn = l_castS2U(ivalue(o));
+  return last > g->turn ? last - g->turn : endsearly(r) ? 0 : last;
+}
+
 /* a check failed (all registers are in their slots); it goes on in tier 1.  When it keeps
    failing, the region gets a version for what was seen, which is entered from now on */
 void luaJ_h_trdeopt (lua_State *L, CallInfo *ci, TRGuard *g) {
   JitT2Ref *r = g->r;
+  int often = (g->v->checks[r->failed].expected == FAILED_TURNS);
   r->ndeopt++;
   VPROGRESS(ci, g);
-  if (g->tried || (g->v->checks[r->failed].expected == FAILED_TURNS && !everyturn(ci, g)))
-    return;
+  if (g->tried || (often && !everyturn(ci, g))) return;
   notefailed(ci, g);
+  if (!often && !g->v->looksahead) g->nturn += turnssince(ci, g);
   if (++g->n < worthwhile(L, r) || g->n * 32 < r->nentry || r->state != T2S_ON ||
       r->size >= (size_t)LUAJ_MAXVERSIONS << 10) return;
+  if (!often && g->nturn / 32 >= g->n) {  /* rare: what helps would slow all turns down */
+    g->n = 0; g->nturn = 0;
+    return;
+  }
   g->tried = 1;
   if (!luaJ_t2_compile(L, ci, r, g) && r->full) {  /* (it was not tried) */
     g->tried = 0; g->n = 0;

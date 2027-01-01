@@ -136,17 +136,26 @@ static lua_Unsigned scaled (lua_Number n, int k) {
 }
 
 /*
+** The place of the first digit of 1e-4 <= a < 1e22: a is at least 10 to that power, and less
+** than to the next one.  (The floats 1e-1 to 1e-4 are above these numbers, so that the
+** comparisons are exact.)
+*/
+static int firstdigit (lua_Number a) {
+  static const lua_Number low[] = {1, 1e-1, 1e-2, 1e-3, 1e-4};
+  int i = 0;
+  if (a < 1) { while (i > -4 && a < low[-i]) i--; }
+  else while (a >= p10[i + 1]) i++;
+  return i;
+}
+
+/*
 ** The digits '*u' that '%.<p>g' writes for a > 0, p <= 18, and how many of them
 ** are after the point; or -1 when it writes an exponent (or k is too large).
-** (The floats 1e-1 to 1e-4 are above these numbers, so that the comparisons
-** find the exact place of the first digit.)
 */
 static int shortest (lua_Number a, int p, lua_Unsigned *u) {
-  static const lua_Number low[] = {1, 1e-1, 1e-2, 1e-3, 1e-4};
-  int i = 0, k = p - 1;
+  int k;
   if (!(a >= 1e-4) || !(a < p10[p])) return -1;
-  if (a < 1) { while (i < 4 && a < low[i]) i++; k += i; }
-  else while (a >= p10[++i]) k--;
+  k = p - 1 - firstdigit(a);
   if (k > 19) return -1;
   *u = scaled(a, k);
   if (k == 0 && *u >= (lua_Unsigned)p10[p]) return -1;
@@ -171,6 +180,8 @@ unsigned luaJ_num2str (const TValue *o, char *buff) {
     neg = (ivalue(o) < 0);
     b = digits(e, neg ? 0u - l_castS2U(ivalue(o)) : l_castS2U(ivalue(o)));
   }
+  else if (strcmp(LUA_NUMBER_FMT, "%.15g") != 0 || strcmp(LUA_NUMBER_FMT_N, "%.17g") != 0)
+    return luaO_tostringbuff(o, buff);  /* (another luaconf.h) */
   else {
     const lua_Number n = fltvalue(o), a = l_mathop(fabs)(n);
     lua_Unsigned u = 0;
@@ -374,6 +385,16 @@ static Table *listarg (lua_State *L, StkId a, int n) {
   return luaJ_ownlist(L, t) ? t : NULL;
 }
 
+/* 'memmove'.  Where the bytes move down by less than a vector, those of x86-64 CPUs that copy long
+   blocks in microcode ('rep movsb') do it byte by byte; C libraries use that from 2 KB on */
+static void slide (void *to, const void *from, size_t n) {
+  char *t = (char *)to;
+  const char *f = (const char *)from;
+  if ((uintptr_t)t < (uintptr_t)f)  /* (maybe of two tables) */
+    for (; n > 1024; t += 1024, f += 1024, n -= 1024) memmove(t, f, 1024);
+  memmove(t, f, n);
+}
+
 /* would no '__index' be called for the 'n' items after the first 'i' (in the array)? */
 static int readable (const Table *t, lua_Unsigned i, lua_Unsigned n) {
   return t->metatable == NULL || n == 0 || luaJ_manyfull(getArrTag(t, i), (unsigned)n);
@@ -405,8 +426,8 @@ static int f_remove (lua_State *L, StkId a, int n) {
   arr2obj(t, pos, s2v(L->top.p));  /* the result */
   if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));  /* not 'empty' */
   nmove = cast_sizet(size - 1 - pos);
-  memmove(getArrTag(t, pos), getArrTag(t, pos + 1), nmove);
-  memmove(getArrVal(t, size - 2), getArrVal(t, size - 1),
+  slide(getArrTag(t, pos), getArrTag(t, pos + 1), nmove);
+  slide(getArrVal(t, size - 2), getArrVal(t, size - 1),
           nmove * sizeof(Value));
   *getArrTag(t, size - 1) = LUA_VNIL;
   L->top.p++;
@@ -438,8 +459,8 @@ static int f_insert (lua_State *L, StkId a, int n) {
   if (pos < e) {
     arr2obj(t, pos, s2v(L->top.p));  /* the last value moved */
     if (ttisnil(s2v(L->top.p))) setnilvalue(s2v(L->top.p));
-    memmove(getArrTag(t, pos + 1), getArrTag(t, pos), cast_sizet(e - pos));
-    memmove(getArrVal(t, e), getArrVal(t, e - 1),
+    slide(getArrTag(t, pos + 1), getArrTag(t, pos), cast_sizet(e - pos));
+    slide(getArrVal(t, e), getArrVal(t, e - 1),
             cast_sizet(e - pos) * sizeof(Value));
   }
   obj2arr(t, pos, v);
@@ -468,8 +489,8 @@ static int f_move (lua_State *L, StkId a, int n) {
         !((p < to->asize && m <= to->asize - p) ||
           (to->asize == 0 && p == 0 && luaJ_newlist(L, to, from, l_castS2U(f) - 1u, m))))
       return REFUSE;
-    memmove(getArrTag(to, p), getArrTag(from, f - 1), m);
-    memmove(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
+    slide(getArrTag(to, p), getArrTag(from, f - 1), m);
+    slide(getArrVal(to, p + m - 1), getArrVal(from, e - 1), m * sizeof(Value));
     if (isblack(to))
       luaC_barrierback_(L, obj2gco(to));
   }
@@ -775,7 +796,8 @@ int luaJ_f_find (lua_State *L, StkId a, int n) {
 int luaJ_f_tointeger (lua_State *L, StkId a, int n) {
   lua_Integer i;
   UNUSED(L); UNUSED(n);
-  if (luaV_flttointeger(fltvalue(s2v(a)), &i, F2Ieq)) { setivalue(s2v(a), i); }
+  if (lua_numbertointeger(fltvalue(s2v(a)), &i) && cast_num(i) == fltvalue(s2v(a)))
+    { setivalue(s2v(a), i); }
   else setnilvalue(s2v(a));
   return 1;
 }
@@ -874,20 +896,40 @@ static int twodigits (const char **f) {
   return n;
 }
 
-/* the digits of |v| for '%d', or of 'v' for '%x', end at 'e'; returns where they start */
+/* the digits of |v| for '%d', or of 'v' for '%x' or '%X', end at 'e'; returns where they start */
 static const char *intdigits (char *e, lua_Integer v, int conv) {
   lua_Unsigned u = l_castS2U(v);
+  const char *hex = conv == 'x' ? "0123456789abcdef" : "0123456789ABCDEF";
   if (conv == 'd') return digits(e, v < 0 ? 0u - u : u);
-  do { *--e = "0123456789abcdef"[u & 15]; } while ((u >>= 4) != 0);
+  do { *--e = hex[u & 15]; } while ((u >>= 4) != 0);
   return e;
 }
 
-/* The same of |x| for '[.digits]f' or 'g' at '*f', which goes on to that letter; or NULL */
+/* the same of |x| for '%.<k>e', or NULL */
+static const char *expdigits (char *e, lua_Number x, int k) {
+  const lua_Number a = l_mathop(fabs)(x);
+  int i = 0;
+  lua_Unsigned u = 0;
+  if (k > 17 || !(a < 1e19)) return NULL;
+  if (a != 0) {
+    if (a < 1e-4) return NULL;
+    i = firstdigit(a);
+    if (k - i < 0 || k - i > 19) return NULL;
+    u = scaled(a, k - i);
+    if (u == (lua_Unsigned)p10[k + 1]) { u /= 10; i++; }  /* (rounded up) */
+  }
+  *--e = cast_char('0' + abs(i) % 10); *--e = cast_char('0' + abs(i) / 10);
+  *--e = (i < 0) ? '-' : '+'; *--e = 'e';
+  return pointdigits(e, u, k, k > 0 ? '.' : 0);
+}
+
+/* The same for '[.digits]' and 'e', 'f' or 'g' at '*f', which goes on to that letter; or NULL */
 static const char *fltdigits (char *e, lua_Number x, const char **f) {
   int k = 6;  /* precision */
   lua_Unsigned u = 0;
   if (**f == '.') { ++*f; k = twodigits(f); }
   if (decimalpoint() != '.') return NULL;
+  if (**f == 'e') return expdigits(e, x, k);
   if (**f == 'f') {
     if (k > 19 || (u = scaled(x, k)) == NOROOM) return NULL;
   }
@@ -899,7 +941,7 @@ static const char *fltdigits (char *e, lua_Number x, const char **f) {
 
 /*
 ** string.format (f, ...): '%%'; '%[-][width]s' of no object but a string;
-** '%[-|0][width]' and 'd' or 'x' of an integer, '[.digits]f' or 'g' of a number.
+** '%[-|0][width]' and 'd', 'x' or 'X' of an integer, '[.digits]' and 'e', 'f' or 'g' of a number.
 ** The library makes a string of a number for '%s', and a box for '%f' but
 ** at the start of the result (it asks for a whole buffer); this does not.
 */
@@ -940,7 +982,7 @@ static int f_format (lua_State *L, StkId a, int n) {
         return REFUSE;
     }
     else {
-      if (*f == 'd' || *f == 'x') {
+      if (*f == 'd' || *f == 'x' || *f == 'X') {
         lua_Integer v;
         unsigned long long w;
         if (ttisinteger(o)) v = ivalue(o);
@@ -1011,7 +1053,8 @@ static const luaL_Reg *library (char lib) {
 lua_CFunction luaJ_libfn (char lib, const char *name) {
   const luaL_Reg *r = library(lib);
   if (lib == 'r') return luaJ_random;  /* (needs its state) */
-  while (strcmp(r->name, name) != 0) r++;  /* (it is there) */
+  /* (it is there; the first test is for 'luaJ_h_pushpcall', at each such exit) */
+  while (r->name[0] != name[0] || strcmp(r->name, name) != 0) r++;
   return r->func;
 }
 
