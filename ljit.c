@@ -1200,18 +1200,46 @@ static int compilehot (lua_State *L, CallInfo *ci, Proto *p) {
 
 /* One closure of each Proto that a call in a region found (up to NFNS): its upvalues
    show what those of others will be.  They are in a table with weak values, which
-   'luaJ_own' has, as it has the one of 'luaJ_t2_hold' */
+   'luaJ_own' has, as it has the function of 'luaJ_t2_hold' */
 #define NFNS	64
 #define HELD(js)	(&(js)->t2)
+
+/* the function at L->top gets a Proto that only returns */
+static Proto *newreturn (lua_State *L) {
+  LClosure *cl = luaF_newLclosure(L, 0);
+  Proto *p;
+  setclLvalue2s(L, L->top.p, cl);
+  L->top.p++;
+  p = cl->p = luaF_newproto(L);
+  luaC_objbarrier(L, cl, p);
+  p->maxstacksize = 2;
+  p->code = luaM_newvector(L, 1, Instruction);
+  p->sizecode = 1;
+  p->code[0] = CREATE_ABCk(OP_RETURN0, 0, 1, 0, 0);
+  return p;
+}
+
+/* A function whose Proto has room for TR_MAXFN others inside of it: a Proto must not be the
+   value of a table, where a program could find it */
+static void newholder (lua_State *L, Table *own) {
+  Proto *p = newreturn(L), *none = newreturn(L);
+  TValue k;
+  int i;
+  p->p = luaM_newvector(L, TR_MAXFN, Proto *);
+  for (i = 0; i < TR_MAXFN; i++) p->p[i] = none;
+  p->sizep = TR_MAXFN;
+  luaC_objbarrier(L, p, none);
+  setpvalue(&k, HELD(G(L)->jit));
+  L->top.p--;
+  luaH_set(L, own, &k, s2v(L->top.p - 1));
+  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
+}
+
 static void newfns (lua_State *L, void *ud) {
   JitState *js = (JitState *)ud;
-  Table *own = luaJ_own(L), *mt, *t = luaH_new(L);
+  Table *own = luaJ_own(L), *mt, *t;
   TValue k, v;
-  sethvalue2s(L, L->top.p, t);
-  setpvalue(&k, HELD(js));
-  luaH_set(L, own, &k, s2v(L->top.p++));
-  luaC_barrierback(L, obj2gco(own), s2v(L->top.p - 1));
-  luaH_resize(L, t, TR_MAXFN, 0);
+  newholder(L, own);
   t = luaH_new(L);
   sethvalue2s(L, L->top.p - 1, t);
   luaH_resize(L, t, NFNS, 0);
@@ -1255,21 +1283,22 @@ LClosure *luaJ_keptfn (lua_State *L, const Proto *p) {
 
 /* An exit is about to make what a region left unmade, and that may collect.  Of the functions
    'f' it needs constants, templates and Protos until all is made, and nobody else may have
-   these any more: they stay, in a table, until the next time.  (Up to there those that it
+   these any more: they stay, in a Proto, until the next time.  (Up to there those that it
    needs were alive: a region collects nowhere else while it has something unmade.  Others may
-   be dead by now, or freed.)  'f' is NULL: is there that table? */
+   be dead by now, or freed.)  'f' is NULL: is there that Proto? */
 int luaJ_t2_hold (lua_State *L, const T2Fns *f) {
-  Table *t = tableof(HELD(G(L)->jit), luaJ_own(L));
+  Table *own = luaJ_own(L);
+  TValue at, v;
   int k;
-  for (k = 0; f != NULL && t != NULL && k < f->n && (unsigned)k < t->asize; k++) {
-    Proto *p = (Proto *)(uintptr_t)f->p[k];
-    TValue v;
+  setpvalue(&at, HELD(G(L)->jit));
+  if (own == NULL || luaH_get(own, &at, &v) != LUA_VLCL) return 0;
+  for (k = 0; f != NULL && k < f->n; k++) {
+    Proto *p = (Proto *)(uintptr_t)f->p[k], *holder = clLvalue(&v)->p;
     if (p == NULL || isdead(G(L), obj2gco(p))) continue;
-    setgcovalue(L, &v, obj2gco(p));
-    luaH_setint(L, t, k + 1, &v);
-    luaC_barrierback(L, obj2gco(t), &v);
+    holder->p[k] = p;
+    luaC_objbarrier(L, holder, p);
   }
-  return t != NULL && t->asize >= TR_MAXFN;
+  return 1;
 }
 
 
