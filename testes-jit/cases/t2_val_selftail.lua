@@ -114,6 +114,22 @@ for i = 1, 90 do
   if i % 30 == 0 then print(type(r) == "table" and r[1] or r) end
 end
 
+-- in a new coroutine each time: slots of parameters that take turns have nothing else in them
+do
+  local sum = 0
+  local function num (x) return type(x) == "table" and x.v or x and #tostring(x) or 0 end
+  local function turn (n, a, b, c)
+    if n <= 0 then return a, b, c end
+    if n % 5 == 1 then return turn(n - 1, a, 2.0, c) end
+    for i = 1, 2 do sum = sum + num(a) end
+    return turn(n - 1, b, c, a)
+  end
+  for i = 1, 60 do
+    local a, b, c = coroutine.wrap(turn)(30, i * 0.5, {v = i}, i % 9)
+    if i % 20 == 0 then print(num(a), num(b), num(c), sum) end
+  end
+end
+
 -- another closure of the same function
 local function make (step, other)
   local function f (n, s)

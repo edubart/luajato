@@ -67,3 +67,33 @@ do
   end
   print(n, s, (walk(t)))
 end
+
+-- the same with an error in most turns: floats of all sizes, C functions, light userdata
+-- ('upvalueid'), booleans; and many
+-- floats, which took a time that grew with their square
+local function odd (v) if v % 2 == 0 then error() end return v end
+local function catch (t)
+  local n, s = 0, 0
+  for k, v in pairs(t) do
+    local ok, r = pcall(odd, v)
+    if ok then s = s + r end
+    n = n + 1
+    if v % 3 == 0 then t[k] = nil end
+  end
+  return n, s
+end
+do
+  local t, n = {[math.huge] = 1, [-math.huge] = 2, [true] = 3, [false] = 4, [0.1] = 5}, 5
+  local function add (k) if t[k] == nil then n = n + 1; t[k] = n end end
+  for i = 1, 400 do
+    add(i + 0.5); add(-i - 0.25); add(2.0^-i); add(-2.0^(i + 63)); add(2.0^-1074 * i)
+    add(debug.upvalueid(function () return i end, 1))
+  end
+  for _, lib in ipairs{string, math, table} do
+    for _, f in pairs(lib) do if type(f) == "function" then add(f) end end
+  end
+  print(catch(t) == n, (walk(t)) == n - n // 3)
+  local many = {}
+  for i = 1, 60000 do many[i + 0.5] = i end
+  print(catch(many)); print(walk(many))
+end

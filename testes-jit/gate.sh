@@ -3,7 +3,7 @@
 # in parallel, every process under 'timeout'; run by check.sh.  See README.md.
 #   gate.sh [--full] [--config c1,c2] [--mode m1,m2] [--file f1.lua,f2.lua]
 #           [--timeout S] [--src DIR] [--build] [-v]     (--build: only build)
-# configs: release ltests (default), asan hardstack (--full), check, mutate
+# configs: release ltests (default), asan hardstack hardmem (--full), check, mutate
 # (mutate.sh); modes: off thr0 exit
 set -u
 CC=${CC:-gcc}
@@ -29,6 +29,12 @@ hardstack:coroutine.lua  >60 s (same)
 hardstack:cstack.lua     >60 s (same)
 hardstack:errors.lua     >60 s (same)
 hardstack:memerr.lua     upstream FAIL: memerr.lua:400 assert (GC-during-getinfo check)
+hardmem:big.lua          >60 s (a full collection at every check)
+hardmem:constructs.lua   >60 s (same)
+hardmem:verybig.lua      >60 s (same)
+hardmem:db.lua           upstream FAIL: db.lua:619 assert
+hardmem:gengc.lua        upstream FAIL: gengc.lua:24 assert
+hardmem:memerr.lua       upstream FAIL: memerr.lua:400 assert
 "
 
 while [ $# -gt 0 ]; do
@@ -46,11 +52,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-[ "$FULL" = 1 ] && [ "$CONFIGS" = "release ltests" ] && CONFIGS="release ltests asan hardstack"
+[ "$FULL" = 1 ] && [ "$CONFIGS" = "release ltests" ] && CONFIGS="release ltests asan hardstack hardmem"
 # (a yield tells the host while the frame of 'coroutine.yield' runs, unlocked)
 YIELD="lua_checkstack(L,0),lua_assert(!isLua(L->ci)||L->hookmask)"
 LT="-DLUA_USER_H='\"ltests.h\"' '-Dluai_userstateyield(L,n)=($YIELD)' -Og -g"
-SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+SAN="-fsanitize=address,undefined,pointer-compare,pointer-subtract -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
 # (JIT_CONTINUE calls through another type; the arguments are in registers)
 [ "${CC##*/}" = clang ] && SAN="$SAN -fno-sanitize=function"
 makevars() {   # cfg -> make arguments (one per line); TESTS lands in CFLAGS
@@ -58,8 +64,10 @@ makevars() {   # cfg -> make arguments (one per line); TESTS lands in CFLAGS
     release)   ;;
     ltests)    echo "TESTS=$LT" ;;
     hardstack) echo "TESTS=$LT -DHARDSTACKTESTS" ;;
+    hardmem)   echo "TESTS=$LT -DHARDMEMTESTS" ;;
     asan)      echo "TESTS=-O1 -g -DLUAI_ASSERT -ftrivial-auto-var-init=pattern $SAN"; echo "MYLDFLAGS=-Wl,-E $SAN" ;;
-    check)     echo "TESTS=-DLUAJ_T2CHECK" ;;  # release + ljit_v_test.c (fuzz.sh)
+    check)     echo "TESTS=-DLUAJ_T2CHECK"  # release + ljit_v_test.c (fuzz.sh), and no longer
+               echo "JITDEFS=-DLUAJ_HOTFUN=1 -DLUAJ_HOTMOST=1" ;;  # waits: more functions compiled
     mutate)    echo "TESTS=-DLUAJ_MUTATE" ;;   # mutation points (mutpoints.sh, mutate.sh)
     *) echo "gate: unknown config $1" >&2; return 1 ;;
   esac
@@ -104,9 +112,10 @@ if [ $BUILDONLY = 1 ]; then [ "$(echo $OKCFG)" = "$(echo $CONFIGS)" ]; exit; fi
 # built config against its stencil objects (~40 s each, in parallel)
 SCFAIL=
 for c in $OKCFG; do
-  ( cd "$BUILD/$c" && objs=$(ls ljit_s_*.o 2>/dev/null) &&
+  ( cd "$BUILD/$c" && objs=$(ls ljit_s_*.o 2>/dev/null) && l=./lua &&
+    { [ $c != hardmem ] || [ ! -x ../release/lua ] || l=../release/lua; } &&  # (its own takes too long)
     { [ -n "$objs" ] || { echo "stencilcheck: no JIT, 0 errors"; exit 0; }
-      pooljob timeout 240 ./lua "$HERE/stencilcheck.lua" ljit_stencils.h $objs; } \
+      pooljob timeout 240 $l "$HERE/stencilcheck.lua" ljit_stencils.h $objs; } \
     > "$BUILD/logs/stencilcheck-$c.log" 2>&1 ) &
 done; wait
 for c in $OKCFG; do
@@ -138,7 +147,11 @@ JOBS=$(for c in $OKCFG; do for m in $MODES; do for f in $FILES; do
        done; done; done)
 run1() {       # cfg mode file  (one testes file in its own process)
   local c=$1 m=$2 f=$3 t0 rc st; local log="$BUILD/logs/$c.$m.$f.log"
-  local -a extra=(); [ "$c" = asan ] && extra=(ASAN_OPTIONS=detect_leaks=0:abort_on_error=0)
+  local -a extra=()
+  if [ "$c" = asan ]; then  # (constructs.lua takes over 100 s when compared pointers are looked at)
+    local pp=2; [ "$f" != constructs.lua ] || pp=0
+    extra=(ASAN_OPTIONS=detect_leaks=0:abort_on_error=0:detect_invalid_pointer_pairs=$pp)
+  fi
   # (memerr.lua takes 8 GB in the ltests build: one at a time)
   [ "$f" != memerr.lua ] || { exec 9> "$BUILD/memerr.lock"; flock 9; }
   t0=$(date +%s%N)
@@ -147,7 +160,7 @@ run1() {       # cfg mode file  (one testes file in its own process)
      > "$log" 2>&1
   rc=$?
   case $rc in 0) st=PASS ;; 124|137) st=TIMEOUT ;; *) st="FAIL($rc)" ;; esac
-  [ $st = PASS ] && ! grep -q '^final OK' "$log" && st=FAIL
+  [ $st = PASS ] && ! grep -q '^\.*final OK' "$log" && st=FAIL
   echo "$c $m $f $st $(( ($(date +%s%N) - t0) / 1000000 ))" >> "$RES"
   [ $st != PASS ] && echo "  $st: $c $m $f  (log: $log)"
   return 0

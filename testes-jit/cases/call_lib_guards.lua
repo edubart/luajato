@@ -24,7 +24,7 @@ local function all (t) return unpack(t, 1, 6) end
 -- the function would accept (from the locals of the block before)
 case("n0.concat", function () do local a, b, c = {"x"}, {"x"}, {"x"} end local s = concat() return s end)
 case("n0.lower", function () do local a, b, c = "ABC", "ABC", "ABC" end local s = lower() return s end)
-case("n0.remove", function () local s = rawequal({1, 2}, {1, 2}) s = remove() return s end)
+case("n0.remove", function () deep(8) do local a, b, c = {1, 2}, {1, 2}, {1, 2} end local s = remove() return s end)
 case("n0.min", function () do local a, b, c = 1, 2, 3 end local s = min() return s end)
 case("n0.ipairs", function () do local a, b, c = {}, {}, {} end local f, s, i = ipairs() return type(s), i end)
 case("ipairs", function () local t = {} local f, s, i, x = ipairs(t, 5) return f == ipairs(1), s == t, i, x, select(2, ipairs(nil)) end)
@@ -130,9 +130,10 @@ for i = 1, 3 do
 end
 bigs, bytes = nil, nil
 
--- the memory of a string at the buffer's limit (over it, a box)
+-- the memory of a string below the buffer's limit (over it, stock Lua does not count it:
+-- DIFFERENCES.md)
 do
-  local a, b, c = ("a"):rep(500), ("b"):rep(523), ("c"):rep(524)
+  local a, b, c = ("a"):rep(500), ("b"):rep(523), ("c"):rep(522)
   b, c = {b, a}, {c, a}
   local function f (x) local s = concat(x, "-") return s end
   for i = 1, 100 do f(b); f(c) end

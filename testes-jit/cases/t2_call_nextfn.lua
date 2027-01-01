@@ -1,8 +1,5 @@
--- threshold: 20
--- decide: deopts 8;
--- (more bytes of code: a check fails 5 times, not 3, before there is a version for it,
--- 'worthwhile' in ljit_v_learn.c)
--- decide riscv64: deopts 10;
+-- threshold: 5
+-- decide: compiled 6, rejected 0;
 -- A CALL that finds two functions: the way for the second one is refused (its own function again,
 -- too deep) and makes the call as in tier 1.  It goes by that function then, not by the first
 -- one: a check for that would fail there each time

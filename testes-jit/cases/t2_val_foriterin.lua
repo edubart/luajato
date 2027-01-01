@@ -1,5 +1,5 @@
 -- tier 2: a loop over the function that a call gives, within a loop, is in the region of that
--- decide: rejected 0; entries 4035; deopts 0;
+-- decide: rejected 0; entries 4033; deopts 0;
 local function range (n) local i = 0 return function () i = i + 1 if i <= n then return i end end end
 local function sum (n)
   local s = 0

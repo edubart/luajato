@@ -19,7 +19,7 @@ One entry point:
 
 What to run when, so that nobody waits for a test that will not tell them anything:
 
-- **While writing** (answers within a minute): the build `check`, the cases with everything compiled, `decide.sh`, `recover.sh`, some hundred seeds of the generator that makes the code that changed. Speed: instruction counts, which need no quiet machine.
+- **While writing** (answers within a minute): the build `check`, the cases with everything compiled, `decide.sh`, `recover.sh`, `steady.sh`, some hundred seeds of the generator that makes the code that changed. Speed: instruction counts, which need no quiet machine.
 - **Before a merge** (within 5 minutes, beside the review): `check.sh`, and `mutate.sh` for the points that were added or touched.
 - **All the time**: `soak.sh` on the newest version.
 - **At a milestone** (end of a round of work, or when asked): `check.sh --full`, all ports, clang, timing of everything.
@@ -42,14 +42,16 @@ once: LUA_JIT_THRESHOLD is also what tier 2 counts to before it compiles a regio
 failing guard makes it compile one again), `tier1` thr0+LUA_JIT_TIER=1 (no regions), `rN` thr0+LUA_JIT_T2REGS=N
 (at most N registers per class; builds with lua_assert and the config `check` only),
 `exit` thr0+LUA_JIT_STRESS=exit, `small` and `large` thr0 with much smaller and larger limits (`ljit_limits.h`), `tN` LUA_JIT_THRESHOLD=N, `fN` thr0+LUA_JIT_FORCE=N (checks of regions
-that fail on purpose, below; the same builds as `rN`), `force` `fN` with a new N, which a failure prints.
+that fail on purpose, below; the same builds as `rN`), `mN` LUA_JIT_THRESHOLD=-N (moments of compiling by chance, below; the same builds),
+`force` and `moments` `fN` and `mN` with a new N, which a failure prints.
 
 Steps (quick / `--full`):
 
 | step | what |
 |---|---|
-| gate | `gate.sh`: builds the configs release and ltests (`--full` adds asan and hardstack). Runs each upstream `testes/*.lua` file in its own process (`suite.lua`, the same environment as all.lua) in modes off, thr0 and exit. Runs `stencilcheck.lua` on every config and `stencilrefs.lua` once. |
+| gate | `gate.sh`: builds the configs release and ltests (`--full` adds asan, hardstack and hardmem). Runs each upstream `testes/*.lua` file in its own process (`suite.lua`, the same environment as all.lua) in modes off, thr0 and exit. Runs `stencilcheck.lua` on every config and `stencilrefs.lua` once. |
 | rpalloc | `rpalloctest.c`: stress test of `lrpalloc.c`, the allocator of the `lua` executable, on its own (seeds 1 and 2; `--full` adds rpalloc-san: seed 3 under ASan+UBSan) |
+| nojit | `make JIT=0` leaves `lrpalloc.c` out, which is for a single thread |
 | asynchook | `asynchook.c`, a host linked against the release build, runs `asynchook.lua` in modes off, def, thr0 and exit; the outputs must agree. It sets hooks as a signal handler does: from inside an allocation of compiled code and from SIGALRM, so that they arrive between two polls. It also yields from hooks. No synchronous hook reaches these checks. The same host opens many states, more than have room for compiled code, and runs `hookstate.lua`: signals at random moments of compiled loops, where every hook must see a state between two instructions. |
 | dumpcheck | runs the release build on the programs of `bench/cases/classic`, `numeric` and `runtime` and of `suite/programs` with `LUA_JIT_DUMP`, then `dumpcheck.lua` on the dump |
 | blame | `blame.sh` (below) names the function whose compilation, in either tier, a small script makes look like a fault |
@@ -59,22 +61,26 @@ Steps (quick / `--full`):
 | run-ltests | `run.sh --self`: the same files under the ltests build (lua_assert on, the test library T: external strings, and a `luai_userstateyield` that checks where it is called), whose limits are not stock's: def, thr0 and exit against its own LUA_JIT=0 (`--full` adds run-asan: the same under the asan build) |
 | decide | `decide.sh`: JIT decisions pinned by cases. Each `-- decide: TEXT` line of a case must be a substring of its tier-2 statistics line under `LUA_JIT_THRESHOLD=0 LUA_JIT_STATS=1` (e.g. `t2_luaout`: its loops get regions with their calls inlined). `-- decide riscv64: TEXT` is for that machine, instead of the lines without a name. mutate.sh runs it for the decision mutants listed in its `DECIDE` (mutants that change what is compiled and not what it does, such as `t2.ver.cap`: how much code the versions of a region may have) |
 | recover | `recover.sh`: for each kind of thing a region assumes (a global, a library function, a field, a method, a type, ...; `recover.lua`), a loop that relies on it is changed once, long after it was compiled, for good or for a while.  Is the loop in its regions again, long after?  Counted in region entries and, where `perf` works, in instructions per turn.  What does not come back today is listed in the script (KNOWN, SLOW).  `-v` prints both numbers.  mutate.sh runs it for the decision mutants, after decide.sh |
+| steady | `steady.sh`: does compiled code come to rest?  A fault that only costs time leaves every result right.  So each of some 850 loops (`steady.lua`: operations and library functions, whose operands stay, change now and then, or change for good; many of them in one turn; loops left early; calls by `pcall`; functions with two short loops) runs a number of times and twice as often, and compilations, refusals, failed checks and entries must not grow with it.  Loops with as many statements of one kind as the compiler takes must get a region, within 0.7 s.  What is otherwise today is listed in the script (KNOWN).  `-v` prints the numbers, a name selects loops |
 | fuzzall | quick only: `fuzzall.sh`, 12 new programs of every generator under stock Lua against the `check` build, in modes thr0, def, exit and r1. It goes by number, not by time, so that a busy machine doesn't run fewer |
-| fuzz-* | `--full` only: `fuzz.sh --stock`: generated programs under stock Lua against the `check` build (release with the checks of regions, below) in modes off, def, thr0 and exit; the stock reference runs three times and a seed whose reference outputs differ is judged as fuzz.sh says below. Generators: general (`fuzzgen.lua`) and the others (`fuzzgen_<gen>.lua`, described below or in its first lines; `_gen.lua` is what they share). 350 to 1700 seeds per generator; check.sh says which modes (`rN`: thr0 with LUA_JIT_T2REGS=N, at most N tier-2 registers per class, so that regions keep most values typed in their slots). |
+| fuzz-* | `--full` only: `fuzz.sh --stock`: generated programs under stock Lua against the `check` build (release with the checks of regions, below) in modes off, def, thr0 and exit; the stock reference runs three times and a seed whose reference outputs differ is judged as fuzz.sh says below. Generators: general (`fuzzgen.lua`) and the others (`fuzzgen_<gen>.lua`, described below or in its first lines; `_gen.lua` is what they share). 250 to 1700 seeds per generator; check.sh says which modes (`rN`: thr0 with LUA_JIT_T2REGS=N, at most N tier-2 registers per class, so that regions keep most values typed in their slots). |
 | corohost | the programs of the coro generator in a C host (`corohost.c`, below) |
 | strip, strip-cases | programs of eight generators, and the cases, without debug information |
-| force, fuzz-force | mode `force`: the cases, and 10 new programs of every generator. `--full`: all Lua tests twice, 150 programs per generator twice, 50 without debug information (strip-force), and the cases in the ltests and asan builds |
+| force, moments, fuzz-force | mode `force`: the cases, and 10 new programs of every generator, these in mode `moments`, too. `--full`: all Lua tests twice in both modes, 150 programs per generator (twice in mode `force`), 50 without debug information (strip-force), and the cases in the ltests and asan builds |
 | mutpoints | `mutpoints.sh fit`: do the mutation points (below) still fit the sources? |
 | mutate | `--full` only: `mutate.sh`, mutation testing of the guards (below) |
 
-Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`): each value that a region
+Checks of regions (`ljit_v_test.c`; `make TESTS=-DLUAJ_T2CHECK`; in the config `check` functions also wait no
+longer than loops, however much code there is, so that short programs get regions of functions): each value that a region
 uses again, takes from a store or moves before a loop, and each tag, layout and bound that it relies on,
 is compared with memory where it is used, by plain C that knows nothing of the compiler's rules about
 what a store changes. It aborts with `value compiler check: ...`, the place in the program and both
 values. Wrong exits, control and arithmetic are not its business: such faults only show in the output. It also looks whether each value is made
 before its use on every way, and follows the registers and slots through the code: what is read must
 still be there (`vlintregs`; it goes by the operands that `ljit_v_ops.h` names, so a wrong entry there
-does not show). For each load and store in memory it looks what says that it is safe: the item or node
+does not show). C code that is called while values are in registers only (`JIT_QUIET`, `T2_KEEP`) must not collect,
+raise, call hooks or Lua code, or move the stack: `quiet call check: ...` names the line of such a call (`luaJ_h_quiet`).
+A raise shows only at the next such call or when the state is closed. For each load and store in memory it looks what says that it is safe: the item or node
 is there, and has the type that is read; the column 'its memory' in `ljit_v_ops.h` says what an operation
 needs and what a check says (`vprove`). That has to come before it because the guards that it and its
 operands name lead there, not by chance. An operation that names memory in a way that `vplacein` does
@@ -104,6 +110,13 @@ With an odd N the compiler also refuses about one of 16 instructions after it ha
 so that all they did is undone and they run as in tier 1: `LUA_JIT_STATS=1` names them, `v:unlucky`. By the same
 chance (`vchance`) it makes new objects tables too early and compiles first turns of loops apart where nobody asked,
 and expects other types where they are only guessed.
+For a third of the seeds `run.sh` and `fuzz.sh` set `LUA_JIT_MAXVALUES` to 400 to 1199, too. All tables of the region
+compiler have room in proportion to it, so that each of them gets full somewhere, and the region or loop is given up there.
+
+Moments by chance (mode `mN`, the same builds): with `LUA_JIT_THRESHOLD=-N` every function, loop and failing check is
+compiled after a number of times of its own, 0 to 1022, small numbers as likely as large ones. So an inner loop gets its region
+before or after the outer one, in the first turns or late, with or without what tier 1 has noted; at
+`LUA_JIT_THRESHOLD=0` all of this happens in one order only. With an odd N the mode sets `LUA_JIT_FORCE=N`, too.
 Not forced: the way of a test that was not compiled, and the jump of a bridge's arithmetic to its MMBIN (there the
 condition is part of the state: a MMBIN of two numbers raises an error), the second and later checks inside
 one stencil (the first stands for them), what tier 1 checks. A hook wants room in the stack, so it
@@ -120,7 +133,7 @@ line prints its rerun command.
   `--build` only builds.
   It snapshots `*.c *.h *.lua makefile testes/*.lua` into `.build/<cfg>/` and rebuilds only when their hash changes.
   Each file runs in portable mode, with stdin a pipe, `ulimit -S -s 1100` and `timeout 60`.
-  Logs go to `.build/logs/`. SKIP_TABLE in gate.sh lists hardstack api/coroutine/cstack/errors (>60 s) and hardstack memerr (fails upstream).
+  Logs go to `.build/logs/`. SKIP_TABLE in gate.sh lists hardstack api/coroutine/cstack/errors (>60 s) and memerr (fails upstream), hardmem big/constructs/verybig (>60 s) and db/gengc/memerr (fail upstream).
   Stencil objects must stay uninstrumented: the makefile compiles them with STENCIL_CFLAGS plus only the `-D/-U/-I` flags of CFLAGS.
 - `run.sh [--mode ...] [--lua BIN] [--stock BIN | --self] [--out DIR] [FILE|DIRECTORY|NAME ...]`: see below. Both binaries run as `lua`, under `env -i` with `LC_ALL=C`.
   Known GC-timing-sensitive case: `t2_deopt_tables`, which prints a dead temporary register through debug.getlocal.
@@ -186,10 +199,13 @@ line prints its rerun command.
 
   The open generator (`fuzzgen_open.lua`) is about calls of builtins whose results are all taken (`f(x, g(y))`, `return g(y)`, `{g(y)}`) and float `%`: the builtin is reached by many ways, and replaced late by functions with any number of results, that yield, raise, set a hook or show the frames around them.  Every fifth seed dumps the dead slots too.
   The dead generator (`fuzzgen_dead.lua`) shows, from a hook set late, what such calls leave in dead slots.
+  The nests generator (`fuzzgen_nests.lua`) writes every nest of up to four loops, `if`s, `break`s, `goto`s, returns and statements, without chance: 471 seeds that follow each other have all (step fuzz-nests). What the statements do and some larger nests are random.
   The temps generator (`fuzzgen_temps.lua`) keeps temporaries alive over what ends a register: lists with `...` and calls, closures, `<close>`, metamethods that yield.
   `--strip` (fuzz.sh, run.sh) runs the programs without debug information, on both sides: names of variables may hide a mistake in tier 2, and code from `string.dump(f, true)` or `luac -s` has none.  A case with a line `-- needs names` is left out, where stock itself prints something else each time.
 
   The newkey generator (`fuzzgen_newkey.lua`) stores new keys of every kind in tables whose fields and items the loop reads before and after.
+  The operands generator (`fuzzgen_operands.lua`) gives every operator and library function every kind of value: a loop is warmed up with values that fit and then meets one that doesn't, at the edge of a number's range, NaN, nil, a string, or a table with metamethods.  Results are used, dropped or go into another operation.  An operation that JIT code learns needs a line in its lists.
+  The tiny generator (`fuzzgen_tiny.lua`) writes functions of a few statements over three variables and few constants, and calls each with all 320 combinations of its conditions, tables and functions, and from a loop that may inline it.  They call the function before and themselves, and some have over 100 variables.  It finds what is wrong on one combination of ways only.
   The all generator (`fuzzgen_all.lua`) mixes in the same loops what regions do about tables looked up in every turn, values nobody reads, functions with `...`, iterators, tables that are not created, operators, lists that grow and shrink, and builtins on all these tables.  The changes that end what a region knows (other tables, metatables, functions, hooks, collections, yields) come through `pcall(fs[i])`, so that the region is not left before them.  Its count hooks run at other instructions in an `ltests` build: compare that with itself (`LUA_JIT=0`).
 
   Others, each named by what it is about; the head of the file says more:

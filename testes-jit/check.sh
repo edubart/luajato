@@ -5,9 +5,10 @@
 #                     asynchronous hooks (asynchook.c), dumped-code verifier,
 #                     the Lua tests against stock and in the ltests build
 #                     (run.sh), pinned JIT decisions (decide.sh), regions
-#                     after a change (recover.sh), 12 new programs of
+#                     after a change (recover.sh), code that is compiled or
+#                     left again and again (steady.sh), 12 new programs of
 #                     every generator against stock (fuzzall.sh)
-#   check.sh --full   adds the asan and hardstack builds, the Lua tests
+#   check.sh --full   adds the asan, hardstack and hardmem builds, the Lua tests
 #                     under asan, the allocator test under asan+ubsan, large
 #                     fuzz batches and mutation testing (mutate.sh)
 #   check.sh --light  under a minute, for CC=clang between two full checks:
@@ -28,7 +29,7 @@ case "${1:-}" in
   "") ;;
   --full) FULL=1 ;;
   --light) LIGHT=1 ;;
-  *) sed -n 2,21p "$0"; exit 2 ;;
+  *) sed -n 2,22p "$0"; exit 2 ;;
 esac
 export GATE_CPUS=${GATE_CPUS:-16-31}
 . "$HERE/pool.sh"
@@ -85,6 +86,10 @@ rpalloc() {    # NAME SEEDS CFLAGS...: build testes-jit/rpalloctest.c (lrpalloc.
   for p in $pids; do wait "$p" || rc=1; done
   for s in $seeds; do echo "== seed $s"; cat "$b.$s.log"; done
   return $rc
+}
+
+nojit() {  # 'make JIT=0' without lrpalloc.c: only the JIT's 'lua_newstate' keeps it to one thread
+  local n; n=$(make -C "$SRC" -Bn JIT=0 lua) && [[ $n == *lauxlib.o* && $n != *lrpalloc* ]]
 }
 
 asynchook() {  # hooks set asynchronously (asynchook.c): every mode prints what LUA_JIT=0 prints
@@ -146,11 +151,11 @@ nodebug() {    # SEEDS MODES GEN...: the same without debug information
   for g in "${@:3}"; do fuzz "$g" "$1" "$2" --strip --out "$HERE/.build/fuzz-strip-$g" || rc=1; done
   return $rc
 }
-# not in mode 'force': they print sizes of memory, or which objects were collected, and
+# not in modes 'force' and 'moments': they print sizes of memory, or which objects were collected, and
 # regions that fail on purpose change that
-FORCESKIP='/(call_lib_format|call_tailn|gc_emergency_allocs|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_growlist|table_newtable_sizes|t2_inl_stack)\.lua$'
+FORCESKIP='/(call_lib_format|call_tailn|gc_emergency_allocs|t2_rec|tr_inl_c[a-z]*|tr_collect_slots|table_append|table_growlist|table_newtable_sizes|t2_inl_stack)\.lua$'
 force() {      # NAME SEEDS MODES [OPTION]: every generator, with checks of regions
-               # that fail on purpose (LUA_JIT_FORCE; mode 'force': a new seed)
+               # that fail on purpose (LUA_JIT_FORCE; modes 'force', 'moments': a new seed)
   local g d=$HERE/.build/$1 rc=0 p=; rm -rf "$d"; mkdir -p "$d"
   for g in $(cd "$HERE" && ls fuzzgen*.lua | sed 's/^fuzzgen_*//; s/\.lua$//; s/^$/general/'); do
     fuzz "$g" "$2" "$3" --out "$d/$g" "${@:4}" > "$d/$g.log" 2>&1 & p="$p $!"
@@ -173,11 +178,11 @@ BASE=${FUZZ_BASE:-$((RANDOM * 32768 + RANDOM + 100000))}
 export FUZZ_NOTEMPS=1
 from() { echo "$BASE..$((BASE + $1 - 1))"; }  # N: that many seeds
 
-export -f corohost rpalloc asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
+export -f corohost rpalloc nojit asynchook blame dump1 dumpcheck fuzz nodebug force runjobs
 export SRC HERE REL STOCK CPUS NCPU
 
 # the builds; if one fails, the gate step reports it
-CFG=release,check; [ $LIGHT = 1 ] || CFG=$CFG,ltests; [ $FULL = 1 ] && CFG=$CFG,asan,hardstack,mutate
+CFG=release,check; [ $LIGHT = 1 ] || CFG=$CFG,ltests; [ $FULL = 1 ] && CFG=$CFG,asan,hardstack,hardmem,mutate
 timeout -k 5 300 "$HERE/gate.sh" --config $CFG --build > "$LOG/build.log" 2>&1
 mkfifo "$LOG/pool"; exec {POOLFD}<>"$LOG/pool"; export POOLFD
 printf "%${NCPU}s" >&"$POOLFD"
@@ -199,6 +204,7 @@ else
     for g in general t2 reg items ipairs; do step "fuzz-$g" fuzz "$g" $(from 100) thr0,r1; done
   else
   step rpalloc rpalloc plain "1 2" -O2
+  step nojit nojit
   step asynchook pooljob asynchook
   step dumpcheck dumpcheck
   step blame pooljob blame
@@ -213,6 +219,7 @@ else
     step run-ltests "$HERE/run.sh" --self --mode def,thr0,exit --lua "$HERE/.build/ltests/lua" --out "$HERE/.build/run-ltests"
   step decide pooljob "$HERE/decide.sh" --lua "$REL/lua"
   step recover pooljob "$HERE/recover.sh" --lua "$REL/lua"
+  step steady pooljob "$HERE/steady.sh" --lua "$REL/lua"
   fi
   if [ $FULL = 1 ]; then
     ASAN_OPTIONS=detect_leaks=0 step rpalloc-san rpalloc san 3 -O1 \
@@ -276,15 +283,20 @@ else
     step fuzz-live fuzz live $(from 1000) def,thr0,exit,r1
     step fuzz-open fuzz open $(from 1000)
     step fuzz-dead fuzz dead $(from 1000)
+    step fuzz-operands fuzz operands $(from 500) def,thr0,exit,r1
+    step fuzz-tiny fuzz tiny $(from 250) def,thr0,exit,r1
     step fuzz-temps fuzz temps $(from 1000) def,thr0,exit,r0,r1
+    step fuzz-nests fuzz nests $(from 471) moments,force  # (all nests: fuzzgen_nests.lua)
     step strip nodebug $(from 1000) thr0,exit,r1 t2 temps reg slot live open mix
     step force "$HERE/run.sh" --stock "$STOCK" --mode force,force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
       $(alltests | grep -vE "$FORCESKIP")
+    step moments "$HERE/run.sh" --stock "$STOCK" --mode moments,moments --lua "$HERE/.build/check/lua" --out "$HERE/.build/moments" \
+      $(alltests | grep -vE "$FORCESKIP|/(call_intr_stackci|t2_bi_stack)\.lua")  # (sizes of the stack)
     for g in ltests asan; do
       [ -x "$HERE/.build/$g/lua" ] && step "force-$g" "$HERE/run.sh" --self --mode force --lua "$HERE/.build/$g/lua" --out "$HERE/.build/force-$g" \
         $(ls "$HERE"/cases/[!_]*.lua | grep -vE "$FORCESKIP")
     done
-    step fuzz-force force fuzz-force $(from 150) force,force
+    step fuzz-force force fuzz-force $(from 150) force,force,moments
     step strip-force force strip-force $(from 50) force --strip
     step mutate "$HERE/mutate.sh"
   elif [ $LIGHT = 0 ]; then
@@ -297,7 +309,7 @@ else
       $(ls "$HERE"/cases/*.lua | grep -v /call_tailn.lua)  # (it prints the stack's size)
     step force "$HERE/run.sh" --stock "$STOCK" --mode force --lua "$HERE/.build/check/lua" --out "$HERE/.build/force" \
       $(ls "$HERE"/cases/[!_]*.lua | grep -vE "_audit_|$FORCESKIP")  # (_audit_: they compile a lot: --full)
-    step fuzz-force force fuzz-force $(from 10) force
+    step fuzz-force force fuzz-force $(from 10) force,moments
   fi
 fi
 wait

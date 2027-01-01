@@ -42,6 +42,27 @@ for _, f in ipairs{"%", "%d%", "%5", "%.", "%.2", "%y", "%100d", "%123.2f", "%.1
   case("err " .. f:gsub("%z", "0"), function () local s = fmt(f, 1) return s end)
 end
 
+-- '%e': precisions around the limits, zeros, numbers near powers of ten, rounding up to one more
+-- digit, ties, and what is left to the library
+for _, f in ipairs{"%e", "%.0e", "%.1e", "%.3e", "%12.3e", "%-12.3e|", "%012.3e", "%.14e", "%.16e", "%.17e", "%.18e",
+                   "%.20e", "%+.2e", "%#.0e"} do
+  case(f, function () return all(f, 0.0, -0.0, 0, 7, -12345, 0.5, 1.5, 2.5, 1.25, 1.35, 9.5, 9.95, 9.9995, 99999.5,
+    0.1, 0.01, 0.001, 1e-4, 9.9999999999999991e-5, 1.2345e-4, 1/3, -2/3, 123.456, 1e15, 2^53, 2^63, 1e17, 999999999999999999.0,
+    1e18, 9.9999999999999980e18, 1e19, 1.5e19, 1e22, 1e100, 5e-324, maxi, mini, 1/0, -1/0) end)
+end
+do
+  local seed = 1
+  local function int (n) seed = (seed * 16807) % 2147483647 return seed % n end
+  local n, sum = 0, 0
+  for i = 1, 4000 do
+    local x = (int(2) - 0.5) * int(1 << int(30)) * (int(1 << 30) + 1) * 10.0^(int(24) - 20)
+    local s = fmt("%." .. int(19) .. "e", x)
+    n = n + #s
+    for k = 1, #s do sum = (sum * 31 + s:byte(k)) % 1000000007 end
+  end
+  print("%e", n, sum)
+end
+
 -- guards: arguments (a missing one has a value left in its slot)
 case("arg.d", function () do local a, b, c, d, e = 1, 2, 3, 4, 5 end local s = fmt("%d%d", 1) return s end)
 case("arg.s", function () do local a, b, c, d, e = "1", "2", "3", "4", "5" end local s = fmt("%s") return s end)

@@ -710,15 +710,19 @@ stopped("t2-builtin", function ()
   local floor, x = math.floor, 0
   while true do x = floor(x * 0.5 + 1.5) end
 end)
--- functions with '...', which are regions as a whole: loops, and calls without any
 -- nearly always while the call has a buffer to close: that runs a function, and so the hook,
--- whose error is not one of 'concat'
+-- whose error is not one of 'gsub' ('luaJ_f_calls', t2.calls.hook)
+stopped("t2-gsub", function ()
+  local t = ("abc"):rep(5000)
+  while true do local s = t:gsub("b", "xy") end
+end)
 stopped("t2-concat", function ()
   local t = {}
   for i = 1, 5000 do t[i] = "abc" end
   while true do local s = table.concat(t) end
 end)
 
+-- functions with '...', which are regions as a whole: loops, and calls without any
 stopped("t2-vararg-while", function (...)
   local x = select("#", ...)
   while true do x = x + 1 end
@@ -802,12 +806,66 @@ do
   -- run often enough, and its code would change ('luaJ_t2_unprobe', t1.code.refused)
   local big = load("local n, a = ... local s = 0 for i = 1, n do s = s + select('#', a" ..
                    (", a"):rep(243) .. ") end return s")
-  for i = 1, 100 do big(0, "x") end
+  for i = 1, 200 do big(0, "x") end
   print("sandbox", old[1](500), old[2](1))
   print("sandbox", sandbox(function ()
     print("sandbox", big(500, "x"), big(500, "x"))
     for k = 3, 12 do print("sandbox", new(k)(500), old[1](500), old[2](500)) end
   end))
+end
+
+-- a hook set in a region that then leaves in an inlined function, whose frame is made there: a
+-- loop of that sees it at once ('TR_PUSH').  Under 'pcall', too, and in a function that the
+-- region calls as itself ('tr_callself')
+do
+  local source = [[
+    local S, T, W, fired = ...
+    local function f (i, s)
+      S[2] = s:sub(i % 200 * 4 + 1, 5200)
+      local v = T[i] + 1
+      if v == 0.5 then
+        local k = 0
+        while k < 300 do k = k + 1; W[k] = fired(); W.k = k end
+        return k
+      end
+      return v
+    end
+    local function g (i, s, d)
+      local a = 0
+      if d > 0 then
+        S[2] = s:sub(i % 200 * 4 + d, 5200)
+        a = g(i, s, d - 1)
+      end
+      local v = T[i] + 1
+      if v == 0.5 then
+        local k = 0
+        while k < 300 do k = k + 1; W[k] = fired(); W.k = k end
+        return k
+      end
+      return v + a
+    end
+    return function (n, s)
+      local r = 0
+      for i = 1, n do CALL end
+      return r
+    end]]
+  local s = ("a"):rep(6000)
+  for name, call in ipairs{"r = r + f(i, s)", "local _, x = pcall(f, i, s) r = r + x",
+                         "r = r + g(i, s, 3)"} do
+    for i = 90, 99 do
+      local T, W, seen = {1.5, 2.5}, {k = 0}, nil  -- (numbers of both kinds: no check before
+      for j = 3, 3000 do T[j] = j end              -- the loop sees them all)
+      local run = load((source:gsub("CALL", call)))({0}, T, W, fired)
+      for _ = 1, 20 do run(3000, s) end
+      function onhook () debug.sethook(); seen = W.k end
+      local n = fired()
+      T[i] = -0.5
+      arm(32 + 5200 - i * 4 + 1, "l")
+      local r = run(100, s)
+      debug.sethook()
+      print("exit" .. name, i, r, fired() - n, seen and seen < 5)
+    end
+  end
 end
 
 -- a yield in a thread without 'lua_resume' (ljit_r_call.c): stock jumps to

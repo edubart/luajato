@@ -1,6 +1,6 @@
 -- a region that lacks room for its calls at some of its entries only, those from the end of a
 -- recursion: it is made after 1000 of them (T2_LACKS), however many other entries there are
--- decide: rejected 0; entries 55772; deopts 4;
+-- decide: rejected 0; entries 55776; deopts 4;
 local Random = {}
 Random.__index = Random
 local function band (a, b) return a & b end

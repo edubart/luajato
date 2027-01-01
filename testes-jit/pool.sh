@@ -7,8 +7,24 @@ CORES_WAIT=${CORES_WAIT:-1800} cores -s all "$CPUS"
 # alltests: the files of the Lua tests (run.sh), one per line
 alltests() { ls "$HERE"/cases/[!_]*.lua "$HERE"/suite/[!_]*/[!_]*.lua; }
 
-# forceseeds MODE...: the modes, with a new seed for each 'force' (fN: LUA_JIT_FORCE=N)
-forceseeds() { local m; for m; do [ "$m" != force ] || m=f$((RANDOM * 32768 + RANDOM + 1)); echo "$m"; done; }
+# forceseeds MODE...: the modes, with a new seed N for each 'force' (fN) and 'moments' (mN)
+forceseeds() {
+  local m
+  for m; do
+    case $m in force|moments) m=${m:0:1}$((RANDOM * 32768 + RANDOM + 1)) ;; esac
+    echo "$m"
+  done
+}
+
+# forceenv N [-]: checks of regions fail on purpose, by the seed N.  For a third of the seeds
+# (not with '-') the compiler's tables are small, too, so that each of them gets full
+forceenv() { echo "LUA_JIT_FORCE=$1${2:-}$([ -n "${2:-}" ] || smallenv "$1")"; }
+smallenv() { [ $(($1 / 2 % 3)) != 0 ] || echo " LUA_JIT_MAXVALUES=$((400 + $1 / 6 % 800))"; }
+
+# momentsenv N [-]: everything is compiled at a moment of its own, by chance; if N is odd,
+# checks of regions fail and the compiler decides by chance, too, as in mode fN (nfN)
+momentsenv() { echo "LUA_JIT_THRESHOLD=-$1$([ $(($1 % 2)) = 0 ] || echo " $(forceenv "$@")")"; }
+export -f forceenv smallenv momentsenv
 
 # pooljob CMD...: run CMD when a CPU is free.  Under check.sh all steps share
 # POOLFD, a pipe holding one byte per CPU of GATE_CPUS: a job takes a byte and

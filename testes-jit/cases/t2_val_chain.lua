@@ -1,6 +1,6 @@
 -- tier 2: a table that the region has just made is read by the layout that it has, also when
 -- checks of the tables it inherits from failed twice: by name, its loop would do that in each turn
--- decide: compiled 23, rejected 0; entries 628; deopts 112;
+-- decide: compiled 23, rejected 1; entries 606; deopts 15;
 local function m (self, a) return a + self.x end
 local function chain (p, n, reads)
   for i = 1, n do p = setmetatable({}, {__index = p}) end

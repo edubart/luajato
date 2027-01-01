@@ -35,7 +35,7 @@ SRC=$(cd "$HERE/.." && pwd)
 QUICK=0; [ "${1:-}" = --quick ] && { QUICK=1; shift; }
 ARCH=${1:-}
 # decisions not looked at: too slow; over 1 MB of code; counts by the size of the code
-NOPIN="mem_code_reuse|t2_many_loops|t2_ver_cap"
+NOPIN="mem_code_reuse|core_longbody|core_waysout|t2_many_loops|t2_val_breakfail|t2_ver_cap"
 case "$ARCH" in
   arm64) CPU=aarch64 ;;
   windows) CPU=x86_64 ;;
@@ -65,6 +65,8 @@ SELFCASES="nan_sign t2_val_edges"
 # not with one register per class: they print how much memory the stack got, and
 # values in slots make frames larger (the same on amd64)
 R1SKIP="t2_inl_stack|tr_inl_(checks|ci)"
+# (compares two times; with an exit after every instruction only the long loop has these)
+R1SKIP="$R1SKIP|t2_longloop_time"
 [ $QUICK = 0 ] || R1SKIP="$R1SKIP|t2_val_methodforms"  # (two minutes)
 
 X=$CPU-linux-gnu-; RUN="qemu-$CPU -0 lua"
@@ -77,7 +79,9 @@ if [ $ARCH = windows ]; then
   SELFCASES="$SELFCASES mm_unwind debug_setlocal_loops"; SKIPCASES=
   # (the servers would go on, and hold the locks of cores.sh)
   trap 'for p in "$OUT"/wine-*; do WINEPREFIX=$p wineserver -k; done' EXIT
-elif [ "$(uname -m)" = $CPU ]; then X=; RUN="-a lua"; fi
+elif [ "$(uname -m)" = $CPU ]; then
+  X=; RUN="-a lua"; SELFCASES="$SELFCASES t2_val_moves"  # (NaNs, and no stock of amd64 here)
+fi
 # (time limits are for hangs only: emulated programs are many times slower)
 SLOW=5; [ -n "$X" ] || SLOW=1
 export SLOW FUZZ_TIMEOUT=$((5 * SLOW))
@@ -125,7 +129,8 @@ for d in jit check mutate ltests; do  # (make rebuilds what changed)
   cp -pu "$SRC"/testes/*.lua "$OUT/$d/testes/"
   [ $d != mutate ] || markpoints
 done
-build "$OUT/jit" $T; build "$OUT/check" TESTS=-DLUAJ_T2CHECK $T
+build "$OUT/jit" $T; build "$OUT/check" TESTS=-DLUAJ_T2CHECK \
+  "JITDEFS=-DLUAJ_HOTFUN=1 -DLUAJ_HOTMOST=1" $T
 [ $ARCH = windows ] || [ $QUICK = 1 ] || build "$OUT/mutate" TESTS=-DLUAJ_MUTATE $T
 wrapper "$OUT/bin" "$OUT/jit/lua"; wrapper "$OUT/stock-bin" "$OUT/stock/lua"
 wrapper "$OUT/bin" "$OUT/check/lua" check

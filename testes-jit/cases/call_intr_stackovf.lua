@@ -112,13 +112,11 @@ for _, name in ipairs{"floor", "sqrt", "abs", "byte", "min", "cos", "mtype",
                       "ult", "fl"} do
   local co = coroutine.create(function ()
     local deep = mkdeep(bis[name])
-    local out = {}
     for i = 1, 70 do deep(5) end  -- compile at any threshold
-    -- (not 'ipairs': the region of such a loop makes the stack larger before)
-    for _, n in next, {10, 20, 40, 41, 80, 200, 201, 1000} do
-      out[#out + 1] = string.format("%d:%d", n, bytes(deep, n))
-    end
-    return table.concat(out, " ")
+    -- (no loop: its region would make the stack larger before)
+    local function one (n) return string.format("%d:%d", n, bytes(deep, n)) end
+    return table.concat({one(10), one(20), one(40), one(41), one(80), one(200), one(201),
+                         one(1000)}, " ")
   end)
   print(name, "alloc", coroutine.resume(co))
 end
