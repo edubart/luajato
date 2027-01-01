@@ -267,7 +267,7 @@ l_sinline lua_Unsigned stringkey (const TString *s, size_t at) {
 }
 
 /* 0: not done, since there is no memory, or a NaN or -0.0, whose place would show */
-static int radixsort (lua_State *L, Table *h, unsigned n, int type) {
+static int sortbyradix (lua_State *L, Table *h, unsigned n, int type) {
   Radix *a = (Radix *)malloc(2 * sizeof(Radix) * n), *r;
   unsigned k, j;
   size_t same = 0;
@@ -322,7 +322,7 @@ static int fast_sort (lua_State *L) {
           return sort(L);
       if (strs) type = bytesorder() ? S_STR : S_COLL;
       if (n >= RADIXMIN && (type == S_INT || type == S_FLT || type == S_STR) &&
-          radixsort(L, h, (unsigned)n, type)) ;
+          sortbyradix(L, h, (unsigned)n, type)) ;
       else if (type == S_INT) sortints(L, 1, cast(IdxT, n), 0);
       else if (type == S_FLT) sortflts(L, 1, cast(IdxT, n), 0);
       else if (!strs) return sort(L);
