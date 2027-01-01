@@ -45,7 +45,7 @@ local function mix (v)
   local s
   if math.type(v) == "float" then s = v ~= v and "nan" or ("%a"):format(v)
   elseif names[v] then s = names[v]
-  else s = type(v) .. tostring(v):gsub("0x%x%x%x%x%x+", "PTR") end
+  else s = type(v) .. tostring(v):gsub("0x%x%x%x%x%x+", "PTR"):gsub("[ (]00%x%x%x%x%x+", "PTR") end
   for i = 1, #s do H = (H * 31 + s:byte(i)) & 0xffffffffffff end
 end
 local function run (name, kx, ky, f)
