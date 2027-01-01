@@ -20,13 +20,15 @@ LUA=$HERE/.build/release/lua V= NAME=
 while [ $# -gt 0 ]; do case "$1" in --lua) LUA=$(realpath "$2"); shift ;; -v) V=1 ;; -*) sed -n 2,16p "$0"; exit 2 ;; *) NAME=$1 ;; esac; shift; done
 [ -x "$LUA" ] || { echo "steady: no $LUA"; exit 2; }
 # PATTERN:NAME:RESULT, each a pattern of the shell
+NEWOBJ=compiles; [ "${CC:-gcc}" != gcc-14 ] || NEWOBJ=fails  # (its code is larger)
 KNOWN=(
   "other:x?1 strings:enters" "other:x//1 strings:enters"  # strings to numbers: tier 1
   "[!c]*:pcall:enters" "[!c]*:xpcall:enters" "leave:call objects:enters"  # calls of functions with '...'
   "odd:x:*:enters" "odd:method of strings:enters" "leave:method of strings:enters" "leave:x:byte:enters"  # methods of strings
-  "many:call:fails" "many:method:compiles" "many:new object:compiles"  # no room for so many versions
+  "many:call:fails" "many:method:compiles" "many:new object:$NEWOBJ"  # no room for so many versions
   "long mixed:constructors:none"  # too many names of values
 )
+[ $NEWOBJ = compiles ] || KNOWN+=("many:concat:fails")
 CALLS=1000
 counts() { LUA_JIT_STATS=1 timeout 60 "$LUA" "$HERE/steady.lua" "$@" 2>&1 |
   sed -nE 's/.*compiled ([0-9]+), rejected ([0-9]+); entries ([0-9]+); deopts ([0-9]+).*/\1 \2 \3 \4/p'; }
