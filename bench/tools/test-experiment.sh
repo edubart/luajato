@@ -138,6 +138,10 @@ if (($# >= 1)); then
   CORES_WAIT=0 expect 0 check "$bin" runtime/iteration --cpu "$cpu"
   CORES_WAIT=0 expect 75 quick "$bin" "$bin" runtime/iteration --cpu "$cpu"
   exec 8>&-
+  ./lengths.sh "$bin" "$bin" runtime/iteration/next runtime/iteration/pairs --ms 0,10 --runs 2 >"$tmp/lengths"
+  [[ $(grep -Ec '^(0|10)[[:space:]]2[[:space:]]' "$tmp/lengths") == 2 ]]
+  if ./lengths.sh /bin/false /bin/false runtime/iteration/next --runs 1 >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
+  grep -q 'wrong answer or crash in runtime/iteration/next' "$tmp/stderr"
 fi
 if (($# == 2)); then
   mkdir "$tmp/private builds"

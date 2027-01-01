@@ -10,6 +10,7 @@ x=bench/experiment.sh
 "$x" compare BASE ./lua runtime/iteration   # time of two builds, with intervals
 "$x" full BASE ./lua                        # time of all cases
 "$x" full ./lua                             # LuaJato, stock Lua and LuaJIT, with an HTML report
+bench/lengths.sh BASE ./lua                 # whole processes, short and long
 bench/profile.sh ./lua runtime/iteration    # where the time goes
 ```
 
@@ -22,6 +23,8 @@ bench/profile.sh ./lua runtime/iteration    # where the time goes
 | `compare A B TARGET...` | 16 pairs, simultaneous 95% intervals, ±5% of CPU time allowed | 1 to 2 s per 5 cases |
 | `full A B` | all cases, 3 pairs, then 16 fresh pairs for those that moved by over 5%, with 95% intervals for each alone | 1 to 3 min |
 | `full A` | all cases on three engines, 3 rounds, HTML report | 2 min |
+| `lengths.sh A B` | training cases as whole processes, from start to exit: one call, and as many as take stock Lua 10 and 30 ms, 5 runs | 50 s |
+| `lengths.sh heavy A B` | the five programs of `heavy/`, about 9 s each with stock Lua, 6 runs | 90 s |
 
 - A **target** is a category (`stdlib`), an area (`stdlib/strings`) or a case (`stdlib/strings/reverse`). `--grep TEXT` takes all cases whose source contains TEXT.
 - **Splits**: `train` (532 cases) is the default everywhere but in `full`. `--split holdout` (106) shows whether a change carries over. `evaluation` (118) stays unread by whoever optimizes ([why](METHODOLOGY.md#splits)).
@@ -47,8 +50,8 @@ Geometric means over the cases, with a 95% interval that says how much they depe
 
 - **Cases:** LuaJIT can run 656 of the 756, and 104 of the 118 in `evaluation`. The others use what came with Lua 5.3 to 5.5.
 - **Time:** CPU time of short runs, with some of the compiling in it.
-- **Against LuaJIT**, 497 of the 656 are faster and 159 slower, 111 of these by more than 10%. The worst is 8 times slower; in `evaluation`, 5.6 times.
-- **Against stock Lua**, 9 of the 756 are slower, 2 of them by more than 10%. In runs 20 times as long none is.
+- **Against LuaJIT**, 504 of the 656 are faster and 152 slower, 119 of these by more than 10%. The worst is 5 times slower; in `evaluation`, 2.4 times.
+- **Against stock Lua**, 3 of the 756 are slower, by 7% at most. In runs of a second none of the 532 in `train` is.
 - **Machine:** a shared virtual machine (Intel Xeon at 2.1 GHz, 4 CPUs). Other processors give other ratios.
 - **Builds:** all by GCC 16.2: a plain `make` for LuaJato, stock Lua's own makefile with `-O2`, and LuaJIT 2.1.
 
