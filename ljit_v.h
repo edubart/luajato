@@ -701,7 +701,7 @@ typedef struct VC {
 #if defined(LUAJ_T2CHECK)
   VR now;              /* the instruction whose code is made, or 0: 'vlintnamed' */
   struct VProof *proof;  /* [nir] see 'vprove' */
-  VR callee[VMAXFR];  /* [nframes] what says which function that of a frame is */
+  VR callee[VMAXFR + 1];  /* [nframes] what says which function that of a frame is */
 #endif
   int nspill, fewregs;  /* fewregs: register 7 (2: and 6) is for values in memory */
 } VC;

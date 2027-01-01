@@ -900,7 +900,7 @@ static VR vmixarith (VC *V, int op, VR a, VR b) {
   if (op == VO_MOD || op == VO_IDIV ||  /* (a NaN or -0.0) */
       (op == VO_MUL && !(ISK(a) && knum(V, a) > 0) && !(ISK(b) && knum(V, b) > 0)))
     f = PURE(VO_FIX, TY_FLT, f, ta, 0);
-  else if (vlargest(V, f, 4) > 0x1p53)
+  else if (vlargest(V, f, 4) >= 0x1p53)  /* (2^53 + 1 would be that, too) */
     PURE(VO_FIT, TY_FLT, f, ta, 0);
   return PURE(VO_NUM, TY_MIX, f, ta, 0);
 }

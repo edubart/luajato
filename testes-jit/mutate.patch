@@ -2573,8 +2573,8 @@
      return VMAXITEM;
 @@ -902,3 +909,3 @@
      f = PURE(VO_FIX, TY_FLT, f, ta, 0);
--  else if (vlargest(V, f, 4) > 0x1p53)
-+  else if (vlargest(V, f, 4) > (luaJ_mutated("t2.val.largest") ? 0x1p60 : 0x1p53))
+-  else if (vlargest(V, f, 4) >= 0x1p53)  /* (2^53 + 1 would be that, too) */
++  else if (vlargest(V, f, 4) >= (luaJ_mutated("t2.val.largest") ? 0x1.0000000000001p53 : 0x1p53))  /* (2^53 + 1 would be that, too) */
      PURE(VO_FIT, TY_FLT, f, ta, 0);
 --- a/ljit_v_learn.c
 +++ b/ljit_v_learn.c
