@@ -12,7 +12,7 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 - **The JIT needs memory** that `collectgarbage("count")` does not show: up to 64 MB of machine code per state (`LUA_JIT_MAXCODE`), and its tables. When that room is full, a full collection runs.
 - **Small programs can take 512 KB more.** In generational mode, a minor collection waits for that much, unless there are finalizers or changed parameters. After a change to major collections in a heap over 1 MB, the first cycle waits for 2.5 MB. **(always)**
 - **Ctrl-C can come late**: in a short counted loop after up to 65,536 turns. This holds for all hooks set from a signal handler.
-- **A program with a hook is slow**, since it runs in the interpreter. Hooks set with `debug.sethook` behave as in stock Lua.
+- **A program with a hook is slow**, since it runs in the interpreter. Hooks set with `debug.sethook` behave as in stock Lua, but for the case below.
 - **`debug.getlocal` may show other values in `(temporary)` slots.** Variables and arguments are right, but for the rare cases below.
 - **With a fixed hash seed**, `next`, `pairs`, and `#t` of a table with holes give another order or border than stock Lua with that seed. The `lua` program has a random seed. **(build)**
 - **C++ exceptions cannot pass through compiled code.** A host that needs them compiles Lua as C++, with `JIT=0`.
@@ -23,11 +23,11 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 Hooks set from a signal handler:
 
 - The return event of the running function can be missing, if a loop or library function in it ends before the hook is noticed.
-- A long `table.concat` has two events fewer, those of a C function that closes its buffer (build).
 - In a function that is about to return, events can show older values in variables and arguments.
 
 Debug library:
 
+- With a hook, a long `table.concat` has two events fewer, those of a C function that closes its buffer. **(build)**
 - Code that reaches an unfinished table with `debug.getlocal` can see another order of `pairs`, also later if it adds a key. If it replaces that table with `debug.setlocal`, a loop over it may raise "invalid key to 'next'".
 - A finalizer that runs when a function is about to return can see older values in the variables and arguments of that function.
 - The `(C temporary)` slots of `table.sort` have other values. **(build)**
@@ -36,6 +36,7 @@ Debug library:
 - The registry has one more key, a light userdata.
 - After "not enough memory" in a table constructor of several lines, the traceback names the line of the field, not an earlier one.
 - If a function under `pcall` gets "not enough memory", the error can leave that `pcall` and end in the next one around it. The code after the inner `pcall` is then skipped. This needs a hot loop or function that makes tables or closures and calls `pcall`.
+- If a request for memory is refused while a state loads its first function, the JIT's entry in the registry comes with a later function. A program that loads code while it goes through the registry can then get an entry twice.
 - After "not enough memory" in a loop that makes tables or closures, its variables, and what it last stored in tables and upvalues, can be of different turns. Only what outlives the error sees that: those tables, a closure that uses the variables, `__close`, or `debug.getlocal` of the dead coroutine.
 
 Tables:
