@@ -99,6 +99,7 @@ In a good order to read. The first five rows are the core. The head of each file
 | the machine code | `LUA_JIT_DUMP=DIR`, for a folder that exists |
 | where the time goes, by template | `bench/profile.sh ./lua CASE` |
 | whether a loop recovers when its assumptions change | `testes-jit/recover.sh` |
+| whether code is compiled, or left, again and again | `testes-jit/steady.sh -v` |
 
 `LUA_JIT_COUNT=n` stops tier 2 after n compilations and names the last one; with `LUA_JIT_TIER=1` it does so for tier 1. `testes-jit/blame.sh` uses it.
 
@@ -109,10 +110,11 @@ Nothing fails at a limit. Most are in `ljit_limits.h`, with the reasons, and `ma
 | what | default | beyond it |
 |:--|:--|:--|
 | machine code of a state | 64 MB (arm64: 32) | a full collection frees unused code; what finds no room is interpreted. Tier 2 stops at 7/8 |
-| bytecodes that each turn of a loop, or call of a function, has to run | about 2,700, if it is longer than 8,000 | stays in the interpreter |
-| bytecodes of a region | 2,500 | tier 1; inner loops get their own regions |
-| bytecodes compiled for a region, repeated ones counted again | 54,400 | the same |
-| values of a region | 8,000 | the same |
+| tier-1 code made while each function waits only for its first 64 calls and turns | 512 KB | new ones wait 9 times as long; many that get hot in turn by calls stay in the interpreter |
+| bytecodes that each turn of a loop, or call of a function, has to run | 1,000, if it is longer than 8,000 | stays in the interpreter |
+| bytecodes of a region | 8,000 | tier 1; inner loops get their own regions |
+| bytecodes compiled for a region, repeated ones counted again | 142,400 | the same |
+| values of a region | 32,000 | the same |
 | loops of a region | 32 | tier 1 |
 | bytecodes inlined into a region | 900, and 4 functions deep | a normal call |
 | registers of a function | 120 | tier 1 |

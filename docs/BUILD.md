@@ -46,7 +46,7 @@ Environment variables, read when a state is created:
 |:--|--:|:--|
 | `LUA_JIT=0` | on | **turns the JIT off** |
 | `LUA_JIT_TIER=1` | 2 | only the simple first compiler |
-| `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | runs before the first compiler, before the second, and failed checks before it compiles again; sets all three |
+| `LUA_JIT_THRESHOLD=n` | 64, 1024, 256 | runs before the first compiler, before the second (4 times as many calls of a function, and up to 8 times as many of both when there is much code already), and failed checks before it compiles again; sets all three |
 | `LUA_JIT_MAXCODE=n` | 64 | megabytes of machine code per state, 1 to 512 (arm64: at most 32) |
 | `LUA_JIT_STATS=1` | off | prints what was compiled |
 
@@ -60,7 +60,7 @@ gcc host.c liblua.a -lm -ldl
 
 - C modules built for Lua 5.5 work.
 - If the linker asks for `-fPIC`, or for a shared library: `make MYCFLAGS='-std=c99 -DLUA_USE_LINUX -fPIC'`.
-- Lua compiled as C++, or with `LUA_32BITS`, needs `JIT=0`.
+- Lua compiled as C++, or with `LUA_32BITS` or another `LUA_FLOORN2I`, needs `JIT=0`.
 - Each thread can have its own state, as in stock Lua.
 - Where a process may not make memory executable, Lua runs in the interpreter. No page is writable and executable at the same time.
 
