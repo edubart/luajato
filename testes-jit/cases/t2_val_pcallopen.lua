@@ -28,7 +28,7 @@ local callees = {
 }
 local function show (...)
   local t = table.pack(...)
-  for i = 1, t.n do t[i] = tostring(t[i]):gsub("0x%x+", "ADDR") end
+  for i = 1, t.n do t[i] = tostring(t[i]):gsub("0x%x+", "ADDR"):gsub("00%x%x%x%x%x%x%x%x%x%x%x+", "ADDR") end
   return table.concat(t, " ", 1, t.n)
 end
 for w, way in ipairs(ways) do
