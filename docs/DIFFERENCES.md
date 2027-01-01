@@ -23,6 +23,7 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 Hooks set from a signal handler:
 
 - The return event of the running function can be missing, if a loop or library function in it ends before the hook is noticed.
+- A long `table.concat` has two events fewer, those of a C function that closes its buffer (build).
 - In a function that is about to return, events can show older values in variables and arguments.
 
 Debug library:
@@ -48,7 +49,7 @@ Memory and stack:
 - `collectgarbage("count")` is 16 bytes higher for each function in the source. **(build)**
 - Each state with compiled code reserves up to 96 MB of addresses, not memory. About 220 such states fit in a process (110 if the program is not position-independent); further ones run in the interpreter.
 - A call from Lua through C to Lua, such as `pcall`, takes up to 900 bytes more of the C stack: at most 180 KB in all. **(build)**
-- A "stack overflow" can come one instruction later, or one level earlier in a message handler that overflows again.
+- A "stack overflow" can come one instruction later, one level later in a function that calls `select('#', ...)` or the like, or one level earlier in a message handler that overflows again.
 - Under `ulimit -v`, a program that goes on after "not enough memory" can meet that error again at once. `make RPMALLOC=0` helps. **(build)**
 - In the `lua` program, a full userdata whose size is no multiple of 16 may be aligned to 8 bytes only. **(build)**
 - If a process gives up the right to make memory executable, nothing more is compiled.

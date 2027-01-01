@@ -9,6 +9,7 @@ Results are right in all of these. `LUA_JIT_STATS=1` prints what was compiled, a
 | Functions made by `load` that run once, with loops of 300 to 2,000 turns | 1.2 to 2.7 times | |
 | Thousands of small functions with short loops, or coroutines, all called about equally often | 2 to 4 times | `LUA_JIT=0` |
 | With the collector stopped, making unused tables in an inner loop or a function until `collectgarbage("count")` has grown | 100 times and more | count turns |
+| A `for i = 1, #t` over a million items or more of one type, in which an error under `pcall` comes every 20 turns or so, or which makes tables in a finalizer | 4 times with a million items, 40 times with four million | `ipairs` |
 | A `while` with thousands of short `if`s | 1.5 to 2 times | |
 | A chain of thousands of `elseif`s whose arms assign, when most of them are tried each time | 3 times | a table of functions |
 
