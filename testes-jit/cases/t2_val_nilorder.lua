@@ -1,5 +1,5 @@
 -- Objects made at the end of a loop list their fields in stock Lua's order also if some were
--- nil when stored, or got nil, before others came (t2.obj.bare, bareitem, newguess, realdue)
+-- nil when stored, or got nil, before others came (t2.obj.bare, newguess, realdue)
 -- (the only test known to notice t2.obj.realdue)
 collectgarbage "stop"
 local function order (o, key)  -- before and after it gets one more
