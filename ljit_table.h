@@ -426,14 +426,16 @@ static int concatstrings (lua_State *L, const Table *h, const char *sep, size_t 
 static int fast_concat (lua_State *L) {
   size_t lsep;
   const char *sep;
+  const TValue *t;
   lua_Integer i, last;
   if (!lua_istable(L, 1)) return tconcat(L);
   last = luaL_len(L, 1);
   sep = luaL_optlstring(L, 2, "", &lsep);
   i = luaL_optinteger(L, 3, 1);
   last = luaL_optinteger(L, 4, last);
-  if (concatstrings(L, hvalue(s2v(L->ci->func.p + 1)), sep, lsep, l_castS2U(i),
-                    l_castS2U(last))) return 1;
+  t = s2v(L->ci->func.p + 1);  /* (a '__len' may have changed it) */
+  if (ttistable(t) && concatstrings(L, hvalue(t), sep, lsep, l_castS2U(i), l_castS2U(last)))
+    return 1;
   return concatitems(L, sep, lsep, i, last);
 }
 
