@@ -25,10 +25,10 @@ Rarely, a loop is refused because the slot of a closure's variable holds somethi
 
 ## Slower than LuaJIT
 
-The largest losses among the [benchmarks](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme) that we know. One of the unread cases is 5.6 times slower.
+The largest losses among the [benchmarks](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme) that we know.
 
 | case | times slower | what it does |
 |:--|--:|:--|
-| `write_through` | 4 | writes through `__newindex` to a field that comes and goes |
+| `write_through` | 5 | writes through `__newindex` to a field that comes and goes |
 | `accfield` | 3 | adds to a field that turns from an integer into a float |
 | `builtin_identity` | 3 | calls library functions and a Lua function in turn at one place |

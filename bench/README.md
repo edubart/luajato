@@ -50,8 +50,8 @@ Geometric means over the cases, with a 95% interval that says how much they depe
 
 - **Cases:** LuaJIT can run 656 of the 756, and 104 of the 118 in `evaluation`. The others use what came with Lua 5.3 to 5.5.
 - **Time:** CPU time of short runs, with some of the compiling in it.
-- **Against LuaJIT**, 497 of the 656 are faster and 159 slower, 111 of these by more than 10%. The worst is 8 times slower; in `evaluation`, 5.6 times.
-- **Against stock Lua**, 9 of the 756 are slower, 2 of them by more than 10%. In runs 20 times as long none is.
+- **Against LuaJIT**, 504 of the 656 are faster and 152 slower, 119 of these by more than 10%. The worst is 5 times slower; in `evaluation`, 2.4 times.
+- **Against stock Lua**, 3 of the 756 are slower, by 7% at most. In runs of a second none of the 532 in `train` is.
 - **Machine:** a shared virtual machine (Intel Xeon at 2.1 GHz, 4 CPUs). Other processors give other ratios.
 - **Builds:** all by GCC 16.2: a plain `make` for LuaJato, stock Lua's own makefile with `-O2`, and LuaJIT 2.1.
 

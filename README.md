@@ -3,7 +3,7 @@
 **LuaJato is Lua 5.5 with a copy-and-patch method JIT.** It runs the same programs as stock Lua, and compiles what runs often to machine code.
 
 - **It is Lua.** The interpreter, the libraries and the C API are Lua's own. It stays fanatically close to stock Lua 5.5.
-- **It is fast.** On average over [our benchmarks](#speed) it is 1.5 times as fast as LuaJIT, and 5.5 times as fast as stock Lua.
+- **It is fast.** On average over [our benchmarks](#speed) it is 1.55 times as fast as LuaJIT, and 5.8 times as fast as stock Lua.
 - **It is small.** The compiler has fewer lines than Lua itself, and needs no library.
 
 ## Try it
@@ -33,10 +33,10 @@ How many times as fast LuaJato is, as the geometric mean over [756 benchmarks](h
 
 | | against LuaJIT 2.1 | against stock Lua 5.5 |
 |:--|--:|--:|
-| 118 cases kept unread by the work on the JIT | 1.28 (1.16 to 1.42) | 4.4 (3.8 to 5.1) |
-| all cases | 1.48 (1.41 to 1.56) | 5.5 (5.1 to 5.9) |
+| 118 cases kept unread by the work on the JIT | 1.32 (1.20 to 1.46) | 4.7 (4.0 to 5.4) |
+| all cases | 1.55 (1.47 to 1.64) | 5.8 (5.4 to 6.2) |
 
-The first line is the fairer one. LuaJIT is still faster in about a quarter of the cases that it can run, at worst 8 times. See [what is slow](docs/SLOW.md) and [how this was measured](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme).
+The first line is the fairer one. LuaJIT is still faster in about a quarter of the cases that it can run, at worst 5 times. See [what is slow](docs/SLOW.md) and [how this was measured](https://github.com/edubart/luajato/blob/jit/bench/README.md#the-numbers-in-the-readme).
 
 ## How it works
 
