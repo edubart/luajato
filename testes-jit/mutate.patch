@@ -1618,6 +1618,11 @@
 -  L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
 +  if (!JIT_MUTATED("t2.call.top")) L->top.p = (StkId)((char *)ra + JIT_U32(RB)),
    JIT_JUMP((void *)JIT_U64(PC1)))
+@@ -783,3 +792,3 @@
+   s2v(ra)->value_ = s2v(base - 1)->value_; settt_(s2v(ra), ctb(LUA_VLCL)),
+-  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
++  if (jit_unlikely(L->hookmask != 0) && !JIT_MUTATED("t2.callself.trap")) ci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
+   JIT_GOTO(TARGET))
 --- a/ljit_s_table.c
 +++ b/ljit_s_table.c
 @@ -41,3 +41,4 @@

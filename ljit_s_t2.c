@@ -781,6 +781,7 @@ TR_CALL(tr_call,
   JIT_JUMP((void *)JIT_U64(PC1)))
 TR_CALL(tr_callself,
   s2v(ra)->value_ = s2v(base - 1)->value_; settt_(s2v(ra), ctb(LUA_VLCL)),
+  if (jit_unlikely(L->hookmask != 0)) ci->u.l.trap = 1;  /* (as in 'TR_PUSH') */
   JIT_GOTO(TARGET))
 JIT_STENCIL(tr_pop) {
   ci = ci->previous; L->ci = ci;

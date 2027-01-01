@@ -815,12 +815,13 @@ do
 end
 
 -- a hook set in a region that then leaves in an inlined function, whose frame is made there: a
--- loop of that sees it at once ('TR_PUSH').  Under 'pcall', too
+-- loop of that sees it at once ('TR_PUSH').  Under 'pcall', too, and in a function that the
+-- region calls as itself ('tr_callself')
 do
   local source = [[
     local S, T, W, fired = ...
     local function f (i, s)
-      S[2] = s:sub(i % 200 + 1, 5200)
+      S[2] = s:sub(i % 200 * 4 + 1, 5200)
       local v = T[i] + 1
       if v == 0.5 then
         local k = 0
@@ -829,13 +830,28 @@ do
       end
       return v
     end
+    local function g (i, s, d)
+      local a = 0
+      if d > 0 then
+        S[2] = s:sub(i % 200 * 4 + d, 5200)
+        a = g(i, s, d - 1)
+      end
+      local v = T[i] + 1
+      if v == 0.5 then
+        local k = 0
+        while k < 300 do k = k + 1; W[k] = fired(); W.k = k end
+        return k
+      end
+      return v + a
+    end
     return function (n, s)
       local r = 0
       for i = 1, n do CALL end
       return r
     end]]
   local s = ("a"):rep(6000)
-  for name, call in ipairs{"r = r + f(i, s)", "local _, x = pcall(f, i, s) r = r + x"} do
+  for name, call in ipairs{"r = r + f(i, s)", "local _, x = pcall(f, i, s) r = r + x",
+                         "r = r + g(i, s, 3)"} do
     for i = 90, 99 do
       local T, W, seen = {1.5, 2.5}, {k = 0}, nil  -- (numbers of both kinds: no check before
       for j = 3, 3000 do T[j] = j end              -- the loop sees them all)
@@ -844,7 +860,7 @@ do
       function onhook () debug.sethook(); seen = W.k end
       local n = fired()
       T[i] = -0.5
-      arm(32 + 5200 - i + 1, "l")
+      arm(32 + 5200 - i * 4 + 1, "l")
       local r = run(100, s)
       debug.sethook()
       print("exit" .. name, i, r, fired() - n, seen and seen < 5)
