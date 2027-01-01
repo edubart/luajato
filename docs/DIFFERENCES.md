@@ -13,7 +13,7 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 - **Small programs can take 512 KB more.** In generational mode, a minor collection waits for that much, unless there are finalizers or changed parameters. After a change to major collections in a heap over 1 MB, the first cycle waits for 2.5 MB. **(always)**
 - **Ctrl-C can come late**: in a short counted loop after up to 65,536 turns. This holds for all hooks set from a signal handler.
 - **A program with a hook is slow**, since it runs in the interpreter. Hooks set with `debug.sethook` behave as in stock Lua.
-- **`debug.getlocal` may show other values in `(temporary)` slots.** Variables and arguments are right.
+- **`debug.getlocal` may show other values in `(temporary)` slots.** Variables and arguments are right, but for the rare cases below.
 - **With a fixed hash seed**, `next`, `pairs`, and `#t` of a table with holes give another order or border than stock Lua with that seed. The `lua` program has a random seed. **(build)**
 - **C++ exceptions cannot pass through compiled code.** A host that needs them compiles Lua as C++, with `JIT=0`.
 - **The `lua` program's allocator is for one thread.** A C module must not call what `lua_getallocf` gives from another thread. A new state made with it may run in any thread; a function put around that state's allocator has to call the one that `lua_getallocf` gives for that state. `make RPMALLOC=0` and `liblua.a` have the C library's. **(build)**
@@ -23,11 +23,12 @@ This is the full list, compared with stock Lua 5.5 (commit febad3d2) built by th
 Hooks set from a signal handler:
 
 - The return event of the running function can be missing, if a loop or library function in it ends before the hook is noticed.
-- In a function without loops and library calls, that event can show older values in variables that are not used any more.
+- In a function that is about to return, events can show older values in variables and arguments.
 
 Debug library:
 
 - Code that reaches an unfinished table with `debug.getlocal` can see another order of `pairs`, also later if it adds a key. If it replaces that table with `debug.setlocal`, a loop over it may raise "invalid key to 'next'".
+- A finalizer that runs when a function is about to return can see older values in the variables and arguments of that function.
 - The `(C temporary)` slots of `table.sort` have other values. **(build)**
 - `table.sort` without an order function can put equal strings of more than 40 characters in another order, which only `%p` shows. **(build)**
 - Two equal strings of more than 40 characters that a function makes in the same way can be one object, which only `%p` and `lua_topointer` show.
@@ -55,6 +56,7 @@ Memory and stack:
 Numbers:
 
 - After `fesetround` with another mode than to nearest, last digits, signs of zero, and `math.floor(x / y)` above 2^52 can differ. Some of this shows with `LUA_JIT=0`, too.
+- Compiled code can raise floating-point exceptions that stock Lua does not, since it divides or converts before the test that guards it. Results are the same, but a host that traps them (`feenableexcept`) needs `LUA_JIT=0`.
 - The same holds for numbers below 2^-1022, and for a division by 2^1023, if a library built with `-ffast-math` makes the CPU take such numbers for zero.
 - On arm64, the sign that `print` shows for a NaN made from two NaNs can differ.
 
