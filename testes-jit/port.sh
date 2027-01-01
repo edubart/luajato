@@ -79,7 +79,9 @@ if [ $ARCH = windows ]; then
   SELFCASES="$SELFCASES mm_unwind debug_setlocal_loops"; SKIPCASES=
   # (the servers would go on, and hold the locks of cores.sh)
   trap 'for p in "$OUT"/wine-*; do WINEPREFIX=$p wineserver -k; done' EXIT
-elif [ "$(uname -m)" = $CPU ]; then X=; RUN="-a lua"; fi
+elif [ "$(uname -m)" = $CPU ]; then
+  X=; RUN="-a lua"; SELFCASES="$SELFCASES t2_val_moves"  # (NaNs, and no stock of amd64 here)
+fi
 # (time limits are for hangs only: emulated programs are many times slower)
 SLOW=5; [ -n "$X" ] || SLOW=1
 export SLOW FUZZ_TIMEOUT=$((5 * SLOW))
